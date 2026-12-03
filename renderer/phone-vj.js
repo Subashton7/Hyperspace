@@ -1,6 +1,6 @@
 // VJ on the phone: the geometry pack from vj-themes.js (Seed of Life, OM, SUBASHTON, yantras, 4D shapes, …)
-// drawn with trails and glow on a 2D canvas. It pulses on the beat of whatever the phone is playing (the
-// track's BPM from rekordbox, so it works offline and never touches the audio) or listens to the mic.
+// drawn with trails and glow on a 2D canvas. With MIC on it moves with the beats it really hears; otherwise it
+// only drifts slowly (no made-up beat from the track's BPM: 2026-11-11: beat motion comes from real sound only).
 // Tap: next theme · hold: next colour · the buttons do the same plus MIC.
 window.PhoneVJ = (() => {
   const TAU = Math.PI * 2;
@@ -50,15 +50,10 @@ window.PhoneVJ = (() => {
       if (bass > mic.avg * 1.35 && bass > 0.25 && A.beat < 0.3) A.beat = 1;
       mic.avg = mic.avg * 0.95 + bass * 0.05;
     } else {
-      // the playing track's tempo: a kick on every beat, swelling on the bar
-      const s = bpmSource();
-      if (s?.playing && s.bpm) {
-        const beatLen = 60 / s.bpm, ph = (s.pos % beatLen) / beatLen, bar = Math.floor(s.pos / beatLen) % 4;
-        const kick = Math.exp(-ph * 6);
-        A.bass = 0.35 + kick * (bar === 0 ? 1 : 0.7); A.mid = 0.3 + Math.sin(now / 900) * 0.15 + kick * 0.3; A.treble = 0.25 + (ph > 0.5 ? 0.3 : 0);
-        if (ph < 0.08) A.beat = Math.max(A.beat, 0.9);
-        for (let i = 0; i < 48; i++) A.spec[i] = 255 * Math.max(0, Math.min(1, (1 - i / 48) * A.bass * 0.8 + Math.random() * 0.15 * A.treble));
-      } else { A.bass *= 0.95; A.mid = 0.25 + Math.sin(now / 1400) * 0.1; A.treble *= 0.95; for (let i = 0; i < 48; i++) A.spec[i] *= 0.95; }
+      // no mic: a slow ambient drift, a little livelier while a track plays, never a beat
+      const s = bpmSource(), live = s?.playing ? 1 : 0, k = 1 - Math.exp(-dt / 2);
+      A.bass += (0.2 + 0.15 * live - A.bass) * k; A.mid = 0.25 + Math.sin(now / 1400) * 0.1; A.treble += (0.15 * live - A.treble) * k;
+      for (let i = 0; i < 48; i++) A.spec[i] *= 0.95;
     }
     A.beat = Math.max(0, A.beat - dt * 3);
     A.level = (A.bass + A.mid + A.treble) / 3;

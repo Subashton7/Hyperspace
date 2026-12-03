@@ -1,0 +1,12 @@
+/* SIDEBAR FOOT: the green Matrix version of the SUBASHTON medallion (icons/subashton-matrix.png) replaces the old
+   square sigil, same 34 px. fx.js only breathes it (scale), never spins it, so the name stays readable.
+   A soft green glow pulses on the compositor (opacity only, cheap).
+   (Core look. Lived in clickfx.css until click effects moved to modules/fun on 2026-11-24.) */
+.side-foot .mini-sigil { width: 64px; height: 64px; border: 0; border-radius: 50%; position: relative; /* 2026-11-22: 34 -> 64 px, from a 512 px source so it stays sharp */
+  background: url('icons/subashton-matrix-512.png') center / contain no-repeat; transform: none; image-rendering: auto; }
+.side-foot .mini-sigil::after { content: ''; position: absolute; inset: -5px; border: 0; border-radius: 50%;
+  background: radial-gradient(circle, rgba(0, 255, 136, .28) 0%, rgba(0, 255, 136, 0) 70%); opacity: .35;
+  animation: hs-sigil-glow 3.2s ease-in-out infinite; pointer-events: none; }
+@keyframes hs-sigil-glow { 0%, 100% { opacity: .2; } 50% { opacity: .75; } }
+body.lite .side-foot .mini-sigil::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { .side-foot .mini-sigil::after { animation: none; } }

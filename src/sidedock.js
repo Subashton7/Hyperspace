@@ -11,7 +11,7 @@
 const { BrowserWindow, screen } = require('electron');
 const path = require('path');
 
-const MODULES = ['clock', 'vpn', 'temps', 'thermals', 'cpu', 'gpu', 'ram', 'fans', 'net', 'disk', 'drives', 'apps', 'media', 'crate', 'volume', 'shield', 'battery', 'uptime', 'vacuum', 'notes', 'todo'];
+const MODULES = ['clock', 'vpn', 'temps', 'thermals', 'cpu', 'gpu', 'ram', 'fans', 'net', 'disk', 'drives', 'apps', 'media', 'crate', 'volume', 'output', 'shield', 'battery', 'uptime', 'vacuum', 'notes', 'todo', 'daily', 'threads'];
 const DEFAULTS = {
   enabled: false, mode: 'auto', width: 230, opacity: 0.94, hideFullscreen: true, floatH: 560,
   snap: false, // dropped = stays exactly there; true = snaps to screen edges and window corners
@@ -78,7 +78,7 @@ class SideDock {
   watchScreens() {
     if (this.watching) return;
     this.watching = true;
-    for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => this.place());
+    for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => { this.place(); this.isTop = null; this.layer(); });
   }
 
   start() {
@@ -90,6 +90,9 @@ class SideDock {
     });
     this.win.hsDock = true;
     this.painted = false;
+    // anything that could knock the dock off the top layer: put it back at once
+    for (const ev of ['show', 'blur', 'focus', 'restore']) this.win.on(ev, () => { this.isTop = null; this.layer(); });
+    this.win.on('always-on-top-changed', (_e, on) => { if (this.isTop && !on) { this.isTop = null; this.layer(); } });
     this.win.loadFile(path.join(this.root, 'renderer', 'sidedock.html'));
     // attached to a window: follow() shows it once it has found that window
     this.win.setOpacity(0);
@@ -103,7 +106,7 @@ class SideDock {
     this.open = false;
     clearInterval(this.fsTimer); clearInterval(this.followTimer);
     this.fsTimer = setInterval(() => this.checkFullscreen(), 2500);
-    this.followTimer = setInterval(() => { this.follow(); this.hover(); if (++this.tick % 8 === 0) this.raise(); }, 120);
+    this.followTimer = setInterval(() => { this.follow(); this.hover(); if (++this.tick % 4 === 0) this.raise(); }, 120);
     this.tick = 0;
   }
 
@@ -113,18 +116,19 @@ class SideDock {
     this.fadeTimer = setInterval(() => { o = Math.min(1, o + 0.1); try { w.setOpacity(o); } catch {} if (o >= 1) clearInterval(this.fadeTimer); }, 40);
   }
   // global hotkey / Nitro key: show or hide the dock over whatever is on screen (HYPERSPACE too)
+  // Opening it (hotkey, Nitro key) brings it to the screen the mouse is on, so it works on an external monitor too.
   toggle() {
-    if (!this.cfg().enabled) { this.userHidden = false; this.set({ enabled: true }); return true; }
-    if (!this.win || this.win.isDestroyed()) { this.userHidden = false; this.start(); return true; }
+    if (!this.cfg().enabled) { this.userHidden = false; this.toMouseScreen(); this.set({ enabled: true }); return true; }
+    if (!this.win || this.win.isDestroyed()) { this.userHidden = false; this.toMouseScreen(); this.start(); return true; }
     if (this.win.isVisible() && !this.userHidden) { this.userHidden = true; this.win.hide(); return false; }
-    this.userHidden = false; this.covered = false;
+    this.userHidden = false; this.covered = false; this.toMouseScreen();
     this.place(); this.win.setOpacity(1); this.win.showInactive(); this.isTop = null; this.layer(); this.setOpen(true); this.mouse(true); this.push();
     return true;
   }
   // keep the dock above HYPERSPACE and other always-on-top windows (they share a layer; the later one wins)
   raise() {
     if (!this.win || this.win.isDestroyed() || !this.win.isVisible() || this.userHidden || this.drag) return;
-    if (this.isTop) { this.win.setAlwaysOnTop(true, 'screen-saver'); this.win.moveTop(); }
+    if (this.isTop) { this.win.setAlwaysOnTop(true, 'screen-saver', 1); this.win.moveTop(); }
   }
 
   stop() {
@@ -132,6 +136,57 @@ class SideDock {
     clearInterval(this.fsTimer); clearInterval(this.followTimer);
     if (this.win && !this.win.isDestroyed()) this.win.destroy();
     this.win = null;
+  }
+
+  // ---------------- several screens ----------------
+  displayIndex(d) { return screen.getAllDisplays().findIndex((x) => x.id === d.id); }
+  // the outside edge of a screen on that side; if another screen sits against it there, the opposite side instead
+  outerEdge(d, want) {
+    const b = d.bounds, others = screen.getAllDisplays().filter((x) => x.id !== d.id);
+    const shared = (side) => { const pt = { x: side === 'right' ? b.x + b.width + 1 : b.x - 2, y: b.y + Math.round(b.height / 2) };
+      return others.some((o) => pt.x >= o.bounds.x && pt.x < o.bounds.x + o.bounds.width && pt.y >= o.bounds.y && pt.y < o.bounds.y + o.bounds.height); };
+    const other = want === 'left' ? 'right' : 'left';
+    return shared(want) && !shared(other) ? other : want;
+  }
+  // move the dock's spot to the screen under the mouse (edge docks keep their side, floating docks keep their offset)
+  toMouseScreen() {
+    try {
+      const all = screen.getAllDisplays(); if (all.length < 2) return false;
+      const c = this.cfg(), p = c.place; if (p.type === 'window') return false; // riding on a window: stays with it
+      const cur = screen.getCursorScreenPoint(), d = this.displayAt(cur), i = this.displayIndex(d); if (i < 0) return false;
+      if (p.type === 'edge') {
+        const now = all[p.display] || screen.getPrimaryDisplay(); if (now.id === d.id) return false;
+        this.setConfig({ ...c, place: { type: 'edge', display: i, edge: this.outerEdge(d, p.edge) } });
+      } else {
+        const fx = Number.isFinite(p.x) && Number.isFinite(p.y) ? p : (this.win && !this.win.isDestroyed() ? this.win.getBounds() : null); if (!fx) return false;
+        const from = this.displayAt({ x: fx.x, y: fx.y }); if (from.id === d.id) return false;
+        const wa = d.workArea, x = wa.x + (fx.x - from.workArea.x), y = wa.y + (fx.y - from.workArea.y);
+        this.setConfig({ ...c, place: { type: 'float', x: Math.max(wa.x, Math.min(x, wa.x + wa.width - c.width)), y: Math.max(wa.y, Math.min(y, wa.y + wa.height - 240)) } });
+      }
+      dbg('toMouseScreen', i, JSON.stringify(this.cfg().place));
+      return true;
+    } catch { return false; }
+  }
+  // auto-hiding edge dock: pushing the mouse against that edge of ANY screen (a short pause there) brings it over
+  edgeHop(cur, b) {
+    const c = this.cfg(), p = c.place; if (p.type !== 'edge') return false;
+    const all = screen.getAllDisplays(); if (all.length < 2) { this.hop = null; return false; }
+    const here = all[p.display] || screen.getPrimaryDisplay();
+    let hit = null;
+    for (let i = 0; i < all.length; i++) {
+      const d = all[i]; if (d.id === here.id) continue;
+      const db = d.bounds, edge = this.outerEdge(d, p.edge), ex = edge === 'right' ? db.x + db.width - 1 : db.x;
+      if (cur.y >= db.y && cur.y < db.y + db.height && Math.abs(cur.x - ex) <= 2) { hit = { i, edge }; break; }
+    }
+    if (!hit) { this.hop = null; return false; }
+    if (!this.hop || this.hop.i !== hit.i) { this.hop = { ...hit, at: Date.now() }; return false; }
+    if (Date.now() - this.hop.at < 220) return false;
+    this.hop = null;
+    this.setConfig({ ...c, place: { type: 'edge', display: hit.i, edge: hit.edge } });
+    dbg('edgeHop', hit.i, hit.edge);
+    this.place();
+    this.setOpen(true);
+    return true;
   }
 
   hwnd(w) { try { return Number(w.getNativeWindowHandle().readBigUInt64LE(0)); } catch { return 0; } }
@@ -191,6 +246,7 @@ class SideDock {
       else if (Date.now() - this.leftAt > 500) this.setOpen(false);
       return;
     }
+    if (this.edgeHop(cur, b)) return;
     const right = p.type === 'edge' ? p.edge === 'right' : !(p.type === 'window' && p.corner?.endsWith('l'));
     const w = p.type === 'edge' ? 6 : 26, h = p.type === 'edge' ? b.height : 64;
     const hx = right ? b.x + b.width - w : b.x;
@@ -204,7 +260,7 @@ class SideDock {
     if (!this.win || this.win.isDestroyed()) return;
     const c = this.cfg(), p = c.place;
     const top = this.pinned() || !!this.drag || (p.type === 'edge' && c.mode === 'auto') || (p.type === 'window' && !!this.host?.fg);
-    if (top !== this.isTop) { this.win.setAlwaysOnTop(top, 'screen-saver'); this.isTop = top; dbg('top', top); }
+    if (top !== this.isTop) { this.isTop = top; this.win.setAlwaysOnTop(top, 'screen-saver', 1); dbg('top', top); }
     if (top) this.win.moveTop();
   }
   toggleLayer() {
@@ -230,6 +286,7 @@ class SideDock {
     if (!this.win || this.win.isDestroyed()) return false;
     this.win.setFocusable(!!on);
     if (on) this.win.focus();
+    this.isTop = null; this.layer(); // changing focusability can drop the always-on-top flag on Windows
     return !!on;
   }
 

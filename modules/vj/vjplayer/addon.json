@@ -1,0 +1,14 @@
+{
+  "label": "VJ PLAYER",
+  "view": "vjplayer",
+  "title": "VJ PLAYER: clip grid, layers and an output window for live visuals (opens in its own window)",
+  "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"><rect x=\"-9\" y=\"-7\" width=\"18\" height=\"14\" rx=\"1\"/><path d=\"M-9,-2 H9 M-9,3 H9 M-3,-7 V7 M3,-7 V7\"/><path d=\"M-1.5,-5.5 L1.5,-4.5 L-1.5,-3.5 Z\" fill=\"currentColor\"/></g>",
+  "css": [
+    "page.css"
+  ],
+  "js": [
+    "page.js"
+  ],
+  "main": "main.js",
+  "embed": "crate-vj"
+}

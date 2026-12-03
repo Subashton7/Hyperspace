@@ -1,0 +1,48 @@
+{
+  "id": "gaming",
+  "label": "GAMING",
+  "version": "1.0.0",
+  "needsCore": ">=0.33.0",
+  "status": "moved",
+  "description": "GAMING hub (library, game mode, playtime, performance overlay, controller tester) and the CASINO (blackjack, poker, spades with play chips).",
+  "main": "main.js",
+  "apiPrefix": "gm",
+  "tabs": [
+    {
+      "view": "gamehub",
+      "label": "GAMING",
+      "after": "crate",
+      "title": "GAMING: your games, game mode, playtime, performance overlay, controller tester",
+      "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\" stroke-linejoin=\"round\"><path d=\"M-6,-5 H6 C10,-5 11,3 9,6 C7.5,8 5,6 4,3 H-4 C-5,6 -7.5,8 -9,6 C-11,3 -10,-5 -6,-5Z\"/><path d=\"M-6,-1.5 V1.5 M-7.5,0 H-4.5\"/><circle cx=\"5\" cy=\"-1\" r=\"1\" fill=\"currentColor\"/><circle cx=\"7\" cy=\"1.2\" r=\"1\" fill=\"currentColor\"/></g>"
+    },
+    {
+      "view": "games",
+      "label": "CASINO",
+      "hidden": true,
+      "title": "CASINO (now inside GAMING; this hidden button just redirects)",
+      "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"><rect x=\"-9\" y=\"-7\" width=\"11\" height=\"15\" rx=\"1.5\" transform=\"rotate(-12)\"/><rect x=\"-2\" y=\"-8\" width=\"11\" height=\"15\" rx=\"1.5\" transform=\"rotate(10)\"/><path d=\"M3.5,-2 l2,3 -2,3 -2,-3z\"/></g>"
+    }
+  ],
+  "css": [
+    "games.css",
+    "gamehub.css"
+  ],
+  "js": [
+    "games.js",
+    "gamehub.js"
+  ],
+  "settings": [
+    "settings.js"
+  ],
+  "dock": [
+    {
+      "id": "gaming",
+      "title": "🎮 GAMING (WHAT YOU ARE PLAYING)",
+      "js": "dock.js"
+    }
+  ],
+  "phone": [],
+  "claudeTools": [
+    "claude-tools.js"
+  ]
+}

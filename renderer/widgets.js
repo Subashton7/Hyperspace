@@ -84,8 +84,20 @@
   // each row's width, kept up to date by a ResizeObserver (reading offsetWidth every frame forced a layout)
   const setW = new WeakMap();
   const setRO = new ResizeObserver((es) => { for (const e of es) setW.set(e.target, e.target.offsetWidth); });
+  // It used to move at the full 60 fps, which kept the whole window repainting nonstop: about 15% of the graphics
+  // chip with nothing else happening, even in lite mode (2026-11-18). Now 30 fps (1 px a step at the usual speed,
+  // looks the same), and in lite mode the rows hold still.
+  // A timer at ~30 fps asks for one frame; a loop on every screen refresh used to throw most of them away.
+  let tickT = 0, tickPending = false;
+  function tickLoop() {
+    clearTimeout(tickT);
+    if (HS.lite?.on || document.hidden) { ticker.last = 0; tickT = setTimeout(tickLoop, 500); return; } // still rows: no need to wake every frame
+    tickT = setTimeout(tickLoop, 33);
+    if (!tickPending) { tickPending = true; requestAnimationFrame(tick); }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tickLoop(); });
   function tick(now) {
-    requestAnimationFrame(tick);
+    tickPending = false;
     const dt = ticker.last ? Math.min(0.1, (now - ticker.last) / 1000) : 0;
     ticker.last = now;
     if (!(ticker.speed > 0)) return;
@@ -99,7 +111,7 @@
       row.firstElementChild.style.transform = `translateX(${-ticker.off}px)`;
     }
   }
-  requestAnimationFrame(tick);
+  tickLoop();
   const saveSc = (patch) => HS.saveConfig({ shortcuts: { ...sc(), ...patch } });
   const allShortcuts = () => [...BUILTIN, ...sc().custom.map((c) => ({ ...c, custom: true, pop: 99 }))];
 
@@ -443,7 +455,8 @@
       }
     }
   }
-  setInterval(() => updateVisible(), 1000);
+  setInterval(() => { if (!document.hidden) updateVisible(); }, 1000); // nothing to refresh while the window is hidden
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) updateVisible(); }); // back on screen: refresh at once
 
   $('#widgets-btn').addEventListener('click', () => {
     const on = document.body.classList.toggle('edit-layout');

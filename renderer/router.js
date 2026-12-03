@@ -3,9 +3,9 @@
   let s = null;
   const fmtAgo = (t) => { const d = (Date.now() - t) / 1000; return d < 60 ? 'just now' : d < 3600 ? `${Math.floor(d / 60)}m ago` : new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
 
-  async function load() {
+  let load = async function () {
     try { render(await call('routerGet')); } catch (e) { $('#rt-state').textContent = e.message; }
-  }
+  };
   async function save(patch) {
     try { render(await call('routerSet', patch)); } catch (e) { toast(e.message, true); }
   }
@@ -110,5 +110,123 @@
   hs.on('router-error', (m) => toast(`ROUTER: ${m}`, true));
   HS.onView(() => { if (window.hsSecOpen?.('router')) load(); });
   document.addEventListener('hs-sec', (e) => { if (e.detail.name === 'router' && e.detail.open) load(); });
+  // ================= PIPELINE: routed video -> HAP .mov in File Router Final (see src/vidpipe.js) =================
+  let pl = null;
+  const grid = hs.remote ? null : document.querySelector('#view-router .router-grid');
+  if (grid) {
+    const card = document.createElement('div');
+    card.className = 'panel rt-pipe';
+    card.innerHTML = `<div class="panel-head"><span class="glyph">▶</span> PIPELINE · VIDEO → RESOLUME <label class="switch right" title="Convert routed videos automatically"><input type="checkbox" id="pl-enabled" /><span></span></label></div>
+      <div class="tune">
+        <p class="pl-chain"><b>grqz download</b> → <b>router</b> → <b>HAP .mov in File Router Final</b> → <b>drag into Resolume</b>. Every video that lands in a watched folder converts on its own, one at a time, in the background.</p>
+        <div id="pl-ff" class="pl-ff hidden"></div>
+        <div class="pl-row"><label>FORMAT</label><select id="pl-fmt" class="rt-input"><option value="hap">HAP (smallest, fast)</option><option value="hap_q">HAP Q (best quality, bigger)</option><option value="hap_alpha">HAP ALPHA (keeps transparency)</option></select></div>
+        <div class="pl-row"><label>FINAL FOLDER</label><div class="rt-folder"><span id="pl-final" title=""></span><button id="pl-open" title="Open in Explorer">OPEN FOLDER</button></div></div>
+        <div id="pl-queue" class="pl-queue"></div>
+        <div class="pl-btns"><button class="act" id="pl-waiting" title="Convert everything already sitting in the To Convert folder">CONVERT WAITING</button><button class="act danger" id="pl-cancel">CANCEL ALL</button></div>
+        <p class="dim tiny">Originals move to Video\\Converted originals after a good conversion. Nothing is deleted or overwritten. Needs ffmpeg (free).</p>
+      </div>`;
+    grid.parentNode.insertBefore(card, grid);
+  }
+  const plRender = (next) => {
+    if (next) pl = next;
+    if (!pl || !grid) return;
+    $('#pl-enabled').checked = pl.enabled;
+    $('#pl-fmt').value = pl.hapFormat;
+    $('#pl-final').textContent = pl.finalDir;
+    $('#pl-final').title = pl.finalDir;
+    const ff = $('#pl-ff');
+    ff.classList.toggle('hidden', !!pl.ffmpeg);
+    if (!pl.ffmpeg) ff.innerHTML = `<b>ffmpeg not found.</b> It does the converting. Open a terminal and run <code>${esc(pl.installCmd)}</code> <button class="chip mini" id="pl-copy">COPY</button>, then restart HYPERSPACE.`;
+    const last = pl.log[0];
+    $('#pl-queue').innerHTML = pl.queue.length ? pl.queue.map((q) => `<div class="pl-item"><span class="pl-name" title="${esc(q.name)}">${esc(q.name)}</span>
+      <div class="pl-bar"><i style="width:${q.state === 'encoding' ? q.percent : 0}%"></i></div>
+      <em>${q.state === 'encoding' ? `${Math.floor(q.percent)}%${q.eta != null ? ` · ${q.eta >= 60 ? Math.round(q.eta / 60) + ' min' : q.eta + ' s'} left` : ''}` : 'waiting'}</em>
+      <button data-plx="${esc(q.id)}" title="Cancel this one">✕</button></div>`).join('')
+      : `<div class="dim tiny">Nothing converting. ${last ? `Last: ${last.type === 'done' ? `${esc(last.name)} ✓` : `${esc(last.name || '')} failed: ${esc(last.message || '')}`}` : 'Drop an .mp4 in a watched folder.'}</div>`;
+  };
+  async function plLoad() { try { plRender(await call('pipeGet')); } catch {} }
+  const plSave = async (patch) => { try { plRender(await call('pipeSet', patch)); } catch (e) { toast(e.message, true); } };
+  function copyText(t) {
+    try { navigator.clipboard.writeText(t).then(() => toast(`COPIED: ${t}`), () => toast('COPY FAILED: SELECT THE COMMAND AND PRESS CTRL+C', true)); } catch { toast('COPY FAILED', true); }
+  }
+  if (grid) {
+    $('#pl-enabled').addEventListener('change', (e) => plSave({ enabled: e.target.checked }));
+    $('#pl-fmt').addEventListener('change', (e) => plSave({ hapFormat: e.target.value }));
+    $('#pl-open').addEventListener('click', () => call('pipeOpenFinal').catch((e) => toast(e.message, true)));
+    $('#pl-waiting').addEventListener('click', async () => {
+      try { const n = await call('pipeConvertWaiting'); toast(n ? `CONVERTING ${n} VIDEO${n === 1 ? '' : 'S'}` : 'NOTHING WAITING IN TO CONVERT'); } catch (e) { toast(e.message, true); }
+    });
+    $('#pl-cancel').addEventListener('click', () => call('pipeCancel').catch(() => {}));
+    grid.parentNode.querySelector('.rt-pipe').addEventListener('click', (e) => {
+      const x = e.target.closest('[data-plx]');
+      if (x) call('pipeCancel', x.dataset.plx).catch(() => {});
+      if (e.target.id === 'pl-copy') copyText(pl.installCmd);
+    });
+  }
+
+  // ---- tips that pop up (one at a time; "don't show again" per tip, kept in localStorage 'hs-router-tips') ----
+  const TIPS = {
+    first: { text: 'Drop an .mp4 into Downloads or grqz-downloads and watch it go: it is sorted, converted, and lands in File Router Final.' },
+    off: { text: 'The router is off. Turn it on and new downloads route and convert automatically.', btn: ['TURN ON', () => { $('#rt-enabled').checked = true; save({ enabled: true }); }] },
+    ffmpeg: { text: 'Converting needs ffmpeg. Run  winget install Gyan.FFmpeg  in a terminal, then restart HYPERSPACE.', btn: ['COPY COMMAND', () => copyText('winget install Gyan.FFmpeg')] },
+    start: { text: 'Converting to HAP. It is huge on disk but plays smooth in Resolume (the GPU does the work).' },
+    done: { text: 'Done! Drag it from File Router Final into Resolume, or add that folder as a Resolume Browser favourite.', btn: ['OPEN FOLDER', () => call('pipeOpenFinal').catch(() => {})] },
+  };
+  const tipsSeen = () => { try { return JSON.parse(localStorage.getItem('hs-router-tips') || '{}'); } catch { return {}; } };
+  let tipQ = [], tipEl = null, tipT = null;
+  function tip(id) {
+    if (!TIPS[id] || tipsSeen()[id] || tipQ.includes(id) || tipEl?.dataset.id === id) return;
+    tipQ.push(id);
+    if (!tipEl) tipNext();
+  }
+  function tipClose(never) {
+    if (never && tipEl) { const t = tipsSeen(); t[tipEl.dataset.id] = 1; try { localStorage.setItem('hs-router-tips', JSON.stringify(t)); } catch {} }
+    clearTimeout(tipT);
+    const el = tipEl;
+    tipEl = null;
+    if (el) { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }
+    setTimeout(tipNext, 400);
+  }
+  function tipNext() {
+    if (tipEl) return;
+    const id = tipQ.shift();
+    if (!id) return;
+    const d = TIPS[id];
+    tipEl = document.createElement('div');
+    tipEl.className = 'rt-tip';
+    tipEl.dataset.id = id;
+    tipEl.innerHTML = `<div class="rt-tip-k">◈ TIP</div><div class="rt-tip-t">${esc(d.text)}</div><div class="rt-tip-b">${d.btn ? `<button class="chip mini" data-go>${esc(d.btn[0])}</button>` : ''}<button class="chip mini" data-never>DON'T SHOW AGAIN</button><button class="chip mini" data-x>✕</button></div>`;
+    tipEl.addEventListener('click', (e) => {
+      if (e.target.closest('[data-go]')) { d.btn[1](); tipClose(false); }
+      else if (e.target.closest('[data-never]')) tipClose(true);
+      else if (e.target.closest('[data-x]')) tipClose(false);
+    });
+    tipEl.addEventListener('mouseenter', () => clearTimeout(tipT));
+    tipEl.addEventListener('mouseleave', () => { clearTimeout(tipT); tipT = setTimeout(() => tipClose(false), 6000); });
+    document.body.appendChild(tipEl);
+    requestAnimationFrame(() => tipEl?.classList.add('show'));
+    tipT = setTimeout(() => tipClose(false), 16000);
+  }
+  // right moments: the page opens (first / router off / no ffmpeg), a conversion starts, a conversion finishes
+  let tipOpenDone = false;
+  function tipsOnOpen() {
+    if (!s || !pl || !window.hsSecOpen?.('router')) return;
+    if (!s.cfg.enabled) tip('off');
+    else if (!tipOpenDone) tip('first');
+    if (!pl.ffmpeg) tip('ffmpeg');
+    tipOpenDone = true;
+  }
+  hs.on('pipe', (n) => plRender(n));
+  hs.on('pipe-event', (e) => {
+    if (e.type === 'missing') tip('ffmpeg');
+    if (e.type === 'start') tip('start');
+    if (e.type === 'done') tip('done');
+    if (e.type === 'error') toast(`CONVERT FAILED: ${e.name || ''} ${e.message || ''}`, true);
+  });
+  const baseLoad = load;
+  load = async () => { await baseLoad(); if (!pl) await plLoad(); tipsOnOpen(); };
+  plLoad();
+
   load();
 })();

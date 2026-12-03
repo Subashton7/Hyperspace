@@ -49,18 +49,30 @@ function startHelper() {
     ps = null;
     // dying within seconds means PowerShell is locked down on this PC (school/work policy, or a security tool):
     // wait before trying again, longer each time, instead of starting a new PowerShell on every call
-    if (Date.now() - started < 10000) { crashes++; retryAt = Date.now() + Math.min(10 * 60e3, 5000 * 2 ** crashes); } else crashes = 0;
+    if (Date.now() - started < 10000) { crashes++; retryAt = Math.max(retryAt, Date.now() + Math.min(10 * 60e3, 5000 * 2 ** crashes)); } else crashes = 0;
   });
 }
-let crashes = 0, retryAt = 0;
+let crashes = 0, retryAt = 0, timeouts = 0;
 
 function helper(cmd, arg = '') {
   if (!ps && Date.now() < retryAt) return Promise.resolve({ ok: false, error: 'PowerShell helper unavailable on this PC' });
   if (!ps) startHelper();
   return new Promise((resolve) => {
     const id = String(++seq);
-    const timer = setTimeout(() => { pending.delete(id); resolve({ ok: false, error: 'timeout' }); }, 15000);
-    pending.set(id, (r) => { clearTimeout(timer); resolve(r); });
+    // a reply that takes 15 s means a WMI call inside the helper is stuck (2026-11-21: WmiPrvSE at 100% and
+    // PowerShell hung PC-wide). Kill the helper and leave PowerShell alone for a while instead of queueing more.
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      resolve({ ok: false, error: 'timeout' });
+      if (ps) {
+        const dead = ps;
+        timeouts++;
+        retryAt = Date.now() + Math.min(30 * 60e3, 60e3 * 2 ** (timeouts - 1));
+        try { execFile('taskkill', ['/PID', String(dead.pid), '/T', '/F'], { windowsHide: true }, () => {}); } catch {}
+        try { dead.kill(); } catch {}
+      }
+    }, 15000);
+    pending.set(id, (r) => { clearTimeout(timer); timeouts = 0; resolve(r); });
     ps.stdin.write(`${id} ${cmd} ${arg}\n`);
   });
 }

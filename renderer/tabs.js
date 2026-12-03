@@ -1,6 +1,8 @@
-// TABS: File Explorer-style tabs over the pages. The sidebar navigates the current tab (or jumps to the
-// tab already showing that page); Ctrl+click / middle-click opens a page in a new tab; drag a tab out of
-// the window (or press ⧉) and it becomes its own HYPERSPACE window, so two pages can be open side by side.
+// TABS: File Explorer-style tabs over the pages. The sidebar navigates the current tab (or jumps to a
+// tab already showing that page); Ctrl+click / middle-click opens a page in a new tab, even if it is open
+// already; drag a tab out of the window (or press ⧉) and it becomes its own HYPERSPACE window.
+// Two tabs of the same page are allowed. A window only has one copy of each page, so those tabs share it
+// (each remembers its own scroll spot); to SEE two at once, right-click a tab > another one in its own window.
 (() => {
   const strip = $('#tabstrip');
   if (!strip) return;
@@ -8,38 +10,56 @@
   const QS = new URLSearchParams(location.search);
   const SOLO = HS.solo;
   const NAMES = Object.fromEntries($$('.nav').map((b) => [b.dataset.view, b.querySelector('span').textContent]));
-  const MV = window.hsMovedViews || {}; // pages that now live inside another page (see sidebar.js)
-  const valid = (v) => NAMES[v] && !$(`.nav[data-view="${v}"]`).classList.contains('sealed') && !(v in MV);
+  const MV = Object.assign({ games: 'gamehub' }, window.hsMovedViews || {}); // pages that now live inside another page (see sidebar.js)
+  const valid = (v) => NAMES[v] && v !== 'games' && !$(`.nav[data-view="${v}"]`).classList.contains('sealed') && !(v in MV);
   const icon = (v) => $(`.nav[data-view="${v}"] svg`)?.outerHTML || '';
   let tabs = [], active = 0;
   try {
     // the main-process file copy (hs.uiState.tabs) is written on every change and survives a hard quit; localStorage is the fallback
     const s = !SOLO && (hs.uiState?.tabs?.tabs?.length ? hs.uiState.tabs : JSON.parse(localStorage.getItem('tabs') || 'null'));
     if (s?.tabs?.length) {
-      const seen = new Set(); let a = Math.min(s.active || 0, s.tabs.length - 1);
-      tabs = s.tabs.map((t, i) => { const v = MV[t.view] || t.view; return { view: v, i }; }).filter((t) => { if (!valid(t.view) || seen.has(t.view)) return false; seen.add(t.view); return true; });
+      const a = Math.min(s.active || 0, s.tabs.length - 1);
+      tabs = s.tabs.map((t, i) => ({ view: MV[t.view] || t.view, i })).filter((t) => valid(t.view));
       active = Math.max(0, tabs.findIndex((t) => t.i === a)); tabs = tabs.map((t) => ({ view: t.view }));
     }
   } catch {}
   if (SOLO && valid(MV[QS.get('view')] || QS.get('view'))) tabs = [{ view: MV[QS.get('view')] || QS.get('view') }];
   if (!tabs.length) tabs = [{ view: valid(HS.view) ? HS.view : 'nexus' }];
   active = Math.max(0, active);
-  const save = () => { if (SOLO) return; const v = { tabs, active }; try { localStorage.setItem('tabs', JSON.stringify(v)); } catch {} try { hs.uiStateSet?.('tabs', v); } catch {} };
+  const save = () => { if (SOLO) return; const v = { tabs: tabs.map((t) => ({ view: t.view })), active }; try { localStorage.setItem('tabs', JSON.stringify(v)); } catch {} try { hs.uiStateSet?.('tabs', v); } catch {} };
 
+  // "OPERATIONS", or "OPERATIONS 2" when the same page is in more than one tab
+  const label = (i) => {
+    const v = tabs[i].view;
+    return tabs.filter((t) => t.view === v).length > 1 ? `${NAMES[v]} ${tabs.slice(0, i + 1).filter((t) => t.view === v).length}` : NAMES[v];
+  };
   function render() {
-    strip.innerHTML = tabs.map((t, i) => `<div class="tab${i === active ? ' on' : ''}" data-i="${i}" title="${NAMES[t.view]} · drag it away from the window to make it its own HYPERSPACE">
-        <span class="ti">${icon(t.view)}</span><span class="tl">${NAMES[t.view]}</span>
+    strip.innerHTML = tabs.map((t, i) => `<div class="tab${i === active ? ' on' : ''}" data-i="${i}" title="${label(i)} · right-click for another one · drag it away from the window to make it its own HYPERSPACE">
+        <span class="ti">${icon(t.view)}</span><span class="tl">${label(i)}</span>
         <button class="tpop" title="Open in its own window">⧉</button><button class="tx" title="Close tab (Ctrl+W)">✕</button></div>`).join('') +
       '<button class="tadd" title="New tab (Ctrl+T)">+</button><div class="tmenu hidden"></div>';
     if (SOLO) document.title = `HYPERSPACE · ${NAMES[tabs[active].view]}`;
     save();
   }
-  function go(i) { active = Math.max(0, Math.min(tabs.length - 1, i)); showView(tabs[active].view); render(); }
-  function open(view) {
-    const j = tabs.findIndex((t) => t.view === view);
-    if (j >= 0) return go(j); // each page lives in one tab per window
-    tabs.splice(active + 1, 0, { view });
-    go(active + 1);
+  let shown = null; // the tab on screen, so its scroll spot can be put back later
+  const pageEl = () => $('.view.active');
+  const keepSpot = () => { const el = pageEl(); if (shown && el && shown.view === HS.view) shown.top = el.scrollTop; };
+  function go(i) {
+    keepSpot();
+    active = Math.max(0, Math.min(tabs.length - 1, i));
+    const t = shown = tabs[active];
+    showView(t.view); render();
+    // tabs of the same page share it, so each one scrolls itself back to where it was
+    if (tabs.filter((x) => x.view === t.view).length > 1) requestAnimationFrame(() => { const el = pageEl(); if (el && shown === t) el.scrollTop = t.top || 0; });
+  }
+  // a new tab, whether or not that page is open already
+  function open(view, after = active) {
+    tabs.splice(after + 1, 0, { view });
+    go(after + 1);
+  }
+  async function another(view) {
+    try { await hs.call('popOut', view); } catch (e) { return toast(`COULDN'T OPEN A WINDOW: ${e.message}`, true); }
+    toast(`ANOTHER ${NAMES[view]} → ITS OWN WINDOW`);
   }
   function close(i) {
     if (tabs.length === 1) { if (tabs[0].view !== 'nexus') { tabs[0].view = 'nexus'; go(0); } return; }
@@ -60,12 +80,15 @@
     if (!t) return;
     const i = +t.dataset.i;
     window.hsMenu?.(e, [
+      { label: `+ another ${NAMES[tabs[i].view]} tab`, run: () => open(tabs[i].view, i) },
+      { label: `+ another ${NAMES[tabs[i].view]} in its own window (see both)`, run: () => another(tabs[i].view) },
+      '-',
       { label: 'Close tab', run: () => close(i) },
       { label: 'Close other tabs', off: tabs.length < 2, run: () => { const keep = tabs[i]; tabs = [keep]; active = 0; go(0); } },
       { label: 'Close tabs to the right', off: i >= tabs.length - 1, run: () => { tabs.splice(i + 1); if (active > i) active = i; go(active); } },
       '-',
-      { label: 'Open in its own window', run: () => popOut(i) },
-    ], NAMES[tabs[i].view]);
+      { label: 'Move this tab to its own window', run: () => popOut(i) },
+    ], label(i));
   });
 
   // every page change (sidebar, widgets, shortcuts, status bar) lands in the current tab
@@ -73,8 +96,9 @@
     if (!valid(v)) return;
     if (tabs[active]?.view !== v) {
       const j = tabs.findIndex((t) => t.view === v);
-      if (j >= 0) active = j; else tabs[active].view = v;
+      if (j >= 0) active = j; else { tabs[active].view = v; tabs[active].top = 0; }
     }
+    shown = tabs[active];
     render();
   });
 
@@ -95,9 +119,10 @@
   strip.addEventListener('click', (e) => {
     const menu = strip.querySelector('.tmenu');
     if (e.target.closest('.tadd')) {
-      const free = Object.keys(NAMES).filter((v) => valid(v) && !tabs.some((t) => t.view === v));
-      if (!free.length) return toast('EVERY PAGE IS ALREADY OPEN');
-      menu.innerHTML = free.map((v) => `<button data-open="${v}">${icon(v)}<span>${NAMES[v]}</span></button>`).join('');
+      // every page, the ones not open yet first; an open page can be opened again
+      const isOpen = (v) => tabs.some((t) => t.view === v);
+      const all = Object.keys(NAMES).filter(valid).sort((a, b) => isOpen(a) - isOpen(b));
+      menu.innerHTML = all.map((v) => `<button data-open="${v}">${icon(v)}<span>${NAMES[v]}${isOpen(v) ? ' · another' : ''}</span></button>`).join('');
       menu.style.left = `${e.target.closest('.tadd').offsetLeft}px`;
       menu.classList.toggle('hidden');
       return;
@@ -206,6 +231,7 @@
     else if (/^[1-9]$/.test(k)) { e.preventDefault(); go(Math.min(tabs.length, +k) - 1); }
   });
 
+  shown = tabs[active];
   render();
   setTimeout(() => showView(tabs[active].view), 0);
 })();

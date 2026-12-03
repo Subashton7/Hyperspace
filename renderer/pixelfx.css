@@ -1,0 +1,71 @@
+/* PIXEL SHADER (2026-11-23): one click turns HYPERSPACE into a terminal-style screen, like Claude Code in PowerShell.
+   Levels (body classes, set by pixelfx.js):  hs-term  = terminal font, flat panels, square corners
+                                              hs-crt   = term + scanlines, pixel grid, phosphor glow, vignette
+                                              hs-px    = crt + chunky pixels (SVG pixelate filter, size 2-4 px)
+   hs-cc = Claude Code colours (orange on near-black). Nothing here catches clicks. Lite mode drops the filter. */
+#hs-pxfx { position: fixed; inset: 0; z-index: 90; pointer-events: none; display: none; }
+body.hs-crt #hs-pxfx, body.hs-px #hs-pxfx { display: block; }
+#hs-pxfx::before { /* scanlines + a faint pixel grid */
+  content: ''; position: absolute; inset: 0;
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, .30) 0, rgba(0, 0, 0, .30) 1px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(to right, rgba(255, 255, 255, .025) 0, rgba(255, 255, 255, .025) 1px, transparent 1px, transparent 3px);
+  mix-blend-mode: multiply; }
+#hs-pxfx::after { /* vignette + a slow flicker */
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .55) 100%);
+  animation: hs-px-flick 6s steps(2, end) infinite; }
+@keyframes hs-px-flick { 0%, 100% { opacity: .92; } 50% { opacity: 1; } 52% { opacity: .85; } 54% { opacity: 1; } }
+body.lite #hs-pxfx::after, body.hs-calm #hs-pxfx::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { #hs-pxfx::after { animation: none; } }
+
+/* terminal feel: monospace everywhere, flat square panels, thin lines, block cursor on inputs */
+body.hs-term, body.hs-crt, body.hs-px {
+  --display: 'Cascadia Mono', 'Cascadia Code', Consolas, 'Share Tech Mono', ui-monospace, monospace;
+  --mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'Share Tech Mono', ui-monospace, monospace;
+  font-smooth: never; -webkit-font-smoothing: none; text-rendering: optimizeSpeed; }
+body.hs-term *, body.hs-crt *, body.hs-px * { border-radius: 0 !important; letter-spacing: normal; }
+body.hs-term .glitch, body.hs-crt .glitch, body.hs-px .glitch { letter-spacing: 2px; }
+body.hs-term input, body.hs-term textarea, body.hs-crt input, body.hs-crt textarea, body.hs-px input, body.hs-px textarea { caret-color: var(--g); caret-shape: block; }
+body.hs-crt, body.hs-px { text-shadow: 0 0 2px rgba(var(--hs-px-rgb, 0, 255, 110), .35); }
+body.hs-crt .panel, body.hs-px .panel { box-shadow: none; }
+
+/* chunky pixels: the filter is applied to the big surfaces, never to body (it would break position: fixed) */
+body.hs-px .titlebar, body.hs-px nav.side, body.hs-px main, body.hs-px .tabstrip { filter: url(#hs-pixelate); }
+body.lite.hs-px .titlebar, body.lite.hs-px nav.side, body.lite.hs-px main, body.lite.hs-px .tabstrip { filter: none; }
+
+/* Claude Code colours: orange on near-black, the way the CLI shows them */
+body.hs-cc {
+  --g: #e8825a; --g-hot: #ffc2a8; --g-mid: #d97757; --g-dim: #6b3a28; --g-soft: #b86a4c; --g-ghost: rgba(232, 130, 90, 0.08);
+  --glow: 0 0 6px rgba(232, 130, 90, 0.6), 0 0 18px rgba(232, 130, 90, 0.25); --hs-px-rgb: 232, 130, 90; --bg: #0c0c0c; background-color: #0c0c0c; }
+
+/* the button in the title bar and the card in SETTINGS */
+#px-btn.on, #px-btn.on:hover { color: var(--g-hot); background: var(--g-ghost); border-color: var(--g); box-shadow: 0 0 8px var(--g-ghost) inset; }
+.px-card .seg { margin-bottom: 6px; }
+
+/* CLAUDE CODE preset (hs-ccp, 2026-12-02): the retro terminal Claude Code runs in. Most of the app's greens are written straight into
+   many style sheets, so instead of swapping variables the big surfaces (and the rain) get a one-colour Claude orange tint
+   (a one-colour orange tint on the same layers the pixel filter uses, like a one-colour terminal). The SUBASHTON medallions (title bar and side menu) are left out of the tint, so the real logo keeps its own colours.
+   Font: the PxPlus IBM VGA pixel font if the PC has it (Ashton's does), else Cascadia Mono. True black, 1 px frames, steady scanlines. */
+body.hs-ccp {
+  --display: 'PxPlus IBM VGA 9x16', 'PxPlus IBM VGA9', 'Cascadia Mono', Consolas, monospace;
+  --mono: 'PxPlus IBM VGA 9x16', 'PxPlus IBM VGA9', 'Cascadia Mono', Consolas, monospace;
+  --void: #000; --bg: #000; background-color: #000; font-size: 14px; --hs-px-rgb: 0, 255, 110; }
+body.hs-ccp .titlebar > :not(.brand), body.hs-ccp .brand > :not(.brand-logo), body.hs-ccp main, body.hs-ccp .tabstrip, body.hs-ccp #bg, body.hs-ccp .statusbar, body.hs-ccp nav.side > :not(.side-foot), body.hs-ccp .side-foot > :not(.mini-sigil) { filter: grayscale(1) sepia(1) hue-rotate(-32deg) saturate(2.4) brightness(1.12); }
+body.hs-ccp.hs-px main, body.hs-ccp.hs-px .tabstrip { filter: url(#hs-pixelate) grayscale(1) sepia(1) hue-rotate(-32deg) saturate(2.4) brightness(1.12); }
+body.hs-ccp.hs-px nav.side, body.hs-ccp.hs-px .titlebar { filter: url(#hs-pixelate); }
+body.lite.hs-ccp.hs-px main, body.lite.hs-ccp.hs-px .tabstrip { filter: grayscale(1) sepia(1) hue-rotate(-32deg) saturate(2.4) brightness(1.12); }
+body.lite.hs-ccp.hs-px nav.side, body.lite.hs-ccp.hs-px .titlebar { filter: none; }
+
+body.hs-ccp .titlebar, body.hs-ccp nav.side, body.hs-ccp .tabstrip { background: #040604; box-shadow: none; border-color: #3a2418; }
+body.hs-ccp .panel, body.hs-ccp .set-card { background: rgba(4, 7, 5, .92); border: 1px solid var(--g-dim); box-shadow: none; }
+body.hs-ccp .panel-head::before { content: '»B '; color: var(--g-hot); }
+body.hs-ccp .brand .glitch { letter-spacing: 3px; font-weight: 400; }
+body.hs-ccp .nav.active::before { box-shadow: none; }
+body.hs-ccp #hs-pxfx::before { background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, .38) 0, rgba(0, 0, 0, .38) 1px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(to right, rgba(255, 140, 90, .03) 0, rgba(255, 140, 90, .03) 1px, transparent 1px, transparent 3px); }
+body.hs-ccp #hs-pxfx::after { animation: none; background: radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, .5) 100%); }
+#cc-btn.on, #cc-btn.on:hover { color: var(--g-hot); background: var(--g-ghost); border-color: var(--g-hot); box-shadow: 0 0 0 1px var(--g) inset; }
+#px-ccp { width: 100%; margin-bottom: 4px; }
+#px-ccp.on { color: var(--g-hot); background: var(--g-ghost); border-color: var(--g-hot); box-shadow: 0 0 0 1px var(--g) inset; }

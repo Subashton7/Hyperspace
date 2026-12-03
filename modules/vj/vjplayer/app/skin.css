@@ -1,0 +1,139 @@
+/* SKIN: HYPERSPACE / SUBASHTON look — matrix green + cyan/pink/purple, sacred-geometry brackets.
+   Everything is scoped to html:not(.skin-off) so "Skin: Off" gives the plain dark UI back.
+   No animated filters/shadows: all static, so it costs no frame rate. */
+@font-face{font-family:'Orbitron';font-weight:400;src:url(fonts/orbitron-latin-400-normal.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Orbitron';font-weight:700;src:url(fonts/orbitron-latin-700-normal.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Orbitron';font-weight:900;src:url(fonts/orbitron-latin-900-normal.woff2) format('woff2');font-display:swap}
+@font-face{font-family:'Share Tech Mono';font-weight:400;src:url(fonts/share-tech-mono-latin-400-normal.woff2) format('woff2');font-display:swap}
+
+html:not(.skin-off){
+  --g:#00ff6e; --g-hot:#9dffb8; --g-mid:#00c853; --g-dim:#0b6b33;
+  --cy:#3ff2ff; --pk:#ff6ec7; --hot:#ff2e9a; --pu:#9b4dff;
+  --bg:#010a05; --panel:rgba(0,22,9,.78); --panel2:rgba(2,34,16,.82); --line:rgba(0,255,110,.22);
+  --text:#c9ffdc; --dim:#7fc79a; --accent:#00ff6e; --accent2:#ff2e9a; --live:#ff2e9a; --good:#00ff6e;
+  --display:'Orbitron','Segoe UI',sans-serif; --mono:'Share Tech Mono',Consolas,monospace;
+}
+html:not(.skin-off) body{background:#010a05;font-family:var(--mono);font-size:13px;color:var(--text)}
+/* faint CRT scanlines, one static layer */
+html:not(.skin-off) body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:5;background:repeating-linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 2px,rgba(0,0,0,.13) 3px);opacity:.55}
+html.skin-calm body::after{opacity:.25}
+#skin-bg{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:-1;pointer-events:none;background:#010a05}
+
+/* ---------- surfaces: translucent so the rain/geometry shows through ---------- */
+html:not(.skin-off) #top{background:linear-gradient(to bottom,rgba(0,34,14,.92),rgba(0,16,7,.9));border-bottom:1px solid var(--g-dim)}
+html:not(.skin-off) #gridwrap,html:not(.skin-off) #right{background:transparent}
+html:not(.skin-off) #bottom{background-color:rgba(0,14,6,.78)}
+html:not(.skin-off) .panel{background-color:var(--panel);position:relative}
+html:not(.skin-off) #tabbody{background:rgba(1,24,11,.7)}
+html:not(.skin-off) .tabs{border-bottom:1px solid var(--g-dim)}
+
+/* corner brackets (sacred-geometry frame feel) on panels and the bottom dock, drawn with gradients: static and cheap */
+html:not(.skin-off) .panel,html:not(.skin-off) #bottom{
+  background-image:
+    linear-gradient(var(--g),var(--g)),linear-gradient(var(--g),var(--g)),
+    linear-gradient(var(--g),var(--g)),linear-gradient(var(--g),var(--g)),
+    linear-gradient(var(--g),var(--g)),linear-gradient(var(--g),var(--g)),
+    linear-gradient(var(--g),var(--g)),linear-gradient(var(--g),var(--g));
+  background-repeat:no-repeat;
+  background-size:12px 1px,1px 12px,12px 1px,1px 12px,12px 1px,1px 12px,12px 1px,1px 12px;
+  background-position:0 0,0 0,100% 0,100% 0,0 100%,0 100%,100% 100%,100% 100%;
+  box-shadow:inset 0 0 0 1px rgba(0,255,110,.10);
+}
+
+/* ---------- type ---------- */
+html:not(.skin-off) .ptitle,html:not(.skin-off) .tabs button,html:not(.skin-off) .deck,html:not(.skin-off) .brand,html:not(.skin-off) button.accent,html:not(.skin-off) .chip{font-family:var(--display)}
+html:not(.skin-off) .ptitle{color:var(--g);letter-spacing:.22em;font-weight:700;font-size:10px}
+html:not(.skin-off) .ptitle:before{content:"\25C8 ";color:var(--cy)}
+html:not(.skin-off) input[type=number],html:not(.skin-off) select,html:not(.skin-off) input[type=text],html:not(.skin-off) textarea,html:not(.skin-off) .v,html:not(.skin-off) .stat,html:not(.skin-off) .hint,html:not(.skin-off) label{font-family:var(--mono)}
+html:not(.skin-off) .hint,html:not(.skin-off) label{color:var(--dim)}
+html:not(.skin-off) .stat span{color:var(--g)}
+
+/* ---------- header brand ---------- */
+html:not(.skin-off) .brand{display:flex;align-items:center;gap:10px;font-weight:900;letter-spacing:.32em;color:var(--g);font-size:14px}
+html:not(.skin-off) .brand span{color:var(--pk);font-weight:700;margin-left:0;letter-spacing:.3em}
+.brand img.sk-logo{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:none}
+html:not(.skin-off) .brand .sk-title{text-shadow:0 0 8px rgba(0,255,110,.55)}
+
+/* ---------- buttons, chips, inputs ---------- */
+html:not(.skin-off) button{background:rgba(0,40,18,.8);border:1px solid var(--g-dim);color:var(--g-hot);border-radius:2px;text-transform:uppercase;letter-spacing:.06em;font-family:var(--mono);font-size:12px}
+html:not(.skin-off) button:hover{border-color:var(--g);color:#fff;background:rgba(0,70,30,.85)}
+html:not(.skin-off) button.accent{background:var(--g);color:#001a09;border-color:var(--g);font-weight:700}
+html:not(.skin-off) button.on{background:var(--hot);border-color:var(--hot);color:#fff}
+html:not(.skin-off) .chip{background:rgba(0,26,11,.85);border-color:var(--g-dim);color:var(--dim)}
+html:not(.skin-off) .chip.on{background:var(--g);border-color:var(--g);color:#001a09}
+html:not(.skin-off) input[type=number],html:not(.skin-off) select,html:not(.skin-off) input[type=text],html:not(.skin-off) textarea{background:rgba(0,10,4,.9);border:1px solid var(--g-dim);color:var(--g-hot);border-radius:2px}
+html:not(.skin-off) input[type=range]{accent-color:var(--g)}
+
+/* ---------- tabs + decks ---------- */
+html:not(.skin-off) .tabs button{background:transparent;border:1px solid transparent;border-bottom:none;color:var(--dim);border-radius:0;letter-spacing:.12em;font-size:11px}
+html:not(.skin-off) .tabs button.on{background:rgba(1,34,15,.85);border-color:var(--g-dim);color:var(--g);box-shadow:inset 0 2px 0 var(--g)}
+html:not(.skin-off) .deck{background:rgba(0,22,9,.85);border-radius:0;color:var(--dim);letter-spacing:.1em;font-size:11px}
+html:not(.skin-off) .deck.on{background:var(--g);border-color:var(--g);color:#001a09;font-weight:700}
+html:not(.skin-off) .deck.add{color:var(--cy);border-color:var(--cy)}
+
+/* ---------- clip grid ---------- */
+html:not(.skin-off) .colhead{background:rgba(0,26,11,.8);border-color:var(--g-dim);border-radius:2px;font-family:var(--mono);color:var(--dim)}
+html:not(.skin-off) .colhead.lit{border-color:var(--g);color:var(--g-hot)}
+html:not(.skin-off) .lhead{background:rgba(0,26,11,.82);border-color:var(--g-dim);border-radius:2px}
+html:not(.skin-off) .lhead.sel{border-color:var(--cy);box-shadow:inset 0 0 0 1px rgba(63,242,255,.35)}
+html:not(.skin-off) .lhead .name{font-family:var(--display);font-size:11px;letter-spacing:.1em;color:var(--g-hot)}
+html:not(.skin-off) .lhead .pwr.live{background:var(--g);border-color:var(--g);color:#001a09}
+html:not(.skin-off) .slot{background:rgba(0,8,3,.8);border:1px dashed var(--g-dim);border-radius:2px}
+html:not(.skin-off) .slot.full{border:1px solid var(--g-dim)}
+html:not(.skin-off) .slot:hover{border-color:var(--cy)}
+html:not(.skin-off) .slot.sel{outline:2px solid var(--cy)}
+html:not(.skin-off) .slot.live{border:1px solid var(--hot);box-shadow:0 0 8px rgba(255,46,154,.65)}
+html:not(.skin-off) .slot .nm{background:rgba(0,12,5,.78);font-family:var(--mono);color:var(--g-hot)}
+html:not(.skin-off) .slot .bar{background:var(--hot)}
+html:not(.skin-off) .slot .plus{color:var(--g-dim)}
+html:not(.skin-off) .libitem{border-color:var(--g-dim);border-radius:2px}
+html:not(.skin-off) .libitem.add{color:var(--cy);border-color:var(--cy)}
+html:not(.skin-off) .libitem.tog.on{border-color:var(--hot);box-shadow:0 0 8px rgba(255,46,154,.65);color:#fff}
+
+/* ---------- switches + previews ---------- */
+html:not(.skin-off) .feat{background:rgba(0,26,11,.8);border-color:var(--g-dim);border-radius:2px}
+html:not(.skin-off) .feat:hover{border-color:var(--g)}
+html:not(.skin-off) .feat .pill{background:#0b2b17;border:1px solid var(--g-dim)}
+html:not(.skin-off) .feat.on .pill{background:var(--g)}
+html:not(.skin-off) .feat.on .pill:after{background:#001a09}
+html:not(.skin-off) #prev,html:not(.skin-off) #cue{border:1px solid var(--g);box-shadow:0 0 0 1px rgba(0,255,110,.15)}
+html:not(.skin-off) #cuelabel{color:var(--cy)}
+html:not(.skin-off) .beat{background:#0b2b17}
+html:not(.skin-off) .beat.on{background:var(--hot);box-shadow:0 0 8px var(--hot)}
+html:not(.skin-off) #ctx{background:rgba(0,20,8,.96);border-color:var(--g)}
+html:not(.skin-off) #ctx button:hover{background:var(--g);color:#001a09}
+
+/* skin switch chip (added by skin.js) */
+#skinChip{padding:3px 9px;font-size:11px;font-weight:700;letter-spacing:.05em}
+
+/* scrollbars */
+html:not(.skin-off) ::-webkit-scrollbar{width:10px;height:10px}
+html:not(.skin-off) ::-webkit-scrollbar-track{background:rgba(0,10,4,.8)}
+html:not(.skin-off) ::-webkit-scrollbar-thumb{background:var(--g-dim);border:1px solid var(--g)}
+
+/* ---------- fit: keep the header on one line, tabs scroll instead of wrapping ---------- */
+html:not(.skin-off) #top{gap:10px;overflow:hidden;white-space:nowrap;flex-wrap:nowrap}
+html:not(.skin-off) #top .grp{gap:4px;flex:none}
+html:not(.skin-off) #top button{padding:3px 7px;letter-spacing:.02em;font-size:11px;white-space:nowrap}
+html:not(.skin-off) #top .chip{padding:3px 6px;font-size:10px;letter-spacing:.02em}
+html:not(.skin-off) #top #btnMetro{font-size:10px}
+html:not(.skin-off) #top input[type=range]{width:70px!important}
+html:not(.skin-off) #top .brand{flex:none;letter-spacing:.2em;font-size:13px}
+html:not(.skin-off) .tabs{overflow:visible;flex-wrap:wrap;row-gap:2px}
+html:not(.skin-off) .tabs button{white-space:nowrap;flex:none;letter-spacing:.06em}
+html:not(.skin-off) #top .spacer{min-width:0}
+
+/* layout safety (added after integration test): never let a long header or tab bar push the output column off-screen */
+body{grid-template-columns:minmax(0,1fr) 340px !important;grid-template-rows:auto minmax(0,1fr) 312px !important}
+#top{flex-wrap:wrap;height:auto !important;min-height:44px;row-gap:4px;padding-top:4px;padding-bottom:4px;min-width:0}
+#top .spacer{flex:1 1 20px}
+#gridwrap,#bottom,#right{min-width:0}
+/* 2026-11-29: the tab row wraps onto a second line instead of scrolling sideways, so late tabs can never hide off the edge */
+.tabs{overflow:visible;flex-wrap:wrap;row-gap:2px}
+.tabs button{flex:none;white-space:nowrap}
+#top{flex-wrap:wrap !important;overflow:visible !important}
+#top .grp,#top .stat{flex:none}
+.tabs::-webkit-scrollbar{height:4px}
+.tabs::-webkit-scrollbar-track{background:transparent}
+.tabs::-webkit-scrollbar-thumb{background:#0a7a3c;border-radius:2px}
+#np-strip,.np-strip{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

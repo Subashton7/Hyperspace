@@ -6,7 +6,9 @@ const fsp = require('fs/promises');
 const path = require('path');
 const EventEmitter = require('events');
 
-const TEMP = /\.(crdownload|part|partial|tmp|download|opdownload|!ut|filepart|aria2)$/i;
+const TEMP = /\.(crdownload|part|partial|tmp|download|opdownload|!ut|filepart|aria2|ytdl)$/i;
+// yt-dlp leaves half-finished pieces (name.f137.mp4, name.temp.mp4) before it merges them: not for us
+const FRAGMENT = /\.f\d+(?:-[\w]+)?\.\w+$|\.temp\.\w+$/i;
 
 function defaultRules(base) {
   const d = (...p) => path.join(base, ...p);
@@ -32,13 +34,25 @@ class Router extends EventEmitter {
     this.log = [];
   }
 
+  // extra folders worth watching when they exist (the grqz downloader saves into Downloads\grqz-downloads)
+  extraWatch() {
+    const d = path.join(this.downloads, 'grqz-downloads');
+    try { return fs.statSync(d).isDirectory() ? [d] : []; } catch { return []; }
+  }
+
   defaults() {
-    return { enabled: false, watch: [this.downloads], clean: true, popup: true, rules: defaultRules(this.base) };
+    return { enabled: false, watch: [this.downloads, ...this.extraWatch()], extraSeeded: true, clean: true, popup: true, rules: defaultRules(this.base) };
   }
 
   configure(cfg) {
     this.cfg = { ...this.defaults(), ...(cfg || {}) };
     if (!Array.isArray(this.cfg.rules) || !this.cfg.rules.length) this.cfg.rules = defaultRules(this.base);
+    // saved configs from before: add the extra folders once; after that the user's list wins (they can remove it)
+    if (cfg && !cfg.extraSeeded) {
+      const lower = this.cfg.watch.map((w) => w.toLowerCase());
+      for (const x of this.extraWatch()) if (!lower.includes(x.toLowerCase())) this.cfg.watch = [...this.cfg.watch, x];
+      this.cfg.extraSeeded = true;
+    }
     this.start();
   }
 
@@ -86,7 +100,7 @@ class Router extends EventEmitter {
 
   onEvent(dir, name) {
     const full = path.join(dir, name);
-    if (TEMP.test(name) || name.startsWith('~$') || name.startsWith('.') || this.pending.has(full)) return;
+    if (TEMP.test(name) || FRAGMENT.test(name) || name.startsWith('~$') || name.startsWith('.') || this.pending.has(full)) return;
     if (this.existing.has(full.toLowerCase())) return;
     if (this.claim?.(full)) return; // the track auto-tagger takes songs
     if (!this.rule(full)) return;
@@ -142,7 +156,7 @@ class Router extends EventEmitter {
     const st = await fsp.stat(target).catch(() => ({ size: 0 }));
     const entry = {
       id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, time: Date.now(),
-      from: full, to: target, oldName: path.basename(full), newName: path.basename(target), rule: rule.name, glyph: rule.glyph, size: st.size,
+      from: full, to: target, oldName: path.basename(full), newName: path.basename(target), rule: rule.name, ruleId: rule.id, glyph: rule.glyph, size: st.size,
     };
     this.log.unshift(entry);
     this.log = this.log.slice(0, 200);
@@ -169,7 +183,7 @@ class Router extends EventEmitter {
       try { files = await fsp.readdir(dir); } catch { continue; }
       for (const f of files) {
         const full = path.join(dir, f);
-        if (TEMP.test(f) || !this.rule(full)) continue;
+        if (TEMP.test(f) || FRAGMENT.test(f) || !this.rule(full)) continue;
         try {
           const st = await fsp.stat(full);
           if (!st.isFile()) continue;

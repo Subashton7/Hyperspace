@@ -28,6 +28,14 @@ static class PhoneCerts
         var caFile = Path.Combine(dir, "ca.pfx");
         var sealedFile = caFile + ".dpapi";
         X509Certificate2 ca;
+        // --new-ca (PHONE LINK > TURN ON AWAY MODE): the old authority is deleted (its key could still vouch to
+        // phones that trust it) and a new one made, whose fence also takes in Tailscale addresses. Phones install
+        // the new one once.
+        if (args.Contains("--new-ca"))
+        {
+            if (File.Exists(sealedFile)) File.Delete(sealedFile);
+            if (File.Exists(caFile)) File.Delete(caFile);
+        }
         if (File.Exists(sealedFile))
             ca = new X509Certificate2(ProtectedData.Unprotect(File.ReadAllBytes(sealedFile), null, DataProtectionScope.CurrentUser), Pw, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.EphemeralKeySet);
         else if (File.Exists(caFile))
@@ -68,11 +76,22 @@ static class PhoneCerts
         using var leaf = sreq.Create(ca, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(397), serial);
         using var withKey = leaf.CopyWithPrivateKey(key);
         File.WriteAllBytes(Path.Combine(dir, "server.pfx"), withKey.Export(X509ContentType.Pfx, Pw));
-        Console.WriteLine($"OK names={string.Join(",", names)} ips={string.Join(",", ips)} until={leaf.NotAfter:yyyy-MM-dd} ca={ca.Thumbprint}");
+        Console.WriteLine($"OK names={string.Join(",", names)} ips={string.Join(",", ips)} until={leaf.NotAfter:yyyy-MM-dd} ca={ca.Thumbprint} tailnet={(AllowsTailnet(ca) ? "yes" : "no")}");
         return 0;
     }
 
-    // permitted: *.local, localhost and private networks only
+    // does this authority's fence take in Tailscale's 100.64.0.0/10? (authorities made before AWAY MODE don't)
+    static bool AllowsTailnet(X509Certificate2 ca)
+    {
+        var raw = ca.Extensions["2.5.29.30"]?.RawData;
+        byte[] want = { 100, 64, 0, 0, 255, 192, 0, 0 };
+        if (raw == null) return false;
+        for (int i = 0; i + want.Length <= raw.Length; i++)
+            if (raw.AsSpan(i, want.Length).SequenceEqual(want)) return true;
+        return false;
+    }
+
+    // permitted: *.local, localhost, private networks and Tailscale's 100.64.0.0/10 (your own devices) only
     static byte[] NameConstraints()
     {
         var w = new AsnWriter(AsnEncodingRules.DER);
@@ -85,7 +104,7 @@ static class PhoneCerts
             w.WriteCharacterString(UniversalTagNumber.IA5String, dns, new Asn1Tag(TagClass.ContextSpecific, 2));
             w.PopSequence();
         }
-        foreach (var (net, mask) in new[] { ("192.168.0.0", "255.255.0.0"), ("10.0.0.0", "255.0.0.0"), ("172.16.0.0", "255.240.0.0"), ("169.254.0.0", "255.255.0.0"), ("127.0.0.0", "255.0.0.0") })
+        foreach (var (net, mask) in new[] { ("192.168.0.0", "255.255.0.0"), ("10.0.0.0", "255.0.0.0"), ("172.16.0.0", "255.240.0.0"), ("169.254.0.0", "255.255.0.0"), ("127.0.0.0", "255.0.0.0"), ("100.64.0.0", "255.192.0.0") })
         {
             w.PushSequence();
             w.WriteOctetString(IPAddress.Parse(net).GetAddressBytes().Concat(IPAddress.Parse(mask).GetAddressBytes()).ToArray(), new Asn1Tag(TagClass.ContextSpecific, 7));

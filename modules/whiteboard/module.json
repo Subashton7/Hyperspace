@@ -1,0 +1,47 @@
+{
+  "id": "whiteboard",
+  "label": "WHITEBOARD",
+  "version": "1.3.0",
+  "needsCore": ">=0.33.0",
+  "status": "built",
+  "description": "WHITEBOARD: an endless board with sticky notes, shapes, arrows and a pencil (drag, endless zoom, undo/redo) that takes your photos. ASK CLAUDE lays a plan or pasted notes out as steps, a timeline with owners and dates, groups or a mind map; box-select to change just one part. PNG and JSON export, JSON import. Works offline: without a Claude API key the built-in organizer does the layout.",
+  "lite": true,
+  "tabs": [
+    {
+      "view": "whiteboard",
+      "label": "WHITEBOARD",
+      "title": "WHITEBOARD: an endless board for sticky notes, shapes, arrows and a pencil; ASK CLAUDE lays ideas out as steps, timelines, groups or a mind map",
+      "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"><rect x=\"-10\" y=\"-8\" width=\"20\" height=\"14\"/><rect x=\"-7\" y=\"-5\" width=\"5\" height=\"4\"/><rect x=\"2\" y=\"-1\" width=\"5\" height=\"4\"/><path d=\"M-2,-3 L2,1\"/><path d=\"M-4,6 L-6,10 M4,6 L6,10\"/></g>",
+      "after": "todo"
+    }
+  ],
+  "main": "main.js",
+  "css": [
+    "page.css"
+  ],
+  "js": [
+    "organize.js",
+    "page.js"
+  ],
+  "settings": [],
+  "claudeTools": [
+    "claude-tools.js"
+  ],
+  "dock": [],
+  "phone": [],
+  "uses": {
+    "claudeApiSend": "optional, from the CLAUDE module / Core CLAUDE API key; without it the offline organizer runs"
+  },
+  "files": [
+    "addon.json",
+    "organize.js",
+    "main.js",
+    "page.js",
+    "page.css",
+    "claude-tools.js",
+    "demo.html",
+    "test.js",
+    "MODULE.md",
+    "module.json"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "id": "vj",
+  "label": "VJ",
+  "version": "1.0.0",
+  "needsCore": ">=0.33.0",
+  "status": "moved",
+  "description": "VJ visualizer (sacred-geometry themes, show presets, VJ FULL with a mini player, pads), PHOTO FX and the VJ PLAYER (clip grid, layers, output window). Hears the laptop's sound through HyperCore; uses the music library only when it is there.",
+  "main": "main.js",
+  "apiPrefix": "vj",
+  "tabs": [],
+  "css": [
+    "vj-photo.css",
+    "vjplayer/page.css"
+  ],
+  "js": [
+    "vj.js",
+    "vj-stage.js",
+    "vj-photo.js",
+    "vjplayer/page.js"
+  ],
+  "settings": [],
+  "dock": [],
+  "phone": [],
+  "claudeTools": []
+}

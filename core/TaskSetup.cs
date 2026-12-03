@@ -24,25 +24,45 @@ public static class TaskSetup
         if (!conn.StartsWith(DataDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new Exception("connection file must live in the app's data folder");
         app = Path.GetFullPath(app ?? "");
         if (!app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(app)) throw new Exception("HYPERSPACE.exe not found");
-        Directory.CreateDirectory(SafeDir);
-        var exe = Path.Combine(SafeDir, "HyperCore.exe");
-        if (!string.Equals(Environment.ProcessPath, exe, StringComparison.OrdinalIgnoreCase)) File.Copy(Environment.ProcessPath!, exe, true);
-        string Q(string s) => "'" + s.Replace("'", "''") + "'";
+        if (HasQuote(conn) || HasQuote(app) || HasQuote(Environment.UserName) || HasQuote(Environment.UserDomainName))
+            throw new Exception("a path or the user name has a quote character in it");
+        var regWas = Regulator.Stop(false) == 0; // the background regulator runs this same copy: let go of the file first
+        var exe = CopyToSafeDir();
+        string Q(string s) => "'" + s + "'";
         var script =
             $"$a = New-ScheduledTaskAction -Execute {Q(exe)} -Argument {Q($"--conn-file \"{conn}\" --app \"{app}\"")}; " +
             $"$p = New-ScheduledTaskPrincipal -UserId {Q(Environment.UserDomainName + "\\" + Environment.UserName)} -LogonType Interactive -RunLevel Highest; " +
             "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew; " +
             $"Register-ScheduledTask -TaskName '{TaskName}' -Description 'Starts the HYPERSPACE hardware core with admin rights, without a UAC prompt.' -Action $a -Principal $p -Settings $s -Force | Out-Null";
-        return Ps(script);
+        var r = Ps(script);
+        if (regWas) try { Ps($"Start-ScheduledTask -TaskName '{Regulator.TaskName}' -ErrorAction SilentlyContinue"); } catch { }
+        return r;
+    }
+
+    /// this exe → Program Files\HYPERSPACE Core\HyperCore.exe (admin-only folder); returns that path
+    public static string CopyToSafeDir()
+    {
+        Directory.CreateDirectory(SafeDir);
+        var exe = Path.Combine(SafeDir, "HyperCore.exe");
+        if (!string.Equals(Environment.ProcessPath, exe, StringComparison.OrdinalIgnoreCase)) File.Copy(Environment.ProcessPath!, exe, true);
+        return exe;
     }
 
     public static object Remove()
     {
         if (!Program.Elevated) throw new Exception("needs admin");
         var r = Ps($"Unregister-ScheduledTask -TaskName '{TaskName}' -Confirm:$false -ErrorAction SilentlyContinue");
-        try { Directory.Delete(SafeDir, true); } catch { }
+        // the background regulator runs from the same folder: only clear it out when that isn't set up
+        // (the check "fails" when the task exists, or when it couldn't check at all: both keep the folder)
+        bool noRegTask = false;
+        try { Ps($"if (Get-ScheduledTask -TaskName '{Regulator.TaskName}' -ErrorAction SilentlyContinue) {{ exit 1 }}"); noRegTask = true; } catch { }
+        if (noRegTask) try { Directory.Delete(SafeDir, true); } catch { }
         return r;
     }
+
+    /// any character PowerShell reads as a quote (straight, curly, backtick) or a double quote: such text never
+    /// goes into a script we build
+    public static bool HasQuote(string s) => s != null && s.IndexOfAny(new[] { '\'', '"', '`', '‘', '’', '‚', '‛', '“', '”', '„' }) >= 0;
 
     // command-line entry points for the UAC route (the app runs: HyperCore.exe --task-install --conn X --app Y)
     public static int Cli(string[] args)
@@ -57,7 +77,7 @@ public static class TaskSetup
         catch (Exception e) { Log.W("task setup: " + e.Message); return 1; }
     }
 
-    static object Ps(string script)
+    internal static object Ps(string script)
     {
         var psi = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (var x in new[] { "-NoProfile", "-NonInteractive", "-Command", script }) psi.ArgumentList.Add(x);

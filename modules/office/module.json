@@ -1,0 +1,12 @@
+{
+  "id": "office",
+  "label": "OFFICE",
+  "version": "0.0.0",
+  "needsCore": ">=1.0.0",
+  "status": "planned",
+  "tabs": [],
+  "settings": [],
+  "dock": [],
+  "phone": [],
+  "claudeTools": []
+}

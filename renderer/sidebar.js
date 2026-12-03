@@ -2,7 +2,7 @@
 // button for Move up/down and "Reset menu order" (ctxmenu.js). The order is saved twice: in localStorage ('navOrder')
 // and in a small JSON file written by the main process (hs.uiState / hs.uiStateSet), because Chromium writes
 // localStorage lazily and a quick or forced quit can lose it. The file wins at startup.
-// This file also moves FILE ROUTER + SENSES under OPERATIONS and HARDWARE under FANS (collapsible sections) and
+// This file also moves FILE ROUTER + SENSES + HARDWARE (USB & power) under OPERATIONS (collapsible sections) and
 // redirects showView('router'|'senses'|'hardware'|'experts') to the new homes. Must load AFTER addons.js (so addon
 // buttons exist) and BEFORE tabs.js (which reads the buttons once). Skipped on the phone remote.
 (() => {
@@ -11,9 +11,9 @@
   if (!side || !foot) return;
 
   // ---- moved pages: collapsible sections inside OPERATIONS and FANS ----
-  const MOVED = { router: 'nexus', senses: 'nexus', hardware: 'afterburner', experts: 'ai' };
+  const MOVED = { router: 'nexus', senses: 'nexus', hardware: 'nexus', experts: 'claude', ai: 'claude' };
   window.hsMovedViews = MOVED;
-  const FOLDS = [['router', 'FILE ROUTER · auto-sort downloads', 'nexus'], ['senses', 'SENSES · mic and camera privacy', 'nexus'], ['hardware', 'HARDWARE · USB ports and power', 'afterburner']];
+  const FOLDS = [['router', 'FILE ROUTER · auto-sort downloads', 'nexus'], ['senses', 'SENSES · mic and camera privacy', 'nexus'], ['hardware', 'USB & POWER · ports, battery and devices', 'nexus']];
   for (const [name, label, host] of FOLDS) {
     const el = $(`#view-${name}`), h = $(`#view-${host}`);
     if (!el || !h) continue;
@@ -34,6 +34,7 @@
       const host = MOVED[name];
       if (!host) return origShow(name);
       origShow(host);
+      if (name === 'experts' || name === 'ai') { window.__clWantExperts = true; setTimeout(() => { if (window.hsClaudeExperts) { window.__clWantExperts = false; window.hsClaudeExperts(); } }, 60); return; }
       const d = $(`#sec-${name}`);
       if (d) {
         d.open = true;
@@ -69,6 +70,8 @@
   const saved = fromFile() || fromLs();
   if (saved) { apply(saved); store(saved.filter((v) => DEFAULT.includes(v))); } // keep both copies in step
   window.hsResetNav = () => { apply(DEFAULT); store(null); };
+  // true when the menu is not in the shipped order (ARRANGE's Settings card shows it; RESET ALL calls hsResetNav)
+  window.hsNavCustom = () => navs().map((b) => b.dataset.view).join() !== DEFAULT.join();
 
   let on = false; // (the old REORDER button is gone: dragging always works)
   const setMode = () => {};

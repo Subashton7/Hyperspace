@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VJ Player</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="skin.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">VJ<span>PLAYER</span></div>
+  <div class="grp">
+    <button id="btnTap" title="Tap to the beat">TAP</button>
+    <input id="bpm" type="number" min="40" max="240" step="0.1" value="120"><label for="bpm">BPM</label>
+    <span id="beat" class="beat"></span>
+  </div>
+  <div class="grp">
+    <button id="btnAddLayer" title="Add a row at the bottom of the grid">+ Row</button>
+    <button id="btnAddCol">+ Column</button>
+  </div>
+  <div class="grp">
+    <button id="btnSave">Save</button>
+    <button id="btnLoad">Open</button>
+    <button id="btnRecent">Recent ▾</button>
+    <button id="btnNew">New</button>
+  </div>
+  <div class="grp" id="chips"></div>
+  <div class="grp"><label for="thumb">Size</label><input id="thumb" type="range" min="80" max="220" value="112" style="width:90px"></div>
+  <div class="spacer"></div>
+  <div class="stat"><span id="saved"></span> &nbsp; <span id="fps">0</span> fps</div>
+</header>
+
+<section id="gridwrap"><div id="deckbar"></div><div id="grid"></div></section>
+
+<aside id="right">
+  <div class="panel">
+    <div class="ptitle">Output</div>
+    <canvas id="prev" width="320" height="180"></canvas>
+    <div class="row">
+      <button id="btnOutput" class="accent">Open output window</button>
+      <button id="btnFull" title="Fill the 2nd screen with the output">Fullscreen</button>
+      <button id="btnBlack" title="Blackout">Blackout</button>
+    </div>
+    <div class="hint">Drag the output window onto your projector, then double-click it for fullscreen.</div>
+  </div>
+  <div class="panel">
+    <div class="ptitle">Preview <span id="cuelabel"></span></div>
+    <canvas id="cue" width="320" height="180"></canvas>
+    <div class="hint">Hover any tile to watch it here without sending it to the output.</div>
+  </div>
+  <div class="panel" id="master">
+    <div class="ptitle">Master</div>
+    <div id="masterCtl"></div>
+  </div>
+</aside>
+
+<section id="bottom">
+  <div class="tabs" id="tabs"></div>
+  <div id="tabbody"></div>
+</section>
+
+<div id="ctx" hidden></div>
+<input id="filepick" type="file" accept="video/*,image/*" multiple hidden>
+<input id="loadpick" type="file" accept=".json,application/json" hidden>
+<script src="app.js"></script>
+<script src="audio.js"></script>
+<script src="launchpad.js"></script>
+<script src="sprites.js"></script>
+<script src="sources.js"></script>
+<script src="folders.js"></script>
+<script src="fx.js"></script>
+<script src="goop.js"></script>
+<script src="cutout.js"></script>
+<script src="segcam.js"></script>
+<script src="generators.js"></script>
+<script src="patterns.js"></script>
+<script src="picmodes.js"></script>
+<script src="fireworks.js"></script>
+<script src="live.js"></script>
+<script src="midilearn.js"></script>
+<script src="mpcpads.js"></script>
+<script src="link.js"></script>
+<script src="setfollow.js"></script>
+<script src="looks.js"></script>
+<script src="motion.js"></script>
+<script src="finder.js"></script>
+<script src="record.js"></script>
+<script src="camera.js"></script>
+<script src="crop.js"></script>
+<script src="transport.js"></script>
+<script src="tilegroups.js"></script>
+<script src="nowplaying.js"></script>
+<script src="skin.js"></script></body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "id": "player",
+  "label": "MUSIC PLAYER",
+  "version": "1.0.0",
+  "needsCore": ">=0.33.0",
+  "status": "moved",
+  "description": "The MUSIC tab's LIBRARY and player: browse, search, smart playlists, queue, crossfades, mix-next and doubles, plus its Settings > CRATE cards (SoundCloud metadata, covers into files, bootleg covers, transitions). Needs the music library.",
+  "needs": [
+    "music-lib"
+  ],
+  "base": [
+    "player.js"
+  ],
+  "tabs": [],
+  "settings": [],
+  "dock": [],
+  "phone": [],
+  "claudeTools": []
+}

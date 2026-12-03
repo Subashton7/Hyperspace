@@ -1,0 +1,111 @@
+/* PHOTO FX (MUSIC > PHOTO FX, vj-photo.js). Sky-blue accent so it reads as its own room next to LIBRARY / DJ / VJ / DECK. */
+#view-crate[data-section="photo"] { --sec: #4dc3ff; --sec-rgb: 77,195,255; }
+.cr-stile[data-s="photo"] { --c: #4dc3ff; --cr: 77,195,255; }
+.cr-photowrap { display: none; grid-area: photo; min-height: 0; }
+.crate.photo-sec { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'photo' 'player'; }
+.crate.photo-sec .cr-side, .crate.photo-sec .cr-main, .crate.photo-sec .cr-next, .crate.photo-sec .cr-dj, .crate.photo-sec .vj-wrap, .crate.photo-sec .cr-deckwrap { display: none; }
+.crate.photo-sec .cr-photowrap { display: block; }
+
+.pf { --a: #4dc3ff; --ar: 77,195,255; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; height: 100%; min-height: 0; }
+.pf-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.pf-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pf-bar .chip.on, .pf-side .chip.on { background: rgba(var(--ar), .25); border-color: var(--a); color: #fff; box-shadow: 0 0 10px rgba(var(--ar), .5); }
+.pf-bar .sp { flex: 1; }
+.pf-stage { position: relative; flex: 1; min-height: 220px; display: flex; align-items: center; justify-content: center; background: #000 repeating-conic-gradient(#0a0f0c 0 25%, #05080a 0 50%) 0 0 / 22px 22px; border: 1px solid rgba(var(--ar), .35); border-radius: 6px; overflow: hidden; }
+.pf-stage.drag { box-shadow: inset 0 0 0 2px var(--a), 0 0 22px rgba(var(--ar), .5); }
+.pf-view { position: relative; display: none; touch-action: none; user-select: none; }
+.pf.has .pf-view { display: block; }
+.pf-view canvas { width: 100%; height: 100%; display: block; }
+.pf-ov { position: absolute; inset: 0; cursor: crosshair; }
+.pf-box { position: absolute; border: 1.5px solid var(--a); box-shadow: 0 0 0 1px #000, 0 0 14px rgba(var(--ar), .8), 0 0 0 9999px rgba(0, 0, 0, .0); cursor: move; display: none; }
+.pf-box.on { display: block; }
+.pf.cmp .pf-box { opacity: .35; }
+.pf-box i { position: absolute; width: 10px; height: 10px; background: #001018; border: 1.5px solid var(--a); margin: -5px 0 0 -5px; }
+.pf-box i[data-h="nw"] { left: 0; top: 0; cursor: nwse-resize; } .pf-box i[data-h="n"] { left: 50%; top: 0; cursor: ns-resize; } .pf-box i[data-h="ne"] { left: 100%; top: 0; cursor: nesw-resize; }
+.pf-box i[data-h="e"] { left: 100%; top: 50%; cursor: ew-resize; } .pf-box i[data-h="se"] { left: 100%; top: 100%; cursor: nwse-resize; } .pf-box i[data-h="s"] { left: 50%; top: 100%; cursor: ns-resize; }
+.pf-box i[data-h="sw"] { left: 0; top: 100%; cursor: nesw-resize; } .pf-box i[data-h="w"] { left: 0; top: 50%; cursor: ew-resize; }
+.pf-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: var(--a); letter-spacing: 2px; font-size: 12px; padding: 20px; pointer-events: none; }
+.pf-empty b { font-size: 18px; letter-spacing: 4px; text-shadow: 0 0 12px var(--a); }
+.pf-empty span { opacity: .7; font-size: 11px; letter-spacing: 1px; }
+.pf-empty .chip { pointer-events: auto; }
+.pf.has .pf-empty { display: none; }
+.pf-tips { border: 1px solid rgba(var(--ar), .4); background: rgba(var(--ar), .07); border-radius: 6px; padding: 8px 10px; font-size: 11px; line-height: 1.55; display: flex; gap: 10px; align-items: flex-start; }
+.pf-tips.hidden { display: none; }
+.pf-tips ul { margin: 0; padding-left: 16px; flex: 1; } .pf-tips b { color: var(--a); }
+.pf-status { font-size: 10px; letter-spacing: 1px; opacity: .75; min-height: 12px; }
+
+.pf-side { overflow: auto; min-height: 0; padding: 10px; border: 1px solid rgba(var(--ar), .3); border-radius: 6px; background: rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 6px; }
+.pf-side h5 { margin: 8px 0 2px; font-size: 11px; letter-spacing: 3px; color: var(--a); font-weight: 600; text-shadow: 0 0 8px rgba(var(--ar), .6); }
+.pf-side h5:first-child { margin-top: 0; }
+.pf-looks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pf-looks .chip { font-size: 10px; padding: 4px 6px; letter-spacing: 1px; }
+.pf-row { display: grid; grid-template-columns: 16px 1fr 70px; gap: 6px; align-items: center; font-size: 10px; letter-spacing: .5px; }
+.pf-row.plain { grid-template-columns: 1fr 70px; }
+.pf-row input[type=range] { width: 100%; accent-color: var(--a); }
+.pf-row input[type=checkbox] { accent-color: var(--a); margin: 0; }
+.pf-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-row.off .nm { opacity: .5; }
+.pf-sw { display: flex; gap: 4px; flex-wrap: wrap; }
+.pf-sw i { width: 22px; height: 22px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .25); cursor: pointer; }
+.pf-sw u { width: 1px; background: rgba(255, 255, 255, .25); margin: 0 3px; }
+.pf-info { font-size: 10px; opacity: .7; line-height: 1.5; }
+@media (max-width: 900px) { .pf { grid-template-columns: 1fr; grid-template-rows: minmax(260px, 1fr) auto; } .pf-side { max-height: 40vh; } }
+
+/* VJ > LOOP LOOKS: a tick per look (is it in the rotation?) next to its button (vj.js) */
+.vj-looks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 6px 0 4px; }
+.vj-look { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.vj-look input { accent-color: var(--g); margin: 0; flex: none; }
+.vj-look .vj-pchip { flex: 1; min-width: 0; justify-content: flex-start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vj-look .vj-pchip.on { border-color: var(--g); color: #fff; box-shadow: 0 0 8px rgba(0,255,110,.45); }
+
+/* VJ > ON NOW: every feature that is on, each with its own OFF button (vj.js renderActive) */
+.vja-top { display: flex; gap: 6px; margin: 6px 0; }
+.vja-top .act { flex: 1; }
+.vja-list { display: flex; flex-direction: column; gap: 3px; }
+.vja-g { margin: 6px 0 1px; font-size: 9px; letter-spacing: 2px; color: var(--g-dim); }
+.vja-row { display: grid; grid-template-columns: 8px 1fr auto; gap: 7px; align-items: center; border: 1px solid var(--panel-edge); padding: 3px 4px 3px 7px; font-size: 10px; letter-spacing: 1px; color: var(--g-hot); }
+.vja-row i { width: 7px; height: 7px; border-radius: 50%; background: var(--g); box-shadow: 0 0 5px var(--g); }
+.vja-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vja-row em { font-style: normal; color: var(--g-dim); font-size: 9px; letter-spacing: .5px; text-transform: none; }
+.vja-off { border: 1px solid var(--panel-edge); padding: 2px 8px; font-size: 9px; letter-spacing: 1px; color: var(--g-mid); }
+.vja-off:hover { border-color: #ff4d6d; color: #ff8fa3; }
+
+/* VJ > SCENE: bigger theme buttons, each with a still preview drawn once per palette (vj.js themeThumb) */
+.theme-grid.vj-tg { gap: 6px; }
+.theme-grid.vj-tg button { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px 4px 5px; font-size: 9.5px; line-height: 1.2; letter-spacing: 1.2px; text-align: center; }
+.theme-grid.vj-tg button .vjt-img { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000 center / cover no-repeat; border: 1px solid rgba(0,255,110,.15); transition: filter .15s; }
+.theme-grid.vj-tg button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.theme-grid.vj-tg button:hover .vjt-img { filter: brightness(1.35); }
+.theme-grid.vj-tg button.on { background: rgba(0,255,110,.14); color: var(--g-hot); }
+.theme-grid.vj-tg button.on .vjt-img { border-color: var(--g); box-shadow: 0 0 8px rgba(0,255,110,.5); }
+.theme-grid.vj-tg button.fav::after, .theme-grid.vj-tg button.fav.on::after { top: 6px; right: 8px; color: var(--lime); text-shadow: 0 0 4px #000; z-index: 1; }
+.theme-grid.vj-tg button.stacked::before { top: 5px; left: 8px; z-index: 1; text-shadow: 0 0 4px #000; }
+
+/* VJ top strip: the last 5 looks as pads (vj.js RECENT LOOKS) */
+.vj-recent { display: flex; gap: 5px; align-items: center; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.vjr-pad { display: flex; align-items: center; gap: 5px; flex: 0 1 128px; min-width: 34px; height: 26px; padding: 0 7px 0 2px; border: 1px solid var(--panel-edge); background: rgba(0,0,0,.6);
+  color: var(--g-mid); font: 9px var(--mono); letter-spacing: 1px; cursor: pointer; }
+.vjr-pad i { width: 36px; height: 20px; flex: none; background: #000 center / cover no-repeat; border: 1px solid rgba(0,255,110,.2); }
+.vjr-pad b { color: var(--g); font-weight: normal; flex: none; }
+.vjr-pad span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vjr-pad:hover:not(.empty) { border-color: var(--g); color: #fff; }
+.vjr-pad.on { border-color: var(--g); color: var(--g-hot); box-shadow: 0 0 8px rgba(0,255,110,.45); }
+.vjr-pad.empty { flex: 0 0 auto; opacity: .35; cursor: default; padding-right: 6px; }
+.vjr-pad.empty i { width: 14px; border-style: dashed; }
+.vj-bar .vj-blank.on { background: rgba(0,255,110,.18); box-shadow: 0 0 10px rgba(0,255,110,.5); }
+
+/* VJ live pads: BLACKOUT · BLANK · ALL OFF · BREATHE */
+#vj-controls .vjc-pads { grid-template-columns: repeat(4, 1fr) !important; }
+
+/* VJ ? help popover (crate-vj.js): the MUSIC help strip, moved off the VJ so the visuals get the room */
+.vj-bar .vj-helpbtn { min-width: 28px; justify-content: center; font-weight: bold; }
+.vj-bar .vj-helpbtn.on { border-color: var(--g); color: var(--g-hot); box-shadow: 0 0 8px rgba(0,255,110,.45); }
+.vj-helppop { position: absolute; top: 46px; right: 10px; z-index: 5; width: min(420px, calc(100% - 20px)); max-height: calc(100% - 60px); overflow: auto;
+  padding: 10px 12px; border: 1px solid var(--g); background: rgba(0,8,3,.94); box-shadow: 0 0 18px rgba(0,255,110,.3); font-size: 11px; line-height: 1.55; color: var(--g-mid); }
+.vj-helppop.hidden { display: none; }
+.vjh-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; letter-spacing: 3px; color: var(--g-hot); }
+.vjh-body .c1 { color: #00ff6e; } .vjh-body .c2 { color: #ffc400; } .vjh-body .c3 { color: #ff3df2; }
+.vjh-keys { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--panel-edge); display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; font-size: 10px; }
+.vjh-keys div:last-child { grid-column: 1 / -1; }
+.vjh-keys kbd { font: 9px var(--mono); padding: 0 4px; border: 1px solid var(--panel-edge); color: var(--g-hot); }
+.vj-stage:fullscreen .vj-helppop { top: 50px; }

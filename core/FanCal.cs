@@ -10,6 +10,7 @@ static class FanCal
         var outFile = i + 1 < args.Length ? args[i + 1] : Path.Combine(Path.GetTempPath(), "hs-fancal.txt");
         var lines = new List<string>();
         void W(string s) { lines.Add(s); File.WriteAllLines(outFile, lines); }
+        Regulator.ClaimFans(); // the background regulator stands by while we measure
         var acer = new Acer();
         if (!acer.Ok) { W("ERROR acer: " + acer.Error); return 1; }
         (int? c, int? g) Rpm()

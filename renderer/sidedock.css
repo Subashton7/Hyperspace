@@ -115,7 +115,7 @@ body.lite #sd-mods .m { transition: none !important; }
 .n-title { font-size: 10px; color: var(--g-hot); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .n-mode { flex: 2 !important; }
 
-/* TO-DO */
+/* LISTS */
 .m-link { cursor: pointer; }
 .m-link:hover { color: var(--g-hot); text-decoration: underline; }
 .t-row { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
@@ -128,6 +128,30 @@ body.lite #sd-mods .m { transition: none !important; }
 /* a dropped module settles with a small bounce */
 @keyframes sd-settle { 0% { transform: scale(1.04); } 45% { transform: scale(0.98); } 100% { transform: scale(1); } }
 #sd-mods .m.settle { animation: sd-settle .5s ease-out; }
-/* TO-DO header pulses amber when the list is long */
+/* LISTS header pulses amber when the list is long */
 @keyframes sd-pulse-warn { 0%, 100% { color: var(--g-mid); text-shadow: none; } 50% { color: var(--amber); text-shadow: 0 0 8px var(--amber); } }
 .m-h.pulse-warn { animation: sd-pulse-warn 1.8s ease-in-out infinite; }
+
+/* DAILY: today's daily items; ticked ones dim and strike through */
+.d-row.on span { color: var(--g-dim); text-decoration: line-through; }
+.d-row.on button { color: var(--g); }
+.m-h.all-done em { color: var(--g); text-shadow: 0 0 6px var(--g); }
+
+/* THREADS: Claude threads waiting on you; click a row to jump to it */
+.m-list .th-row { display: flex; align-items: center; gap: 6px; padding: 2px 3px; margin: 0 -3px; cursor: pointer; justify-content: flex-start; }
+.m-list .th-row:hover { background: rgba(0, 255, 110, .08); }
+.th-row i { flex: 0 0 6px; height: 6px; border-radius: 50%; background: var(--g-mid); }
+.th-row.need i { background: var(--amber); box-shadow: 0 0 6px var(--amber); }
+.th-row span { flex: 1; min-width: 0; }
+.m-list .th-row b { font-size: 8px; letter-spacing: 1px; }
+.th-row.need b { color: var(--amber); }
+
+/* AUDIO OUTPUT module */
+.o-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.o-list button { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; border: 1px solid var(--edge); padding: 5px 7px; font-size: 10px; letter-spacing: 1px; color: var(--g-hot); }
+.o-list button i { font-style: normal; width: 12px; text-align: center; color: var(--g-mid); }
+.o-list button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.o-list button:hover { background: rgba(0, 255, 110, 0.12); }
+.o-list button.on { color: #001a08; background: var(--g); cursor: default; }
+.o-list button.on i { color: #001a08; }
+.o-list button.busy { opacity: 0.5; }

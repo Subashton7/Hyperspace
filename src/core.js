@@ -14,7 +14,8 @@ function run(file, args) {
     execFile(file, args, { windowsHide: true }, (err, stdout, stderr) => resolve({ ok: !err, code: err ? err.code : 0, stdout, stderr }));
   });
 }
-const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+// PowerShell treats the curly single quotes as quotes too: double every one of them
+const psQuote = (s) => `'${String(s).replace(/['‘’‚‛]/g, '$&$&')}'`;
 
 class Core extends EventEmitter {
   constructor({ exe, dataDir }) {

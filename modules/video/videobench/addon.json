@@ -1,0 +1,14 @@
+{
+  "label": "VIDEO BENCH",
+  "view": "videobench",
+  "title": "VIDEO BENCH: resize, compress, trim, speed, fade, GIFs, audio, exports for YouTube/Shorts/X, join clips (ffmpeg). Private to this PC",
+  "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"><rect x=\"-9.5\" y=\"-6.5\" width=\"14\" height=\"13\" rx=\"1.5\"/><path d=\"M4.5,-2.5 L9.5,-5.5 V5.5 L4.5,2.5\"/><path d=\"M-6.5,-2 h8 M-6.5,1 h5 M-6.5,4 h7\" opacity=\".6\"/></g>",
+  "css": [
+    "page.css"
+  ],
+  "js": [
+    "page.js"
+  ],
+  "main": "main.js",
+  "group": "videobench"
+}

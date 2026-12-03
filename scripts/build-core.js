@@ -17,7 +17,8 @@ for (const arch of arches) {
   console.log(`HyperCore for ${arch} -> ${path.relative(root, out)}`);
   const r = spawnSync(dotnet, ['publish', 'core', '-c', 'Release', '-r', `win-${arch}`, '--self-contained', 'true',
     '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
-    '-p:PublishReadyToRun=true', '-o', out], { cwd: root, stdio: 'inherit' });
+    // HS_NO_R2R=1 skips the ReadyToRun speed-up: crossgen2 kept crashing (access violation) on 2026-11-20 when memory was tight
+    `-p:PublishReadyToRun=${process.env.HS_NO_R2R ? 'false' : 'true'}`, '-o', out], { cwd: root, stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status || 1);
   if (arch === 'x64') fs.copyFileSync(path.join(out, 'HyperCore.exe'), path.join(root, 'core', 'dist', 'HyperCore.exe'));
 }

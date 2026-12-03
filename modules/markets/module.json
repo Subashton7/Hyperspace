@@ -1,0 +1,24 @@
+{
+  "id": "markets",
+  "label": "MARKETS",
+  "version": "1.0.0",
+  "needsCore": ">=0.33.0",
+  "status": "built (public; each user brings their own free price key; price source: Yahoo for now)",
+  "description": "MARKETS: a stock and crypto watchlist with live prices and sparklines, price charts (1 day to all time), price alerts as Windows notifications, a side-dock card and Claude tools. Extra decks can join the page as sub-tabs.",
+  "main": "main.js",
+  "apiPrefix": "mk",
+  "tabs": [
+    {
+      "view": "markets",
+      "label": "MARKETS",
+      "title": "MARKETS: watchlist, live prices, charts and price alerts",
+      "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"><path d=\"M-6,-9V8M0,-6V9M6,-10V6\"/><rect x=\"-8\" y=\"-4\" width=\"4\" height=\"8\"/><rect x=\"-2\" y=\"-1\" width=\"4\" height=\"7\"/><rect x=\"4\" y=\"-7\" width=\"4\" height=\"9\"/></g>"
+    }
+  ],
+  "css": ["markets.css"],
+  "js": ["markets.js"],
+  "settings": ["settings.js"],
+  "claudeTools": ["claude-tools.js"],
+  "dock": [{ "id": "markets", "title": "📈 MARKETS (WATCHLIST PRICES)", "js": "dock.js" }],
+  "phone": []
+}

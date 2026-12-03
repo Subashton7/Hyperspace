@@ -6,11 +6,22 @@ your laptop look like it's hacking the Matrix while it's actually checking
 how hot it is. Let's begin the ritual.
 
 
+STEP 0: Fetch it (skip if someone handed you the file)
+------------------------------------------------------
+Go to github.com/Subashton7/Hyperspace and click the big
+"DOWNLOAD FOR WINDOWS" link at the top. You get HYPERSPACE-Setup.exe.
+
+Do NOT press the green "<> Code" button or "Download ZIP". That's the
+source code: the recipe, not the cake. You'll unzip it, find no app,
+and question your life choices. (Ask us how we know.)
+
+
 STEP 1: Summon it
 -----------------
-Double-click HYPERSPACE-Setup-0.11.0.exe. (That one figures out what kind of PC
+Double-click HYPERSPACE-Setup.exe (or HYPERSPACE-Setup-<version>.exe, same
+thing with a version number on it). That one figures out what kind of PC
 you have all by itself. If you were handed a smaller -x64 or -arm64 file
-instead, use that: -x64 is nearly every PC, -arm64 is the Snapdragon crowd.)
+instead, use that: -x64 is nearly every PC, -arm64 is the Snapdragon crowd.
 
 It installs for your Windows account only, no admin password needed, and
 quietly drops itself into the Start Menu and onto your desktop like a

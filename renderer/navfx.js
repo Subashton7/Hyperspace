@@ -2,6 +2,7 @@
 // and a gentle 3D tilt toward the mouse. Looks live in styles.css (".nx-*" and ".nav:hover" rules at the end).
 // Light on purpose: only transform/opacity, one rAF per mouse move. Skipped for reduced-motion and on the phone remote.
 (() => {
+  if (window.hs && hs.liteBoot) return; // LITE launch: this part stays off to save memory (see LOOKS LEVEL in src/main.js)
   'use strict';
   if (window.hs && hs.remote) return;
   const side = document.querySelector('.side');

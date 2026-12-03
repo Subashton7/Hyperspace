@@ -1,0 +1,39 @@
+/* Bundled fonts (SIL Open Font License, see LICENSE-*.txt), from fontsource. Picked in Settings > DISPLAY > FONTS. */
+@font-face{font-family:'Audiowide';src:url('audiowide-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Chakra Petch';src:url('chakra-petch-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Chakra Petch';src:url('chakra-petch-latin-500-normal.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Chakra Petch';src:url('chakra-petch-latin-700-normal.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Exo 2';src:url('exo-2-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Exo 2';src:url('exo-2-latin-500-normal.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Exo 2';src:url('exo-2-latin-700-normal.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Major Mono Display';src:url('major-mono-display-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Michroma';src:url('michroma-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Orbitron';src:url('orbitron-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Orbitron';src:url('orbitron-latin-500-normal.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Orbitron';src:url('orbitron-latin-700-normal.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Oxanium';src:url('oxanium-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Oxanium';src:url('oxanium-latin-500-normal.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Oxanium';src:url('oxanium-latin-700-normal.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Rajdhani';src:url('rajdhani-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Rajdhani';src:url('rajdhani-latin-500-normal.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Rajdhani';src:url('rajdhani-latin-700-normal.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Share Tech Mono';src:url('share-tech-mono-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Space Mono';src:url('space-mono-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Space Mono';src:url('space-mono-latin-700-normal.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Syncopate';src:url('syncopate-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Syncopate';src:url('syncopate-latin-700-normal.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'VT323';src:url('vt323-latin-400-normal.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+/* SETTINGS > FONTS tiles */
+.fp-panel .panel-head { display: flex; align-items: center; gap: 10px; }
+.fp-panel .fp-reset { margin-left: auto; }
+.fp-h { margin: 16px 0 8px; font-family: var(--display); letter-spacing: 2px; font-size: 12px; color: var(--accent, #39ff6a); }
+.fp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.fp-tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px;
+  border: 1px solid rgba(57, 255, 106, 0.18); border-radius: 8px; background: rgba(0, 12, 4, 0.55); color: #39ff6a; transition: border-color .15s, background .15s; }
+.fp-tile:hover { border-color: rgba(57, 255, 106, 0.55); background: rgba(0, 30, 10, 0.6); }
+.fp-tile:focus-visible { outline: 1px solid #39ff6a; }
+.fp-tile.on { border-color: #39ff6a; box-shadow: 0 0 0 1px #39ff6a inset; background: rgba(0, 40, 14, 0.7); }
+.fp-big { font-size: 22px; letter-spacing: 2px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-small { font-size: 13px; color: #2fd65c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fp-name { margin-top: 4px; font: 12px 'Share Tech Mono', monospace; color: #9dffb4; }
+.fp-name i { font-style: normal; color: #1fa94a; }

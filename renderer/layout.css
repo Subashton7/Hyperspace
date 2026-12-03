@@ -1,0 +1,80 @@
+/* ARRANGE mode (layout.js) + LEAST USED BUTTONS card (usage.js). Nothing here applies outside arrange mode
+   except the Settings cards. */
+#arrange-btn.on { color: #000; background: var(--g, #00ff6e); border-color: var(--g, #00ff6e); box-shadow: var(--glow, 0 0 10px #00ff6e); }
+
+body.hs-arrange .hs-lay-panel { position: relative; outline: 1px dashed rgba(0, 255, 110, .45); outline-offset: -1px; transition: outline-color .15s, opacity .15s; }
+body.hs-arrange .hs-lay-panel:hover { outline-color: var(--g, #00ff6e); }
+body.hs-arrange .hs-lay-panel.hs-dragging { opacity: .45; }
+body.hs-arrange .hs-lay-panel.hs-drop { outline: 2px solid var(--g-hot, #b6ffd2); box-shadow: inset 0 0 24px rgba(0, 255, 110, .25); }
+body.hs-arrange .hs-lay-panel.hs-drop-before { box-shadow: inset 0 4px 0 var(--g-hot, #b6ffd2), inset 4px 0 0 var(--g-hot, #b6ffd2); }
+body.hs-arrange .hs-lay-panel.hs-drop-after { box-shadow: inset 0 -4px 0 var(--g-hot, #b6ffd2), inset -4px 0 0 var(--g-hot, #b6ffd2); }
+
+.hs-grab { display: none; }
+body.hs-arrange .hs-grab {
+  display: flex; align-items: center; gap: 2px; position: absolute; top: 4px; left: 50%; transform: translateX(-50%); z-index: 30;
+  background: rgba(0, 18, 8, .92); border: 1px solid var(--g, #00ff6e); box-shadow: var(--glow, 0 0 10px #00ff6e);
+  font-family: var(--display, monospace); font-size: 10px; letter-spacing: 2px; color: var(--g-hot, #b6ffd2); user-select: none; white-space: nowrap;
+}
+.hs-grab .hs-g-handle { padding: 4px 10px; cursor: grab; touch-action: none; }
+body.hs-arrange .hs-dragging .hs-g-handle { cursor: grabbing; }
+.hs-grab button { padding: 3px 7px; color: inherit; background: none; border: 0; cursor: pointer; font-size: 10px; }
+.hs-grab button:hover:not(:disabled) { color: #000; background: var(--g, #00ff6e); }
+.hs-grab button:disabled { opacity: .25; cursor: default; }
+
+.hs-arrange-bar {
+  position: fixed; right: 18px; bottom: 46px; z-index: 60; display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; background: rgba(0, 16, 6, .95); border: 1px solid var(--g, #00ff6e); box-shadow: var(--glow, 0 0 12px #00ff6e);
+  font-family: var(--mono, monospace); font-size: 11px; color: #c8ffd9; width: 380px; max-width: calc(100vw - 32px); flex-wrap: wrap;
+}
+.hs-arrange-bar[hidden] { display: none; }
+.hs-arrange-bar .hs-ab-t { font-family: var(--display, monospace); letter-spacing: 3px; color: var(--g-hot, #b6ffd2); }
+.hs-arrange-bar .hs-ab-hint { color: var(--g-dim, #3a8a5a); }
+.hs-arrange-bar .chip { margin: 0; }
+
+/* the whole box is the handle while arranging */
+body.hs-arrange .hs-lay-panel { cursor: grab; user-select: none; }
+body.hs-arrange .hs-lay-section { outline-color: rgba(0, 255, 110, .25); }
+body.hs-arrange .hs-lay-section > .hs-grab { left: 4px; top: -10px; transform: none; z-index: 31; }
+body.hs-moving, body.hs-moving * { cursor: grabbing !important; }
+body.hs-moving .hs-arrange-bar { opacity: .15; pointer-events: none; }
+/* tiles are small: the tab sits at the bottom, clear of the tile's name and number */
+body.hs-arrange .ont > .hs-grab { top: auto; bottom: 3px; letter-spacing: 1px; }
+.ont > .hs-grab .hs-g-handle { padding: 4px 5px; }
+.ont > .hs-grab button { padding: 3px 5px; }
+.hs-ghost {
+  position: fixed; z-index: 90; pointer-events: none; padding: 7px 12px; white-space: nowrap;
+  background: rgba(0, 20, 9, .96); border: 1px solid var(--g-hot, #b6ffd2); box-shadow: var(--glow, 0 0 14px #00ff6e);
+  font-family: var(--display, monospace); font-size: 11px; letter-spacing: 2px; color: var(--g-hot, #b6ffd2);
+}
+/* OPERATIONS' top block is see-through, so its parts can trade places with everything else on the page */
+#ops-now.ops-now { display: contents; }
+#view-nexus .ops-now > * { flex-shrink: 0; }
+/* a plain block ignores `order`; layout.js adds this only while it has a saved order (zero weight: .hidden still wins) */
+:where(.hs-lay-flex) { display: flex; flex-direction: column; }
+
+/* Settings > LAYOUT */
+#set-layout { display: flex; flex-direction: column; gap: 12px; }
+#set-layout.hidden { display: none; }
+.hsu-note { margin: 0 0 6px; color: #c8ffd9; line-height: 1.5; font-size: 12px; }
+.hsu-sum { margin: 0 0 8px; font-family: var(--mono, monospace); font-size: 11px; color: var(--g-dim, #3a8a5a); }
+.hsu-sum b { color: var(--g-hot, #b6ffd2); }
+.hsu-list { display: flex; flex-direction: column; max-height: 320px; overflow: auto; border-top: 1px solid rgba(0, 255, 110, .15); }
+.hsu-row { display: grid; grid-template-columns: 34px minmax(0, 1.2fr) minmax(0, 1fr) 96px; gap: 8px; padding: 4px 2px; border-bottom: 1px solid rgba(0, 255, 110, .08); font-family: var(--mono, monospace); font-size: 11px; align-items: center; }
+.hsu-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hsu-n { text-align: right; color: var(--g-hot, #b6ffd2); }
+.hsu-row.never .hsu-n, .hsu-row.never .hsu-last { color: var(--g-dim, #3a8a5a); }
+.hsu-where, .hsu-last { color: var(--g-dim, #3a8a5a); }
+.hsu-acts { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.hsu-acts .chip { margin: 0; }
+
+/* ARRANGE also shows the left menu can be dragged (sidebar.js does the dragging and saving) */
+body.hs-arrange .side > .nav:not(.hidden) { outline: 1px dashed rgba(0, 255, 110, .45); outline-offset: -2px; cursor: grab; }
+body.hs-arrange .side > .nav:not(.hidden):hover { outline-color: var(--g, #00ff6e); }
+body.hs-arrange .side > .nav.dragging { cursor: grabbing; opacity: .5; }
+
+/* LEAST USED BUTTONS > SUGGESTED TO TUCK AWAY (usage.js) */
+.hsu-tuck { margin: 4px 0 12px; padding: 8px 10px; border: 1px solid rgba(255, 196, 0, .35); background: rgba(255, 196, 0, .04); }
+.hsu-tuck-h { font-family: var(--display, monospace); font-size: 11px; letter-spacing: 3px; color: #ffc400; margin-bottom: 6px; }
+.hsu-tuck-h .hint { letter-spacing: 0; font-family: var(--mono, monospace); color: var(--g-dim, #3a8a5a); margin-left: 6px; }
+.hsu-tuck-list { max-height: 240px; }
+.hsu-trow .hsu-dis { margin: 0; padding: 2px 6px; font-size: 10px; justify-self: end; }

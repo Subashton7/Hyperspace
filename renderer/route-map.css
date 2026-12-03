@@ -1,0 +1,41 @@
+/* ROUTING MAP box (renderer/route-map.js): what goes to the CPU, the built-in graphics or the graphics card, and why. */
+.rm-back { position: fixed; inset: 0; z-index: 9000; background: rgba(0, 8, 3, .78); display: flex; align-items: center; justify-content: center; padding: 24px; animation: rmIn .18s ease-out; }
+@keyframes rmIn { from { opacity: 0; } }
+.rm-box { width: min(980px, 100%); max-height: 100%; display: flex; flex-direction: column; background: #020a05; border: 1px solid var(--g, #00ff6e); box-shadow: 0 0 24px rgba(0, 255, 110, .3), inset 0 0 40px rgba(0, 255, 110, .05); font-family: var(--mono, 'Share Tech Mono', monospace); color: var(--g-hot, #9dffb8); position: relative; overflow: hidden; }
+.rm-box::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 90px; pointer-events: none; background: linear-gradient(180deg, transparent, rgba(0, 255, 110, .06) 50%, transparent); animation: rmSweep 7s linear infinite; }
+@keyframes rmSweep { from { transform: translateY(-90px); } to { transform: translateY(900px); } }
+.rm-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px 8px; position: relative; }
+.rm-head b { font-family: var(--display, 'Orbitron', sans-serif); font-size: 18px; letter-spacing: 6px; color: var(--g-hot, #9dffb8); text-shadow: 0 0 10px rgba(0, 255, 110, .6); }
+.rm-head em { font-style: normal; flex: 1; font-size: 12px; color: var(--g-soft, #2a9d5a); }
+.rm-x { background: none; border: 1px solid var(--g-dim, #0b6b33); color: var(--g, #00ff6e); font: inherit; padding: 4px 12px; cursor: pointer; letter-spacing: 2px; }
+.rm-x:hover { border-color: var(--g, #00ff6e); box-shadow: 0 0 10px rgba(0, 255, 110, .4); }
+.rm-tabs { display: flex; gap: 6px; padding: 0 18px 10px; position: relative; }
+.rm-tab { background: none; border: 1px solid var(--g-dim, #0b6b33); color: var(--g-soft, #2a9d5a); font: inherit; font-size: 12px; letter-spacing: 2px; padding: 4px 12px; cursor: pointer; }
+.rm-tab[aria-pressed="true"] { color: #020a05; background: var(--g, #00ff6e); border-color: var(--g, #00ff6e); }
+.rm-body { overflow: auto; padding: 0 18px 16px; position: relative; }
+.rm-lanes, .rm-row { display: grid; grid-template-columns: minmax(180px, 38%) 1fr; gap: 14px; align-items: center; }
+.rm-lanes { position: sticky; top: 0; background: #020a05; z-index: 2; padding: 4px 0 6px; border-bottom: 1px solid rgba(0, 255, 110, .25); }
+.rm-lanehead { display: grid; grid-template-columns: repeat(3, 1fr); }
+.rm-lanehead span { text-align: center; font-family: var(--display, 'Orbitron', sans-serif); font-size: 10px; letter-spacing: 2px; padding: 4px 2px; border: 1px solid; margin: 0 6px; }
+.rm-lanehead .l-cpu { color: #1de9b6; } .rm-lanehead .l-igpu { color: #ffc400; } .rm-lanehead .l-gpu { color: #ff4fd8; }
+.rm-lanehead small { display: block; font-family: var(--mono, monospace); letter-spacing: 0; font-size: 10px; color: var(--g-soft, #2a9d5a); }
+.rm-row { padding: 10px 0; border-bottom: 1px dashed rgba(0, 255, 110, .15); cursor: pointer; }
+.rm-row:hover { background: rgba(0, 255, 110, .04); }
+.rm-job { min-width: 0; }
+.rm-job b { display: block; font-size: 13px; color: var(--g-hot, #9dffb8); font-weight: normal; }
+.rm-job i { font-style: normal; font-size: 11px; color: var(--g-soft, #2a9d5a); }
+.rm-job .rm-tag { display: inline-block; font-size: 10px; letter-spacing: 1px; padding: 0 6px; margin-right: 6px; border: 1px solid; }
+.rm-tag.moved { color: #ffc400; animation: rmBlink 1.6s ease-in-out infinite; } .rm-tag.same { color: var(--g-soft, #2a9d5a); }
+@keyframes rmBlink { 50% { box-shadow: 0 0 10px #ffc400; } }
+.rm-why { display: none; margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--g, #00ff6e); }
+.rm-row.open .rm-why { display: block; }
+.rm-svg { position: relative; display: block; }
+.rm-dot { position: absolute; top: 22px; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; }
+.rm-dot.ghost { border: 1px dashed; background: none; opacity: .7; }
+.rm-svg svg { grid-column: 1 / -1; width: 100%; height: 44px; overflow: visible; }
+.rm-flow { stroke-dasharray: 5 6; animation: rmFlow 1s linear infinite; }
+@keyframes rmFlow { to { stroke-dashoffset: -11; } }
+.rm-empty { padding: 18px 4px; color: var(--g-soft, #2a9d5a); font-size: 12px; line-height: 1.6; }
+.rm-note { padding: 8px 18px 14px; font-size: 11px; color: var(--g-soft, #2a9d5a); position: relative; }
+body.lite .rm-box::before, body.lite .rm-flow, body.lite .rm-tag.moved { animation: none; }
+@media (prefers-reduced-motion: reduce) { .rm-box::before, .rm-flow, .rm-tag.moved { animation: none; } }

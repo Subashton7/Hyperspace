@@ -26,11 +26,15 @@ const ago = (ms) => {
   return `${Math.floor(s / 86400)}d ago`;
 };
 
-let toastTimer;
-function toast(msg, bad = false) {
+let toastTimer, toastTarget = null;
+// target (optional): { view, item } — clicking the message opens that page (and that item), like a clicked Windows notification
+function toast(msg, bad = false, target = null) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.toggle('bad', bad);
+  toastTarget = target && target.view ? target : null;
+  t.classList.toggle('go', !!toastTarget);
+  t.title = toastTarget ? 'click to open it' : '';
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), bad ? 6000 : Math.max(2600, String(msg).length * 70));
@@ -51,11 +55,13 @@ window.HS = HS;
 
 const MANTRAS = ['the veil is thin', 'all is signal', 'as above, so below', 'breathe with the machine',
   'every process is a being', 'follow the white rabbit', 'the pattern recognizes you', 'entropy is just unread order'];
-setInterval(() => { $('#sb-msg').textContent = MANTRAS[(Math.random() * MANTRAS.length) | 0]; }, 12000);
+setInterval(() => { if (!document.hidden) $('#sb-msg').textContent = MANTRAS[(Math.random() * MANTRAS.length) | 0]; }, 12000); // a hidden window needs no new line
 
 // ---------------- window chrome ----------------
 $$('[data-win]').forEach((b) => b.addEventListener('click', () => hs.win(b.dataset.win)));
-setInterval(() => { $('#clock').textContent = new Date().toLocaleTimeString([], { hour12: false }); }, 1000);
+const tickClock = () => { if (!document.hidden) $('#clock').textContent = new Date().toLocaleTimeString([], { hour12: false }); };
+setInterval(tickClock, 1000);
+document.addEventListener('visibilitychange', tickClock); // back on screen: show the right time at once
 
 const FX_LEVELS = ['high', 'low', 'off'];
 let fxLevel = hs.remote ? 'low' : matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'high';
@@ -71,34 +77,70 @@ applyFx();
 HS.actions.setFx = (l) => { if (FX_LEVELS.includes(l)) { fxLevel = l; applyFx(); } };
 HS.fxLevel = () => fxLevel;
 
-// ---------------- LITE MODE: looks off while something heavy runs (the switch lives in the laptop's main process) ----------------
-const LITE_MODES = ['auto', 'on', 'off'];
+// ---------------- LOOKS LEVEL: EXTRA / NORMAL / LITE (+ AUTO). The switch lives in the laptop's main process ----------------
+// EXTRA = full looks. NORMAL = background, motion and glow off, everything still runs. LITE = NORMAL plus the heavy parts
+// (MUSIC, VJ, GAMING, CLAUDE, mascot, effects, side dock, addons, graphics process) never start: it needs a restart.
+// AUTO = EXTRA that drops to NORMAL while the laptop is busy or hot.
+const LITE_MODES = ['auto', 'extra', 'normal', 'lite'];
+const LITE_NAMES = { auto: 'AUTO', extra: 'EXTRA', normal: 'NORMAL', lite: 'LITE' };
+HS.minimal = !!hs.liteBoot; // this launch is LITE
+document.body.classList.toggle('minimal', HS.minimal);
+const LITE_OFF_VIEWS = ['crate', 'vj', 'gamehub', 'games', 'claude'];
 function applyLite(s) {
   HS.lite = s;
   document.body.classList.toggle('lite', !!s.on);
   FX.setLite(!!s.on);
   applyFx();
   const b = $('#lite-btn');
-  b.textContent = s.mode === 'auto' ? `LITE: AUTO${s.on ? ' · ON' : ''}` : `LITE: ${s.mode.toUpperCase()}`;
+  b.textContent = s.restart ? `LOOKS: ${LITE_NAMES[s.mode]} · RESTART` : s.mode === 'auto' ? `LOOKS: AUTO${s.on ? ' · CALM' : ''}` : `LOOKS: ${LITE_NAMES[s.mode]}`;
   b.classList.toggle('lit', !!s.on);
-  b.title = s.on ? `Lite mode is on${s.why && s.why !== 'switched on' ? ` (${s.why})` : ''}: background, motion and glow are off. Click to change.` : 'Lite mode: AUTO turns the looks off while the laptop is busy or hot. Click: AUTO → ON → OFF';
+  b.title = HS.minimal ? 'LITE: only the essentials are running, to save memory. Click to change.'
+    : s.on ? `Looks are off${s.why && s.why !== 'switched on' ? ` (${s.why})` : ''}: background, motion and glow. Click to change.`
+      : 'Looks: AUTO turns them off while the laptop is busy or hot. Click: AUTO → EXTRA → NORMAL (LITE is in Settings > DISPLAY)';
   window.dispatchEvent(new CustomEvent('hs-lite', { detail: s }));
 }
+HS.liteSet = async (mode) => { // shared with Settings: going into or out of LITE asks, then restarts
+  const s = await call('liteSet', { mode });
+  applyLite(s);
+  if (s.restart) {
+    const into = mode === 'lite';
+    if (confirm(into ? 'LITE turns off MUSIC, VJ, GAMING, CLAUDE, the side dock, the mascot and the effects to save memory.\nNOTES, LISTS, OPERATIONS, FANS, HARDWARE and SETTINGS keep working.\n\nRestart HYPERSPACE now? (about 5 seconds)' : 'Bring everything back? HYPERSPACE restarts (about 5 seconds).')) {
+      toast(into ? 'RESTARTING IN LITE…' : 'RESTARTING WITH EVERYTHING ON…');
+      call('liteRestart').catch(() => {});
+    } else toast('SAVED · IT TAKES EFFECT NEXT TIME HYPERSPACE STARTS');
+  }
+  return s;
+};
 $('#lite-btn').addEventListener('click', async () => {
-  const next = LITE_MODES[(LITE_MODES.indexOf(HS.lite?.mode || 'auto') + 1) % 3];
-  applyLite(await call('liteSet', { mode: next }));
-  toast(next === 'auto' ? 'LITE MODE: AUTO · LOOKS DROP WHILE THE LAPTOP WORKS HARD' : next === 'on' ? 'LITE MODE ON · LOOKS OFF, EVERYTHING STILL RUNS' : 'LITE MODE OFF · FULL LOOKS');
+  // In LITE this button used to only jump to Settings, which read as "the button does nothing" (2026-11-23).
+  // Now one click offers the way out: NORMAL keeps every feature with the looks still off (light on the laptop).
+  if (HS.minimal || HS.lite?.mode === 'lite') {
+    if (!confirm('Leave LITE?\n\nHYPERSPACE restarts in NORMAL: MUSIC, VJ, GAMING, CLAUDE and the side dock come back, the looks stay calm.\n(EXTRA and AUTO are in Settings > DISPLAY > LOOKS LEVEL.)\n\nRestart now? (about 5 seconds)')) {
+      showView('settings'); setTimeout(() => $('#sg-lite')?.scrollIntoView({ block: 'center' }), 200); return;
+    }
+    await call('liteSet', { mode: 'normal' });
+    toast('RESTARTING WITH EVERYTHING ON…');
+    call('liteRestart').catch(() => {});
+    return;
+  }
+  const cycle = ['auto', 'extra', 'normal'];
+  const next = cycle[(cycle.indexOf(HS.lite?.mode || 'auto') + 1) % 3];
+  await HS.liteSet(next);
+  toast(next === 'auto' ? 'LOOKS: AUTO · THEY DROP WHILE THE LAPTOP WORKS HARD' : next === 'normal' ? 'LOOKS: NORMAL · LOOKS OFF, EVERYTHING STILL RUNS' : 'LOOKS: EXTRA · FULL LOOKS');
 });
 hs.on('lite', (s) => {
   const was = HS.lite?.on;
   applyLite(s);
-  if (s.mode === 'auto' && was !== undefined && was !== s.on) toast(s.on ? `LITE MODE ON · ${String(s.why || 'busy').toUpperCase()}` : 'LAPTOP CALM AGAIN · FULL LOOKS BACK');
+  if (s.mode === 'auto' && !HS.minimal && was !== undefined && was !== s.on) toast(s.on ? `LOOKS CALMED · ${String(s.why || 'busy').toUpperCase()}` : 'LAPTOP CALM AGAIN · FULL LOOKS BACK');
 });
 call('liteGet').then(applyLite).catch(() => {});
 
 // ---------------- navigation ----------------
 function showView(name) {
+  if (HS.minimal && LITE_OFF_VIEWS.includes(name)) { toast('THAT PART IS OFF IN LITE · SETTINGS > DISPLAY > LOOKS LEVEL BRINGS IT BACK'); name = 'nexus'; }
   if (name === 'vj') { name = 'crate'; HS.crateSection = 'vj'; } // VJ lives inside CRATE now (CRATE > VJ)
+  if (name === 'afterburner') name = 'nexus'; // HARDWARE (fans, temps, power) lives inside OPERATIONS now
+  if (!document.getElementById(`view-${name}`)) name = 'nexus'; // a page that isn't there (e.g. its module isn't installed): never a blank screen
   $$('.nav').forEach((x) => x.classList.toggle('active', x.dataset.view === name));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
   FX.setSealed($(`#view-${name} .sealed-canvas`) || null);
@@ -108,6 +150,8 @@ function showView(name) {
   if (!HS.solo) try { localStorage.setItem('view', name); } catch {}
 }
 $$('.nav').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
+// double-click the HYPERSPACE title: no intro, straight to the main view
+$('.brand')?.addEventListener('dblclick', () => { try { window.INTRO?.skipNow(); } catch {} showView('nexus'); });
 
 // ---------------- static info ----------------
 call('info').then((i) => {
@@ -174,13 +218,13 @@ async function tickPerf() {
     push('cpu', p.cpu); push('mem', memPct); push('gpu', p.gpu); push('disk', p.disk.pct);
     push('net', p.net.rx); push('net2', p.net.tx);
     $('#core-pct').textContent = `${Math.round(memPct)}%`;
-    $('#core-sub').textContent = `${fmtBytes(p.mem.used)} / ${fmtBytes(p.mem.total)}`;
+    $('#core-sub').textContent = `${(p.mem.used / 1073741824).toFixed(1)} of ${(p.mem.total / 1073741824).toFixed(1)} GB used`;
     $('#v-cpu').textContent = `${p.cpu.toFixed(1)}%`;
     const hot = p.cores.reduce((m, v, i) => (v > p.cores[m] ? i : m), 0);
     const temp = p.temps?.cpu != null ? ` · ${p.temps.cpu}°C` : '';
     $('#v-cpu-sub').textContent = `${p.cores.length} threads · hottest #${hot} @ ${Math.round(p.cores[hot])}%${temp}`;
     $('#v-mem').textContent = `${memPct.toFixed(0)}%`;
-    $('#v-mem-sub').textContent = `${fmtBytes(p.mem.used)} / ${fmtBytes(p.mem.total)}`;
+    $('#v-mem-sub').textContent = `${(p.mem.used / 1073741824).toFixed(1)} of ${(p.mem.total / 1073741824).toFixed(1)} GB used · ${((p.mem.total - p.mem.used) / 1073741824).toFixed(1)} GB free`;
     $('#v-gpu').textContent = `${Math.round(p.gpu)}%`;
     $('#v-disk').textContent = `${Math.round(p.disk.pct)}%`;
     $('#v-disk-sub').textContent = `R ${fmtRate(p.disk.read)} · W ${fmtRate(p.disk.write)}`;
@@ -473,6 +517,17 @@ function renderCore(s) {
 hs.on('core', renderCore);
 hs.on('toast', (m) => toast(m));
 hs.on('open-view', (v) => { if (!HS.solo && $(`#view-${v}`)) showView(v); });
+// open a page and, when given, one thing on it (a clicked notification or message): LISTS focuses that to-do,
+// the thermal drawer on OPERATIONS unfolds
+function openTarget(o) {
+  if (!o || HS.solo || !$(`#view-${o.view}`)) return;
+  showView(o.view);
+  if (o.view === 'todo' && o.item) setTimeout(() => window.hsTodoFocus?.(o.item), 120);
+  if (o.drawer) setTimeout(() => { const b = $(`.od-btn[data-drawer="${o.drawer}"]`); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); b?.scrollIntoView({ block: 'center' }); }, 120);
+}
+window.openTarget = openTarget;
+hs.on('open-target', openTarget);
+$('#toast')?.addEventListener('click', () => { const o = toastTarget; if (!o) return; $('#toast').classList.remove('show'); openTarget(o); });
 // Hardware controls that need Windows' admin permission ask for it right when they're used
 HS.askAdmin = async (what = 'This') => {
   if (HS.core.elevated) return true;
@@ -484,7 +539,7 @@ Ask Windows now? (You'll see a "Do you want to allow…" prompt.)`)) return fals
   toast('STILL LIMITED · WINDOWS SAID NO OR THE PROMPT WAS CLOSED', true);
   return false;
 };
-$('#sb-core').addEventListener('click', () => { if (HS.core.state === 'online' && !HS.core.elevated) HS.askAdmin('Full hardware control'); else showView('afterburner'); });
+$('#sb-core').addEventListener('click', () => { if (HS.core.state === 'online' && !HS.core.elevated) HS.askAdmin('Full hardware control'); else { showView('afterburner'); window.hsOpsDrawer?.('core', true, true); } });
 
 hs.on('telemetry', (t) => {
   HS.telemetry = t;
@@ -524,14 +579,14 @@ async function showVacPlan() {
   try {
     const p = await coreCall('mem.plan', { trim: HS.config.vacuum?.trim !== false });
     const skipped = p.skipped.map((s) => `${esc(s.name)} (${esc(s.why)})`).join(', ');
-    tip.innerHTML = `<h4>CLICK TO VACUUM · RIGHT NOW THIS WILL:</h4><ol>${p.actions.map((a) => `<li>${esc(a)}</li>`).join('')}</ol>
+    tip.innerHTML = `<h4>CLICK TO FREE UP RAM · RIGHT NOW THIS WILL:</h4><ol>${p.actions.map((a) => `<li>${esc(a)}</li>`).join('')}</ol>
       <div>Available now: <b>${fmtBytes(p.available)}</b> · free: ${fmtBytes(p.free)}</div>
       ${p.top.length ? `<div class="skip">biggest trims: ${p.top.map((t) => `${esc(t.name)} ${fmtBytes(t.mem)}`).join(' · ')}</div>` : ''}
       ${skipped ? `<div class="skip">protected: ${skipped}</div>` : ''}
       ${p.elevated ? '' : '<div class="warn">⚠ core is not running as admin: click will be refused</div>'}
       <div class="skip">right-click toggles app trimming (${p.trim ? 'ON' : 'OFF'})</div>`;
   } catch (e) {
-    tip.innerHTML = `<h4>RAM VACUUM</h4><div class="warn">needs HyperCore (${esc(e.message)})</div>`;
+    tip.innerHTML = `<h4>FREE UP RAM</h4><div class="warn">needs HyperCore (${esc(e.message)})</div>`;
   }
 }
 $('#vac-btn').addEventListener('mouseenter', (e) => {
@@ -553,43 +608,189 @@ $('#vac-btn').addEventListener('contextmenu', (e) => {
   showVacPlan();
 });
 $('#vac-btn').addEventListener('click', () => runVacuum());
+$('#on-free').addEventListener('click', () => runVacuum());
 HS.actions.vacuum = () => runVacuum();
-async function runVacuum() {
+// one clean-up at a time; the big FREE UP RAM button at the top of OPERATIONS shows what came of it, whoever started it
+let vacRunning = null, freeReset = null;
+function freeSay(label, sub, state) {
+  const b = $('#on-free');
+  clearTimeout(freeReset);
+  b.dataset.state = state || ''; // while set, opsinfo.js leaves the small line alone
+  $('#ofr-label').textContent = label;
+  if (sub != null) $('#ofr-sub').textContent = sub;
+}
+function runVacuum() {
+  if (vacRunning) return vacRunning;
   const b = $('#vac-btn');
   b.classList.add('busy');
   FX.vacuum();
-  try {
-    const r = await coreCall('mem.run', { trim: HS.config.vacuum?.trim !== false });
-    const freed = r.availableAfter - r.availableBefore;
-    toast(`VACUUM COMPLETE · ${freed > 0 ? '+' + fmtBytes(freed) : 'no change'} available${r.trimmed ? ` · ${r.trimmed} apps trimmed` : ''}`);
-  } catch (e) { toast(`VACUUM REFUSED: ${e.message}`, true); }
-  b.classList.remove('busy');
+  freeSay('FREEING…', 'give it a few seconds', 'busy');
+  vacRunning = (async () => {
+    try {
+      const r = await coreCall('mem.run', { trim: HS.config.vacuum?.trim !== false });
+      const freed = r.availableAfter - r.availableBefore;
+      toast(`RAM CLEAN-UP DONE · ${freed > 0 ? '+' + fmtBytes(freed) : 'no change'} available${r.trimmed ? ` · ${r.trimmed} apps trimmed` : ''}`);
+      freeSay(freed > 0 ? `✓ FREED ${fmtBytes(freed)}` : '✓ DONE', freed > 0 ? `${r.trimmed ? `${r.trimmed} apps trimmed · ` : ''}click to run again` : 'nothing more to free right now', 'done');
+    } catch (e) {
+      toast(`RAM CLEAN-UP REFUSED: ${e.message}`, true);
+      const admin = /admin|elevat|access|offline|not running|core/i.test(String(e.message));
+      freeSay("✕ COULDN'T FREE RAM", admin ? 'the hardware helper needs to run as admin' : String(e.message).slice(0, 60), 'bad');
+    }
+    b.classList.remove('busy');
+    vacRunning = null;
+    freeReset = setTimeout(() => freeSay('⟲ FREE UP RAM', null, ''), 12000);
+  })();
+  return vacRunning;
 }
 
 // ---------------- phone link ----------------
+// What PHONE LINK is busy with, shown as one animated row at the top (▓░ blocks, the step, about how long and a
+// seconds counter, so it never looks frozen), then ✓ READY. Several jobs can overlap; the newest one is shown.
+const linkJobs = new Map();
+let linkTick = null, linkLast = null;
+function linkStatus() {
+  const el = $('#link-status');
+  if (!el) return;
+  const jobs = [...linkJobs.values()];
+  if (!jobs.length) {
+    clearInterval(linkTick); linkTick = null;
+    const i = linkLast, ready = i?.running && (i.awayQr || i.qr);
+    el.className = `link-status ${ready ? 'ok' : 'bad'}`;
+    el.classList.toggle('hidden', !i || !i.enabled);
+    el.innerHTML = !i ? '' : ready ? `<b>✓ READY</b><span>${i.anywhere ? 'secure address on · scan the code with your iPhone camera' : 'scan the code with your iPhone camera'}</span>`
+      : `<b>⏸ NOT RUNNING</b><span>${esc(i.paused ? 'this Wi-Fi isn\'t trusted yet' : i.error || 'the phone link could not start')}</span>`;
+    return;
+  }
+  const j = jobs[jobs.length - 1];
+  el.className = 'link-status busy';
+  const draw = () => {
+    const s = Math.floor((Date.now() - j.at) / 1000), n = 12, p = Math.floor(Date.now() / 120) % (n + 4);
+    const blocks = Array.from({ length: n }, (_, k) => (k <= p && k > p - 4 ? '▓' : '░')).join('');
+    el.innerHTML = `<span class="lsb">${blocks}</span><b>${esc(j.text)}</b><span>${esc(!j.eta ? '' : /^(up to|under|a moment)/.test(j.eta) ? j.eta : `about ${j.eta}`)}${s >= 2 ? ` · ${s} s` : ''}</span><i class="scan"></i>`;
+  };
+  draw();
+  if (!linkTick) linkTick = setInterval(() => { if (!linkJobs.size) return linkStatus(); const k = [...linkJobs.values()].pop(); if (k !== j) return linkStatus(); draw(); }, 120);
+}
+const linkBusy = (id, text, eta) => { const old = linkJobs.get(id); linkJobs.delete(id); linkJobs.set(id, { text, eta, at: old?.at || Date.now() }); clearInterval(linkTick); linkTick = null; linkStatus(); };
+const linkDone = (id) => { linkJobs.delete(id); clearInterval(linkTick); linkTick = null; linkStatus(); };
+// run one PHONE LINK step with the busy row up, then draw the answer
+async function linkDo(id, text, eta, fn) {
+  linkBusy(id, text, eta);
+  try {
+    const r = await fn();
+    if (r && 'enabled' in r && !$('#link-modal').classList.contains('hidden')) renderLink(r);
+    return r;
+  } finally { linkDone(id); }
+}
+const linkHost = (u) => { try { return new URL(u).hostname; } catch { return ''; } };
+
 async function renderLink(info) {
+  linkLast = info;
   $('#link-enabled').checked = info.enabled;
-  $('#link-qr').src = info.qr || '';
-  $('#link-off').classList.toggle('hidden', !!info.running);
+  // With Tailscale, its code is THE code: it works at home and away, in any browser (Brave included). The home
+  // Wi-Fi code needs the certificate setup, which Brave can't use, so it waits behind a button.
+  const homeShown = !!info.awayQr && $('#link-qr').dataset.home === '1';
+  const src = (info.awayQr && !homeShown ? info.awayQr : info.qr) || '';
+  $('#link-qr').src = src;
+  // (an animated placeholder, never a blank square, until the code is there)
+  $('#link-qr-wait').classList.toggle('hidden', !!src || !info.enabled || (!info.running && !linkJobs.size));
+  $('#link-off').classList.toggle('hidden', !!info.running || (info.enabled && linkJobs.size > 0));
   $('#link-off').textContent = info.paused ? `paused on "${info.network}": not a trusted network` : info.error ? `could not start: ${info.error}` : 'link is off';
   const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'just now' : m < 120 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
   $('#link-sec').innerHTML = !info.enabled ? '' : `
     <div class="ls-row ${info.encrypted ? 'ok' : 'bad'}">${info.encrypted ? '🔒 ENCRYPTED · the key, music and controls only travel over TLS' : '⚠ ENCRYPTION OFF · the secure door could not start'}</div>
     <div class="ls-row ${info.paused ? 'bad' : 'ok'}">${info.paused ? '⏸' : '✓'} WI-FI <b>${esc(info.network || '…')}</b> ${info.paused ? `isn't trusted, so the link is off here <button class="act sm" id="link-trust">TRUST THIS NETWORK</button>` : 'is trusted'}</div>
     ${info.trusted.length ? `<div class="ls-list">trusted: ${info.trusted.map((n) => `<span>${esc(n)} <button data-untrust="${esc(n)}" title="stop trusting">✕</button></span>`).join('')}</div>` : ''}
-    ${info.devices.length ? `<div class="ls-list">paired: ${info.devices.map((d) => `<span>${esc(d.kind)} · ${esc(d.ip)} · ${ago(d.last)}</span>`).join('')}</div>` : ''}`;
-  $('#link-trust')?.addEventListener('click', async () => renderLink(await call('remoteSet', { trust: true })));
-  $$('#link-sec [data-untrust]').forEach((b) => b.addEventListener('click', async () => renderLink(await call('remoteSet', { untrust: b.dataset.untrust }))));
+    ${info.devices.length ? `<div class="ls-list">paired: ${info.devices.map((d) => `<span>${esc(d.kind)} · ${esc(d.ip)}${/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(d.ip) ? ' (Tailscale)' : ''} · ${ago(d.last)}</span>`).join('')}</div>` : ''}`;
+  $('#link-trust')?.addEventListener('click', async () => { await linkDo('set', 'TRUSTING THIS WI-FI AND STARTING THE LINK', 'a few seconds', () => call('remoteSet', { trust: true })); linkOpen(true).catch(() => {}); });
+  $$('#link-sec [data-untrust]').forEach((b) => b.addEventListener('click', () => linkDo('set', 'UPDATING THE TRUSTED WI-FI LIST', 'a few seconds', () => call('remoteSet', { untrust: b.dataset.untrust }))));
   $('#link-urls').innerHTML = info.urls.map((u) => `<div><b>${esc(u.name)}</b> ${esc(u.url.replace(/#k=.*/, ''))}</div>`).join('') +
     (info.secureUrl ? `<div><b>encrypted</b> ${esc(info.secureUrl.replace(/#k=.*/, ''))}</div>` : '') +
     (info.running ? `<div><b>phones connected</b> ${info.clients}</div>` : '');
+
+  // THE MAIN CARD: getting HYPERSPACE onto the iPhone Home Screen, in Brave
+  const host = info.awayUrl ? linkHost(info.awayUrl) : '';
+  const steps = (...t) => `<ol class="lh-steps">${t.map((x) => `<li>${x}</li>`).join('')}</ol>`;
+  $('#link-how').innerHTML = !info.running ? ''
+    : homeShown ? `<div class="lh-title">SHOWING THE HOME WI-FI CODE</div>
+      <p class="dim tiny">This one only works on your home Wi-Fi, after the phone's one-time certificate setup.</p>
+      <div><button class="act sm" id="link-home-back">BACK TO THE MAIN CODE</button></div>`
+    : info.awayUrl ? `<div class="lh-title">PUT HYPERSPACE ON YOUR IPHONE</div>
+      <div class="lh-addr ${info.anywhere ? 'ok' : ''}"><span class="lh-host">${esc(host)}</span><button class="act sm" id="link-copy" title="copies the whole link, pairing key included">COPY</button></div>
+      ${info.anywhere ? '<div class="lh-badge ok">✓ SECURE ADDRESS · NOTES and music keep working on the phone, even with this laptop off</div>'
+        : info.tsHttps ? `<div class="lh-badge">◌ GETTING THE SECURE ADDRESS (it ends in .ts.net). Wait for ✓ SECURE ADDRESS here before adding it to your Home Screen.${info.fresh?.certFailed ? ' Tailscale hasn\'t handed it over yet: close this window and open it again in a minute.' : ''}</div>`
+        : '<div class="lh-badge">◌ For the secure address (it ends in .ts.net), switch on <b>HTTPS Certificates</b> on the Tailscale website (login.tailscale.com › DNS), then open this window again. Until then this code works, but only while this laptop is on.</div>'}
+      ${steps('On your iPhone, open the <b>Tailscale</b> app and make sure it is switched on.',
+        'Open the <b>Camera</b> and point it at the code. Tap the link that pops up: it opens in <b>Brave</b>. (Or tap COPY here, send the link to your phone and paste it into Brave.)',
+        'In Brave, tap <b>•••</b> (bottom right), then <b>Share</b>.',
+        'Tap <b>Add to Home Screen</b>. (Not in the list? Scroll down.)',
+        'If you see <b>Open as Web App</b>, turn it on. Then tap <b>Add</b>.',
+        'Open HYPERSPACE from the new icon on your Home Screen.',
+        'Tap <b>TURN ON REMINDERS</b>, then <b>Allow</b>.')}
+      ${info.firewall && !info.firewall.rule ? '<p class="dim tiny">Phone can\'t connect? Open MORE below and press LET TAILSCALE THROUGH.</p>' : ''}`
+    : `<div class="lh-title">PUT HYPERSPACE ON YOUR IPHONE</div>
+      <p class="tiny">First install the free <b>Tailscale</b> app on this laptop and on your iPhone, and sign in to both with the same account. Then open this window again: the code here changes to one that works anywhere.</p>
+      <p class="dim tiny">The code showing now only works on your home Wi-Fi.</p>`;
+  $('#link-copy')?.addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(info.awayUrl); b.textContent = '✓ COPIED'; } catch { b.textContent = 'COPY FAILED'; }
+    setTimeout(() => { b.textContent = 'COPY'; }, 2000);
+  });
+  $('#link-home-back')?.addEventListener('click', () => { $('#link-qr').dataset.home = ''; renderLink(info); });
+
+  // MORE (folded away): the home Wi-Fi code, the firewall, away mode for the home code
+  $('#link-away').innerHTML = !info.running ? '' : info.awayQr ? `
+    <div class="la-head">🛰 THROUGH TAILSCALE <span>${esc(host || info.tailscale || '')}</span></div>
+    <div class="la-fw"><button class="act sm" id="link-home-qr">${homeShown ? 'BACK TO THE MAIN CODE' : 'HOME WI-FI CODE INSTEAD'}</button></div>
+    ${info.firewall?.rule ? '<div class="la-fw ok">✓ WINDOWS FIREWALL lets your Tailscale devices in</div>'
+      : `<div class="la-fw"><span>${info.firewall?.profile === 'Public' ? 'If the phone can\'t connect, Windows Firewall may be blocking it.' : 'Windows Firewall is probably blocking the Tailscale network.'}</span>
+        <button class="act sm" id="link-fw">LET TAILSCALE THROUGH</button>
+        <span class="dim tiny">Adds one rule: the phone link's two ports, only from your Tailscale devices. Windows asks for admin once.</span></div>`}`
+    : info.tailscale && info.encrypted && !info.awayReady ? `<div class="la-head">🛰 AWAY FROM HOME <span>Tailscale is on · ${esc(info.tailscale)}</span></div>
+    <div class="la-fw"><button class="act sm" id="link-away-on">TURN ON AWAY MODE</button>
+      <span class="dim tiny">Makes HYPERSPACE's certificate work over Tailscale and lets Tailscale through Windows Firewall (Windows asks for admin once). Your phone then installs the new certificate one time: scan the code that appears, tap SET UP THIS PHONE and follow the steps. If an old "HYPERSPACE Local CA" profile is on the phone, you can delete it.</span></div>`
+    : info.tailscale ? '<div class="la-head">🛰 AWAY FROM HOME <span>off: the encrypted door isn\'t running</span></div>'
+    : '<div class="la-head">🛰 AWAY FROM HOME <span>not set up: install Tailscale (see above)</span></div>';
+  $('#link-home-qr')?.addEventListener('click', () => { $('#link-qr').dataset.home = homeShown ? '' : '1'; renderLink(info); });
+  $('#link-away-on')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true; e.currentTarget.textContent = 'WORKING…';
+    const r = await linkDo('away', 'TURNING ON AWAY MODE · say Yes if Windows asks', 'up to a minute', () => call('remoteAway').catch((err) => ({ error: err.message })));
+    toast(r.error ? `AWAY MODE: ${r.error}` : r.firewallOk ? 'AWAY MODE ON · NOW SET UP THE PHONE WITH THE NEW CODE' : 'AWAY MODE ON · FIREWALL UNCHANGED: PRESS LET TAILSCALE THROUGH', !!r.error || !r.firewallOk);
+    if (r.error) linkDo('info', 'LOADING PHONE LINK', 'a moment', () => call('remoteInfo'));
+  });
+  $('#link-fw')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true; e.currentTarget.textContent = 'WAITING FOR WINDOWS…';
+    let f = {};
+    await linkDo('fw', 'WAITING FOR WINDOWS · say Yes on the admin prompt', 'under a minute', async () => {
+      f = await call('remoteFirewall').catch((err) => ({ error: err.message })) || {};
+      return call('remoteInfo');
+    });
+    toast(f.ok ? 'FIREWALL · TAILSCALE DEVICES CAN REACH THE PHONE LINK' : f.error ? `FIREWALL: ${f.error}` : 'FIREWALL UNCHANGED · THE ADMIN PROMPT WAS CANCELLED', !f.ok);
+  });
 }
+// PHONE LINK opened (or switched on): the info first, then a fresh look at Tailscale and, when HTTPS has just been
+// switched on there, the secure certificate and one restart of the link (main.js linkFresh, steps via link-progress)
+async function linkOpen(skipInfo = false) {
+  if (!skipInfo) await linkDo('info', 'LOADING PHONE LINK', 'a moment', () => call('remoteInfo'));
+  if (!linkLast?.running || !linkLast.tailscale) return;
+  await linkDo('fresh', 'CHECKING TAILSCALE', 'a few seconds', () => call('remoteFresh')).catch(() => {});
+}
+hs.on('link-progress', (d) => { if (d && !d.done && linkJobs.has('fresh')) linkBusy('fresh', d.text, d.eta); });
 hs.on('link-network', async () => { if (!$('#link-modal').classList.contains('hidden')) renderLink(await call('remoteInfo')); });
-$('#link-btn').addEventListener('click', async () => { $('#link-modal').classList.remove('hidden'); renderLink(await call('remoteInfo')); });
+$('#link-btn').addEventListener('click', () => {
+  $('#link-modal').classList.remove('hidden');
+  // (the placeholder, not last time's code, until the new one is in)
+  $('#link-qr').src = ''; $('#link-qr-wait').classList.remove('hidden'); $('#link-off').classList.add('hidden');
+  linkOpen().catch(() => {});
+});
 $('#link-close').addEventListener('click', () => $('#link-modal').classList.add('hidden'));
 $('#link-modal').addEventListener('click', (e) => { if (e.target.id === 'link-modal') $('#link-modal').classList.add('hidden'); });
-$('#link-enabled').addEventListener('change', async (e) => renderLink(await call('remoteSet', { enabled: e.target.checked })));
-$('#link-regen').addEventListener('click', async () => { renderLink(await call('remoteSet', { regenerate: true })); toast('NEW KEY · OLD PHONES UNPAIRED'); });
+$('#link-enabled').addEventListener('change', async (e) => {
+  const on = e.target.checked;
+  await linkDo('set', on ? 'STARTING THE PHONE LINK' : 'STOPPING THE PHONE LINK', on ? 'up to 15 seconds' : 'a moment', () => call('remoteSet', { enabled: on }));
+  if (on) linkOpen(true).catch(() => {});
+});
+$('#link-regen').addEventListener('click', async () => { await linkDo('set', 'MAKING A NEW PAIRING KEY', 'a few seconds', () => call('remoteSet', { regenerate: true })); toast('NEW KEY · OLD PHONES UNPAIRED'); });
 
 // ---------------- boot ----------------
 // PURPLE ACCENTS switch (Settings → LOOK)

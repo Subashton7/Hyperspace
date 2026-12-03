@@ -255,10 +255,13 @@
     wasIn = on;
   };
   HS.onView(lifecycle); window.addEventListener('hs-crate-section', lifecycle);
-  setInterval(() => {
+  const volTick = () => {
+    if (document.hidden) return; // nothing to keep fresh while the window is hidden
     if (inDeck()) hs.call('audioLease', leaseId, true).catch(() => {});
     if (HS.core.state === 'online') refreshVol(); // the volume widget can sit on any page
-  }, 4000);
+  };
+  setInterval(volTick, 4000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) volTick(); }); // back on screen: catch up at once
   HS.actions.media = (a) => coreCall('media.cmd', { action: a }).then(renderMedia).catch((e) => toast(e.message, true));
   HS.actions.mute = () => $('#deck-mute').click();
   HS.actions.volume = (v) => coreCall('audio.volume', { level: v }).then((r) => { vol = r; renderVol(); }).catch(() => {});

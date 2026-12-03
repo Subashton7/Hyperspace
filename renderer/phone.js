@@ -24,6 +24,8 @@
   // the secure address (each address keeps its own settings)
   const SHORTCUT = QS.get('app') === 'brave';
   const INSTALLED = STANDALONE || SHORTCUT;
+  // the secure anywhere address (https://<name>.<tailnet>.ts.net): Tailscale's real certificate, so no setup needed
+  const ANYWHERE = SECURE && /\.ts\.net$/i.test(location.hostname);
   if (QS.get('via')) store.set('setup-browser', QS.get('via'));
 
   // ---------------- the secure, offline-capable app ----------------
@@ -33,59 +35,186 @@
 
   // ---------------- modes + tabs ----------------
   const TABS = {
-    laptop: [['home', '◈', 'HOME'], ['music', '◎', 'MUSIC'], ['control', '⚙', 'CONTROL'], ['full', '⊞', 'FULL']],
-    phone: [['phone', '▣', 'PHONE'], ['music', '◎', 'MUSIC'], ['vj', '✺', 'VJ'], ['laptop', '⌨', 'LAPTOP']],
+    laptop: [['home', '◈', 'HOME'], ['music', '◎', 'MUSIC'], ['files', '▦', 'FILES'], ['notes', '✎', 'NOTES'], ['lists', '☑', 'LISTS'], ['life', '✦', 'LIFE'], ['claude', '✧', 'CLAUDE'], ['more', '◇', 'MORE'], ['control', '⚙', 'CONTROL'], ['full', '⊞', 'FULL']],
+    phone: [['phone', '▣', 'PHONE'], ['music', '◎', 'MUSIC'], ['vj', '✺', 'VJ'], ['files', '▦', 'FILES'], ['notes', '✎', 'NOTES'], ['lists', '☑', 'LISTS'], ['life', '✦', 'LIFE'], ['claude', '✧', 'CLAUDE'], ['more', '◇', 'MORE'], ['laptop', '⌨', 'LAPTOP']],
   };
+  // THUMB BAR: five main tabs on the bar (big thumb targets), everything else one tap away in the MORE drawer.
+  // START is where a new phone lands, the fallback tab, and where the setup card lives
+  const MAIN = { laptop: ['notes', 'lists', 'music', 'files', 'home'], phone: ['notes', 'lists', 'music', 'files', 'claude'] };
+  const START = (m) => MAIN[m][0];
+  const DRAWER_NAME = { more: 'GIG · VAULT · EXPERTS' }; // (the old MORE page keeps its id; in the drawer it says what it holds)
   const qsMode = QS.get('mode');
   let mode = qsMode || store.get('phone-mode', INSTALLED ? 'phone' : 'laptop');
   let tab = null;
+  const tabBtn = ([id, ic, label], name = label) => (id === 'full' ? `<a href="index.html"><span>${ic}</span>${name}</a>` : `<button data-tab="${id}"><span>${ic}</span>${name}</button>`);
   function setMode(m) {
     mode = m; store.set('phone-mode', m);
     $$('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
-    $('#tabs').innerHTML = TABS[m].map(([id, ic, label]) => (id === 'full' ? `<a href="index.html"><span>${ic}</span>${label}</a>` : `<button data-tab="${id}"><span>${ic}</span>${label}</button>`)).join('');
+    const byId = new Map(TABS[m].map((x) => [x[0], x]));
+    $('#tabs').innerHTML = MAIN[m].map((id) => tabBtn(byId.get(id))).join('')
+      + '<button id="tab-more" aria-haspopup="true" aria-expanded="false" aria-controls="more-drawer"><span>☰</span>MORE</button>';
+    $('#more-grid').innerHTML = TABS[m].filter(([id]) => !MAIN[m].includes(id)).map((x) => tabBtn(x, DRAWER_NAME[x[0]] || x[2])).join('');
     $('#top-vpn').classList.toggle('hidden', m === 'phone' && !laptopUp);
-    const keep = TABS[m].some(([id]) => id === tab) ? tab : TABS[m][0][0];
+    const keep = TABS[m].some(([id]) => id === tab) ? tab : START(m);
     show(store.get(`phone-tab-${m}`, keep));
     renderSetup();
   }
   // a tab shows one or more pages (LAPTOP in phone mode = the laptop's stats + its controls)
   const PAGES = { laptop: ['home', 'control'] };
   function show(t) {
-    if (!TABS[mode].some(([id]) => id === t)) t = TABS[mode][0][0];
+    if (!TABS[mode].some(([id]) => id === t && id !== 'full')) t = START(mode);
     tab = t; store.set(`phone-tab-${mode}`, t);
-    $$('#tabs [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+    $$('#tabs [data-tab], #more-grid [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+    // a drawer tab lights MORE up and lends it its icon, so you can see where you are
+    const inDrawer = !MAIN[mode].includes(t), mb = $('#tab-more');
+    mb.classList.toggle('on', inDrawer);
+    mb.firstChild.textContent = inDrawer ? (TABS[mode].find(([id]) => id === t)?.[1] || '☰') : '☰';
+    moreDrawer(false);
     const pages = PAGES[t] || [t];
     $$('.page').forEach((p) => p.classList.toggle('on', pages.includes(p.dataset.page)));
-    $('#away').classList.toggle('hidden', !(t === 'laptop' && !laptopUp));
-    $('#setup').classList.toggle('off-tab', t !== TABS[mode][0][0]); // the setup card lives on the first tab only
+    $('#setup').classList.toggle('off-tab', t !== START(mode)); // the setup card lives on the start tab only
     if (t !== 'music') $('#save-sheet').classList.add('hidden');
+    if (t !== 'notes') closeNote();
+    if (t === 'notes') loadNotes();
     if (t === 'music') loadLib();
     if (t === 'control' || t === 'laptop') refreshControl();
     if (t === 'phone') renderVitals();
     if (t === 'vj') { PhoneVJ.start(); $('#vj-name').textContent = PhoneVJ.name(); } else PhoneVJ.stop();
     $('main').scrollTop = 0;
+    dispatchEvent(new CustomEvent('hs-tab', { detail: t })); // (LISTS, LIFE, CLAUDE, MORE: phone-mobile.js)
   }
-  $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab); });
+  // the MORE drawer slides up above the bar; the phone's Back closes it (phone-mobile.js wireBack)
+  function moreDrawer(open) {
+    const d = $('#more-drawer'), on = !d.classList.contains('hidden');
+    if (open === undefined) open = !on;
+    if (open === on) return;
+    d.classList.toggle('hidden', !open);
+    document.body.classList.toggle('more-open', open); // (the bar stays tappable above the drawer's backdrop)
+    $('#tab-more')?.setAttribute('aria-expanded', String(open));
+  }
+  $('#tabs').addEventListener('click', (e) => {
+    if (e.target.closest('#tab-more')) return moreDrawer();
+    const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab);
+  });
+  $('#more-drawer').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]');
+    if (b) return show(b.dataset.tab);
+    if (e.target.closest('#more-x') || e.target === e.currentTarget) moreDrawer(false);
+  });
   $('#mode').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== mode) setMode(b.dataset.m); });
 
   // ---------------- is the laptop around? ----------------
-  let laptopUp = false, ping = null;
+  // The status line in the top bar always says; after 5 quiet seconds a card names the likely cause and the one thing to do.
+  // The X on the card makes it small again (the status line stays red); tapping the status line brings the card back.
+  let laptopUp = false, ping = null, lostSince = Date.now(), lostSmall = false, seenAt = store.get('hs-seen', 0), seenSaved = 0;
+  let tryFrom = Date.now(), diag = null, diagRun = null, notPaired = false;
+  const onTailnet = () => /^100\./.test(location.hostname) || /\.ts\.net$/i.test(location.hostname) || !!hs.tailnet;
+  const agoText = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'just now' : m < 120 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+  // One quick knock on the laptop's front door (/setup/info, answered by HYPERSPACE itself, no key needed). Only what it
+  // shows is reported: an answer, a quick failure, or nothing for 4 s. (fetch cannot tell "refused" from "unreachable",
+  // so a quick network error is only called quick.)
+  async function probe() {
+    const t0 = performance.now(), c = new AbortController(), to = setTimeout(() => c.abort(), 4000);
+    try {
+      const r = await fetch(`/setup/info?now=${Date.now()}`, { cache: 'no-store', signal: c.signal });
+      if (r.status === 429) return { kind: 'locked' };
+      let j = null; try { j = await r.json(); } catch {}
+      return { kind: j && j.port !== undefined ? 'door' : 'other' };
+    } catch { return { kind: c.signal.aborted ? 'timeout' : performance.now() - t0 < 2500 ? 'fast' : 'timeout' }; }
+    finally { clearTimeout(to); }
+  }
+  function checks() {
+    if (!diagRun) diagRun = probe().then((d) => { diag = d; renderLost(); }).finally(() => { diagRun = null; });
+    return diagRun;
+  }
+  // [what is going on, the one thing to do]
+  function reason() {
+    if (navigator.onLine === false) return ['This phone has no internet connection right now.', 'Switch on Wi-Fi or mobile data.'];
+    if (!diag) return ['Checking what is wrong…', ''];
+    const t = onTailnet();
+    if (diag.kind === 'locked') return ['The laptop is not letting this phone in for a while, after some wrong pairing tries.', 'Try again in about 15 minutes.'];
+    if (diag.kind === 'door') return ['The laptop answers, but HYPERSPACE is not ready to talk yet.', 'Wait a minute, then tap RECONNECT.'];
+    if (diag.kind === 'other') return ['Something answers at this address, but it does not look like HYPERSPACE.', 'Open HYPERSPACE on the laptop, then tap RECONNECT.'];
+    if (diag.kind === 'fast') return t
+      ? ['This phone could not reach the laptop over Tailscale.', 'Check that Tailscale is switched on in this phone. If it is, open HYPERSPACE on the laptop.']
+      : ['The connection to the laptop was turned away at once.', 'Open HYPERSPACE on the laptop, and check this phone is on the same Wi-Fi.'];
+    return ['No answer at all.', `The laptop may be asleep or off, or HYPERSPACE may be closed. Wake it and open HYPERSPACE.${t ? ' Also check Tailscale is on in this phone.' : ' Also check this phone is on the same Wi-Fi.'}`];
+  }
+  function renderLost() {
+    const el = $('#lost'), st = $('#top-stat'); if (!el) return;
+    const seenTxt = seenAt ? `last seen ${agoText(seenAt)}` : 'not seen yet on this phone';
+    const long = !laptopUp && !notPaired && Date.now() - lostSince >= 5000; // (not paired has its own screen)
+    const hereOnly = hs.plain && diag?.kind === 'door'; // (the plain address: the laptop is there, it just needs the secure link)
+    let cls = 'amber', txt = 'laptop: checking…';
+    if (laptopUp) { cls = ''; txt = 'laptop: connected'; lostSmall = false; diag = null; }
+    else if (hereOnly) txt = 'laptop: here · use the secure link';
+    else if (long) { cls = 'red'; txt = `laptop: ${seenTxt}`; }
+    if (st) { st.className = `stat ${cls}`; st.lastElementChild.textContent = txt; }
+    if (!long || hereOnly) { el.classList.add('hidden'); return; }
+    if (!diag && !diagRun) checks();
+    el.classList.toggle('hidden', lostSmall);
+    const [why, todo] = reason();
+    $('#lost-seen').textContent = seenAt ? `Last seen ${agoText(seenAt)} (${new Date(seenAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}).` : 'This phone has not seen the laptop yet.';
+    $('#lost-why').textContent = why;
+    $('#lost-do').textContent = todo;
+  }
+  $('#lost-x').addEventListener('click', () => { lostSmall = true; renderLost(); });
+  $('#top-stat').addEventListener('click', () => { if (laptopUp) return; lostSmall = false; diag = null; renderLost(); });
+  setInterval(renderLost, 1000);
+  $('#lost-go').addEventListener('click', async () => {
+    const b = $('#lost-go'); b.disabled = true; b.textContent = 'LOOKING…';
+    lostSmall = false; tryFrom = Date.now(); diag = null; hs.retry?.(); pollLoop(); renderLost();
+    await tick();
+    if (!laptopUp) {
+      await checks();
+      // the laptop answers a plain knock but the app is still stuck: start the app fresh once (what you typed is saved first)
+      let again = false; try { again = Date.now() - (+sessionStorage.getItem('hs-fresh') || 0) < 120e3; } catch {}
+      if (diag?.kind === 'door' && !again) { try { sessionStorage.setItem('hs-fresh', String(Date.now())); } catch {} saveNote(); location.reload(); return; }
+    }
+    b.disabled = false; b.textContent = '⟳ RECONNECT';
+    renderLost();
+  });
   function setUp(v) {
+    if (v) { seenAt = Date.now(); if (seenAt - seenSaved > 15e3) { seenSaved = seenAt; store.set('hs-seen', seenAt); } }
     if (v === laptopUp) return;
     laptopUp = v;
+    if (!v) { lostSince = tryFrom = Date.now(); store.set('hs-seen', seenAt); } else { tryFrom = Date.now(); lostSmall = false; }
     $('#top-link').classList.toggle('on', v);
     $('#top-vpn').classList.toggle('hidden', mode === 'phone' && !v);
-    $('#away').classList.toggle('hidden', !(tab === 'laptop' && !v));
+    renderLost();
     renderList(); renderPlayer(); renderVitals();
+    if (v && tab === 'notes') loadNotes();
+    // keep a fresh copy of LISTS on the phone whenever the laptop is around, so it's there when it isn't
+    dispatchEvent(new CustomEvent('hs-up', { detail: v })); // (phone-mobile.js keeps its copies fresh)
+    if (NE.id && !NE.dirty) noteLine();
+    renderBox();
     if (v) { if (mode === 'phone' && SECURE && store.get('auto-sync', true)) setTimeout(() => sync(false), 3000); }
   }
-  async function tick() {
+  let tickP = null;
+  function tick() { return tickP || (tickP = look().finally(() => { tickP = null; })); } // (the last look is still waiting: share it, don't stack them up)
+  // back in the app, or the phone found a network again: look right away instead of waiting, and go back to the fast pace
+  hs.on('wake', () => { tryFrom = Date.now(); pollLoop(); tick(); if (!laptopUp && diag) { diag = null; renderLost(); } if (tab === 'notes') loadNotes(); if (tab === 'lists') window.PhoneMobile?.loadTodo(); });
+  // FAST OPEN: the laptop's last stats show at once (marked with their time) until it answers again
+  const perfSaved = store.get('hs-m-perf', null);
+  let perfAt = 0, perfKept = 0;
+  if (perfSaved && perfSaved.p && perfSaved.p.mem) { D.perf = perfSaved.p; perfAt = perfSaved.at || 0; }
+  async function look() {
     const t0 = performance.now();
-    try { D.perf = await hs.call('perf'); ping = Math.round(performance.now() - t0); setUp(true); } catch { setUp(false); }
+    try {
+      D.perf = await hs.call('perf'); ping = Math.round(performance.now() - t0); perfAt = Date.now();
+      if (perfAt - perfKept > 30e3) { perfKept = perfAt; store.set('hs-m-perf', { at: perfAt, p: D.perf }); }
+      notPaired = false; setUp(true);
+    } catch (e) { notPaired = e.message === 'not paired'; setUp(false); }
+    renderLost();
     renderHome();
     if (tab === 'phone') renderVitals();
   }
-  setInterval(tick, 2500);
+  // every 2.5 s while the laptop answers; after a minute of no answer only every 20 s (the page coming back to the
+  // front, RECONNECT or an answer puts it back to normal at once)
+  let pollT = null;
+  const pollWait = () => (!laptopUp && Date.now() - tryFrom > 60e3 ? 20e3 : 2500);
+  function pollLoop() { clearTimeout(pollT); pollT = setTimeout(async () => { await tick(); pollLoop(); }, pollWait()); }
+  pollLoop();
 
   // ---------------- HOME (the laptop) ----------------
   const tiles = [
@@ -97,6 +226,10 @@
   function heat(el, v, lim) { el.classList.toggle('hot', v != null && v >= lim); el.classList.toggle('warm', v != null && v >= lim - 8 && v < lim); }
   function renderHome() {
     const p = D.perf, t = D.tele, v = D.vpn;
+    let st = $('#home-stale');
+    if (!st) { st = document.createElement('div'); st.id = 'home-stale'; st.className = 'stale-note'; $('#home').before(st); }
+    st.textContent = p && !laptopUp && perfAt ? `◷ AS OF ${new Date(perfAt).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })} · WAITING FOR THE LAPTOP` : '';
+    st.classList.toggle('hidden', !st.textContent);
     const vp = T('vpn');
     vp.el.classList.toggle('vpn-on', !!v?.on); vp.el.classList.toggle('vpn-off', !!v && !v.on);
     vp.big.textContent = !v ? '…' : v.on ? `${v.provider || 'VPN'} ON` : 'NOT PROTECTED';
@@ -144,6 +277,9 @@
     M.tracks = L.tracks.map((t) => ({ ...t, title: clean(t.title), artist: clean(t.artist), cam: cam(t.key) }));
     M.byId = new Map(M.tracks.map((t) => [t.id, t]));
     M.playlists = L.playlists || [];
+    // SET PREP (phone-prep.js): stars / tags / note; changes still waiting on the phone show on top
+    M.prepTags = Array.isArray(L.prepTags) ? L.prepTags : [];
+    for (const [id, p] of Object.entries(PhoneBox.pendingPrep?.() || {})) { const t = M.byId.get(id); if (t) Object.assign(t, p); }
     const kids = new Map();
     for (const p of M.playlists) { const k = p.parent || 'root'; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(p); }
     const opts = [];
@@ -152,7 +288,7 @@
       else opts.push(`<option value="${esc(p.id)}">${'  '.repeat(depth)}${esc(p.name)} (${p.tracks.length})</option>`);
     });
     walk('root', 0);
-    $('#pl').innerHTML = '<option value="">ALL TRACKS</option>' + opts.join('');
+    $('#pl').innerHTML = '<option value="">ALL TRACKS</option>' + prepOpts() + (opts.length ? `<optgroup label="PLAYLISTS">${opts.join('')}</optgroup>` : '');
     $('#pl').value = store.get('phone-pl', '');
     filter();
   }
@@ -161,29 +297,56 @@
     if (libLoading && !fresh) return libLoading;
     libLoading = (async () => {
       M.saved = await savedIds().catch(() => new Set());
+      // FAST OPEN: the copy saved on the phone shows at once, the laptop's answer replaces it when it comes
+      // (was: wait for the laptop first, up to its time limit, and only then fall back to the saved copy)
+      const meta = 'caches' in window ? await caches.open('hs-meta').catch(() => null) : null;
+      let shown = null;
+      if (meta && !M.tracks.length) {
+        try { const r = await meta.match('/meta/library'); if (r) { shown = await r.text(); useLib(JSON.parse(shown)); } } catch { shown = null; }
+      }
       try {
         const L = await hs.call('libLite');
-        useLib(L);
-        if (SECURE) (await caches.open('hs-meta')).put('/meta/library', new Response(JSON.stringify(L), { headers: { 'Content-Type': 'application/json' } }));
+        const txt = JSON.stringify(L);
+        if (txt !== shown) useLib(L); // (the same library as the saved copy: no redraw under the thumb)
+        if (meta) meta.put('/meta/library', new Response(txt, { headers: { 'Content-Type': 'application/json' } })).catch(() => {});
       } catch (e) {
-        // the laptop is away: the copy saved at the last sync
-        const r = SECURE ? await (await caches.open('hs-meta')).match('/meta/library') : null;
-        if (r) useLib(await r.json());
-        else { $('#count').textContent = SECURE ? 'the laptop is away and nothing is saved on this phone yet: SYNC while on its Wi-Fi' : `couldn't reach the laptop (${e.message})`; libLoading = null; }
+        // the laptop is away: the saved copy (already showing if there is one)
+        if (!shown && !M.tracks.length) { $('#count').textContent = SECURE ? 'the laptop is away and nothing is saved on this phone yet: SYNC while on its Wi-Fi' : `couldn't reach the laptop (${e.message})`; libLoading = null; }
       }
     })();
     return libLoading;
   }
+  // SET PREP lists: new in the last 30 days, starred, 4+ stars, with a note, each tag
+  function prepOpts() {
+    const n = (f) => M.tracks.filter(f).length, starred = n((t) => t.stars > 0), noted = n((t) => t.note);
+    const tags = M.prepTags.length ? M.prepTags : [...new Set(M.tracks.flatMap((t) => t.tags || []))].map((tag) => ({ tag }));
+    const o = ['<option value="prep:new">✦ NEW · LAST 30 DAYS</option>'];
+    if (starred) o.push(`<option value="prep:stars">☆ STARRED (${starred})</option>`, `<option value="prep:top">☆ 4+ STARS (${n((t) => t.stars >= 4)})</option>`);
+    if (noted) o.push(`<option value="prep:notes">✎ WITH A NOTE (${noted})</option>`);
+    for (const { tag } of tags.slice(0, 60)) o.push(`<option value="prep:tag:${esc(tag)}"># ${esc(tag)} (${n((t) => (t.tags || []).includes(tag))})</option>`);
+    return `<optgroup label="SET PREP">${o.join('')}</optgroup>`;
+  }
+  function prepList(pl) {
+    const byNew = (a, b) => String(b.added).localeCompare(String(a.added));
+    if (pl === 'prep:new') { const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10); return M.tracks.filter((t) => String(t.added || '') >= since).sort(byNew); }
+    if (pl === 'prep:stars') return M.tracks.filter((t) => t.stars > 0).sort((a, b) => b.stars - a.stars || byNew(a, b));
+    if (pl === 'prep:top') return M.tracks.filter((t) => t.stars >= 4).sort((a, b) => b.stars - a.stars || byNew(a, b));
+    if (pl === 'prep:notes') return M.tracks.filter((t) => t.note).sort(byNew);
+    if (pl.startsWith('prep:tag:')) { const tag = pl.slice(9); return M.tracks.filter((t) => (t.tags || []).includes(tag)).sort(byNew); }
+    return [];
+  }
   function filter() {
     const pl = $('#pl').value;
-    let list = pl ? (M.playlists.find((p) => p.id === pl)?.tracks || []).map((id) => M.byId.get(id)).filter(Boolean) : [...M.tracks].sort((a, b) => String(b.added).localeCompare(String(a.added)));
+    let list = pl.startsWith('prep:') ? prepList(pl) : pl ? (M.playlists.find((p) => p.id === pl)?.tracks || []).map((id) => M.byId.get(id)).filter(Boolean) : [...M.tracks].sort((a, b) => String(b.added).localeCompare(String(a.added)));
     const q = $('#q').value.trim().toLowerCase();
     for (const tok of q.split(/\s+/).filter(Boolean)) {
       let m;
       if ((m = tok.match(/^bpm:(\d+)(?:-(\d+))?$/))) { const lo = +m[1], hi = m[2] ? +m[2] : null; list = list.filter((t) => (hi ? t.bpm >= lo && t.bpm <= hi : Math.abs(t.bpm - lo) <= 1.5)); }
       else if ((m = tok.match(/^key:(\d{1,2}[ab])$/))) list = list.filter((t) => t.cam.toLowerCase() === m[1]);
       else if (tok === 'saved' || tok === 'offline') list = list.filter((t) => M.saved.has(t.id));
-      else list = list.filter((t) => `${t.title} ${t.artist} ${t.genre || ''}`.toLowerCase().includes(tok));
+      else if ((m = tok.match(/^tag:(.+)$/))) list = list.filter((t) => (t.tags || []).some((x) => x.includes(m[1])));
+      else if ((m = tok.match(/^(?:☆|★|stars:)(\d)$/))) list = list.filter((t) => (t.stars || 0) >= +m[1]);
+      else list = list.filter((t) => `${t.title} ${t.artist} ${t.genre || ''} ${(t.tags || []).join(' ')} ${t.note || ''}`.toLowerCase().includes(tok));
     }
     M.view = list;
     M.shown = 120;
@@ -199,7 +362,7 @@
       const has = M.saved.has(t.id), dead = off && !has;
       return `<div class="row${t.id === cur ? ' cur' : ''}${dead ? ' dead' : ''}" data-i="${i}">
         <i class="art" ${t.art ? `style="background-image:url('${hs.media('art', t.id)}')"` : ''}></i>
-        <div class="n"><div class="t">${esc(t.title)}</div><div class="a">${esc(t.artist || '')}</div></div>
+        <div class="n"><div class="t">${esc(t.title)}</div><div class="a">${esc(t.artist || '')}${t.stars ? ` <b class="pp-st">${'☆'.repeat(t.stars)}</b>` : ''}${(t.tags || []).slice(0, 3).map((g) => ` <i class="pp-tg">#${esc(g)}</i>`).join('')}${t.note ? ' <i class="pp-tg">✎</i>' : ''}</div></div>
         <div class="k"><b>${t.bpm ? Math.round(t.bpm) : ''}</b><br>${esc(t.cam)}${SECURE ? `<br><i class="sv${has ? ' on' : ''}">${has ? '●' : '○'}</i>` : ''}</div></div>`;
     }).join('') + (M.view.length > M.shown ? `<button class="more">SHOW ${Math.min(200, M.view.length - M.shown)} MORE</button>` : '');
   }
@@ -216,7 +379,10 @@
       if (!laptopUp) return toast('THE LAPTOP IS AWAY', true);
       const ids = M.view.slice(Math.max(0, i - 50), i + 250).map((x) => x.id);
       hs.call('crateRemote', 'play', { id: t.id, ids }).then(() => toast(`▶ ON LAPTOP · ${t.title.toUpperCase()}`)).catch((er) => toast(er.message, true));
-    } else { M.queue = M.view.slice(); playAt(i); }
+    } else {
+      M.queue = M.view.slice(); M.orig = null;
+      if (M.shuffle) { shuffleFrom(i); playAt(0); } else playAt(i);
+    }
   });
   function setOut(o) {
     M.out = o; store.set('phone-out', o);
@@ -229,7 +395,7 @@
   // ----- SAVE TO FILES: real copies in the iPhone's Files app -----
   // The laptop packs the shown list into a .zip (one track: the file itself). The links go on a sheet to tap by hand,
   // since a browser only saves a download the user tapped. Tapping the .zip in Files unzips it into a folder.
-  const where = 'Brave saves it to <b>Files → On My iPhone → Brave → Downloads</b>, Safari to <b>Files → Downloads</b>.';
+  const where = 'It goes to the <b>Files</b> app: from Brave, <b>On My iPhone → Brave → Downloads</b>.';
   function saveSheet(html) { $('#save-body').innerHTML = html; $('#save-sheet').classList.remove('hidden'); }
   $('#save-x').addEventListener('click', () => $('#save-sheet').classList.add('hidden'));
   function saveOne(t) {
@@ -292,48 +458,292 @@
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist || '', album: 'HYPERSPACE · CRATE', artwork: t.art ? [{ src: new URL(hs.media('art', t.id), location.href).href, sizes: '500x500', type: 'image/jpeg' }] : [] });
     }
-    renderPlayer(); renderList();
+    renderPlayer(); renderList(); renderQueue();
   }
-  audio.addEventListener('ended', () => { if (M.qi < M.queue.length - 1) playAt(M.qi + 1); });
+  // SHUFFLE (like Spotify: what's playing stays, the rest of the list is mixed after it; off puts the list back)
+  // and REPEAT (off → all → one). On the phone only: the laptop's player has its own.
+  M.shuffle = !!store.get('phone-shuf', false); M.repeat = store.get('phone-rep', 'off'); M.orig = null;
+  function shuffleFrom(i) {
+    const cur = M.queue[i], rest = M.queue.filter((_, k) => k !== i);
+    for (let k = rest.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [rest[k], rest[j]] = [rest[j], rest[k]]; }
+    M.orig = M.queue.slice(); M.queue = cur ? [cur, ...rest] : rest; M.qi = cur ? 0 : -1;
+  }
+  function unshuffle() {
+    if (!M.orig) return;
+    const cur = phoneTrack(); M.queue = M.orig; M.orig = null; M.qi = cur ? M.queue.indexOf(cur) : -1;
+  }
+  function phoneNext(auto) {
+    if (auto && M.repeat === 'one') { audio.currentTime = 0; return audio.play().catch(() => {}); }
+    if (M.qi < M.queue.length - 1) return playAt(M.qi + 1);
+    if (M.repeat !== 'off' && M.queue.length) return playAt(0);
+    if (!auto) toast('END OF THE LIST');
+  }
+  function phonePrev() {
+    if (audio.currentTime > 4 || M.qi <= 0) { audio.currentTime = 0; return; }
+    playAt(M.qi - 1);
+  }
+  audio.addEventListener('ended', () => phoneNext(true));
   audio.addEventListener('play', renderPlayer);
   audio.addEventListener('pause', renderPlayer);
-  audio.addEventListener('timeupdate', () => { if (M.out === 'phone') progress(audio.currentTime, audio.duration || phoneTrack()?.len); });
+  audio.addEventListener('loadedmetadata', renderPlayer);
+  audio.addEventListener('timeupdate', () => {
+    if (M.out !== 'phone' || !('mediaSession' in navigator) || !audio.duration || !navigator.mediaSession.setPositionState) return;
+    try { navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: 1 }); } catch {}
+  });
+  // the lock screen / Control Center buttons
   if ('mediaSession' in navigator) {
-    const ms = navigator.mediaSession;
-    ms.setActionHandler('play', () => audio.play());
-    ms.setActionHandler('pause', () => audio.pause());
-    ms.setActionHandler('nexttrack', () => playAt(M.qi + 1));
-    ms.setActionHandler('previoustrack', () => (audio.currentTime > 4 ? (audio.currentTime = 0) : playAt(Math.max(0, M.qi - 1))));
-    try { ms.setActionHandler('seekto', (d) => { audio.currentTime = d.seekTime; }); } catch {}
+    const ms = navigator.mediaSession, on = (a, fn) => { try { ms.setActionHandler(a, fn); } catch {} };
+    on('play', () => audio.play());
+    on('pause', () => audio.pause());
+    on('nexttrack', () => phoneNext());
+    on('previoustrack', () => phonePrev());
+    on('seekto', (d) => { audio.currentTime = d.seekTime; });
+    on('seekbackward', (d) => { audio.currentTime = Math.max(0, audio.currentTime - (d.seekOffset || 10)); });
+    on('seekforward', (d) => { audio.currentTime = Math.min(audio.duration || 1e9, audio.currentTime + (d.seekOffset || 10)); });
   }
 
   // ----- on the laptop -----
-  hs.on('crate-now', (c) => { M.laptop = c; if (M.out === 'laptop') { renderPlayer(); renderList(); } });
-  hs.call('crateNow').then((c) => { M.laptop = c; renderPlayer(); }).catch(() => {});
+  hs.on('crate-now', (c) => { M.laptop = c; M.lapAt = performance.now(); if (M.out === 'laptop') { renderPlayer(); renderList(); } });
+  hs.call('crateNow').then((c) => { M.laptop = c; M.lapAt = performance.now(); renderPlayer(); }).catch(() => {});
 
-  // ----- the player bar -----
+  // ----- the MINI PLAYER and NOW PLAYING -----
   const curId = () => (M.out === 'laptop' ? M.laptop?.id : phoneTrack()?.id);
-  function progress(pos, len) { $('#p-prog i').style.width = len ? `${Math.min(100, (pos / len) * 100)}%` : '0'; }
-  function renderPlayer() {
-    const lap = M.out === 'laptop';
-    const t = lap ? (laptopUp ? M.laptop : null) : phoneTrack();
-    $('#player').classList.toggle('hidden', !t);
-    if (!t) return;
-    const full = M.byId.get(t.id) || t;
-    $('#p-title').textContent = full.title || t.title || '';
-    $('#p-sub').textContent = [lap ? '⌨ LAPTOP' : '▶ PHONE', full.artist, full.bpm ? `${Math.round(full.bpm)} BPM` : null].filter(Boolean).join(' · ');
-    $('#p-art').style.backgroundImage = (full.art ?? t.art) ? `url('${hs.media('art', t.id)}')` : '';
-    $('#p-play').textContent = (lap ? !!t.playing : !audio.paused) ? '❚❚' : '▶';
-    if (lap) progress(t.pos, t.len);
+  const lapNow = () => (laptopUp ? M.laptop : null);
+  const curTrack = () => (M.out === 'laptop' ? lapNow() : phoneTrack());
+  const isPlaying = () => (M.out === 'laptop' ? !!lapNow()?.playing : !!phoneTrack() && !audio.paused);
+  // where we are in the track: the phone's own audio, or the laptop's last report moved on by the time since
+  function timeNow() {
+    if (M.out === 'laptop') {
+      const t = lapNow(); if (!t) return { pos: 0, len: 0 };
+      const pos = (t.pos || 0) + (t.playing && M.lapAt ? (performance.now() - M.lapAt) / 1000 : 0);
+      return { pos: Math.min(pos, t.len || pos), len: t.len || 0 };
+    }
+    return { pos: audio.currentTime || 0, len: audio.duration || phoneTrack()?.len || 0 };
   }
+  const mmss = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const NP = { open: false, seeking: false, seekF: 0, raf: 0 };
+  const np = $('#np'), mini = $('#player'), stage = $('#np-stage');
+  // one tiny tap feeling: Android vibrates; iPhone (no vibrate there) gets the iOS 18 switch-checkbox tap
+  function haptic() { try { if (navigator.vibrate) navigator.vibrate(8); else $('#haptic-l').click(); } catch {} }
+  function progress() {
+    const { pos, len } = timeNow(), f = NP.seeking ? NP.seekF : len ? Math.min(1, pos / len) : 0;
+    $('#p-prog i').style.transform = `scaleX(${f})`;
+    if (!NP.open) return;
+    $('#np-fill').style.transform = `scaleX(${f})`;
+    $('#np-knob').style.transform = `translateX(${f * $('#np-seek').clientWidth}px)${NP.seeking ? ' scale(1.5)' : ''}`;
+    const p = f * len;
+    $('#np-pos').textContent = mmss(p); $('#np-left').textContent = `-${mmss(len - p)}`;
+  }
+  // smooth bars: redraw every frame while something plays (or the scrubber is held), stop otherwise
+  function npTick() { progress(); NP.raf = (isPlaying() || NP.seeking) && !document.hidden ? requestAnimationFrame(npTick) : 0; }
+  function kick() { if (!NP.raf) NP.raf = requestAnimationFrame(npTick); }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { progress(); kick(); } });
+  function renderPlayer() {
+    const lap = M.out === 'laptop', t = curTrack();
+    mini.classList.toggle('hidden', !t);
+    if (!t) { if (NP.open) closeNP(); return; }
+    const full = M.byId.get(t.id) || t, art = (full.art ?? t.art) ? `url('${hs.media('art', t.id)}')` : '';
+    const playing = isPlaying(), title = full.title || t.title || '', artist = full.artist || t.artist || '';
+    $('#p-title').textContent = title;
+    $('#p-sub').textContent = [lap ? '⌨ LAPTOP' : '▶ PHONE', artist, full.bpm ? `${Math.round(full.bpm)} BPM` : null].filter(Boolean).join(' · ');
+    $('#p-art').style.backgroundImage = art;
+    $('#p-play').textContent = $('#np-play').textContent = playing ? '❚❚' : '▶';
+    $('#np-title').textContent = title || 'untitled'; $('#np-artist').textContent = artist;
+    $('#np-art').style.backgroundImage = art; $('#np-art').classList.toggle('has', !!art);
+    const bpm = full.bpm || t.bpm, key = full.cam || t.key;
+    $('#np-chips').innerHTML = [bpm ? `${Math.round(bpm)} BPM` : '', key || '', full.stars ? '☆'.repeat(full.stars) : '', ...(full.tags || []).slice(0, 4).map((g) => `#${g}`)].filter(Boolean).map((c) => `<em>${esc(c)}</em>`).join('')
+      + '<button class="pp-chip" id="np-prep" aria-label="set prep: stars, tags, note">✎ PREP</button>';
+    $('#np-where').textContent = lap ? '⌨ PLAYING ON THE LAPTOP' : '▶ PLAYING ON THIS PHONE';
+    np.classList.toggle('playing', playing);
+    $('#np-shuf').classList.toggle('on', !lap && M.shuffle); $('#np-rep').classList.toggle('on', !lap && M.repeat !== 'off'); $('#np-rep').classList.toggle('one', !lap && M.repeat === 'one');
+    $('#np-shuf').classList.toggle('off', lap); $('#np-rep').classList.toggle('off', lap);
+    if ('mediaSession' in navigator && !lap) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+    progress(); kick();
+  }
+  // SET PREP (phone-prep.js) reaches the library and the player through this
+  window.PhoneMusic = {
+    track: () => { const t = curTrack(); return t ? M.byId.get(t.id) || t : null; },
+    byId: (id) => M.byId.get(id), tags: () => M.prepTags || [], setTags: (l) => { if (Array.isArray(l)) M.prepTags = l; },
+    redraw: () => {
+      const v = $('#pl').value, g = $('#pl').querySelector('optgroup[label="SET PREP"]');
+      if (g) g.outerHTML = prepOpts();
+      $('#pl').value = v; if ($('#pl').value !== v) $('#pl').value = '';
+      filter(); renderPlayer();
+    },
+  };
   const cmd = (a, arg) => hs.call('crateRemote', a, arg).catch((e) => toast(e.message, true));
-  $('#p-play').addEventListener('click', () => (M.out === 'laptop' ? cmd('toggle') : audio.paused ? audio.play() : audio.pause()));
-  $('#p-next').addEventListener('click', () => (M.out === 'laptop' ? cmd('next') : playAt(M.qi + 1)));
-  $('#p-prev').addEventListener('click', () => (M.out === 'laptop' ? cmd('prev') : audio.currentTime > 4 ? (audio.currentTime = 0) : playAt(Math.max(0, M.qi - 1))));
-  $('#p-prog').addEventListener('click', (e) => {
-    const r = e.currentTarget.getBoundingClientRect(), f = (e.clientX - r.left) / r.width;
-    if (M.out === 'laptop') { if (M.laptop?.len) cmd('seek', f * M.laptop.len); }
+  const doPlay = () => (M.out === 'laptop' ? cmd('toggle') : audio.paused ? audio.play().catch((e) => toast(`can't play: ${e.message}`, true)) : audio.pause());
+  const doNext = () => (M.out === 'laptop' ? cmd('next') : phoneNext());
+  const doPrev = () => (M.out === 'laptop' ? cmd('prev') : phonePrev());
+  function seekTo(f) {
+    f = Math.max(0, Math.min(1, f));
+    if (M.out === 'laptop') { const t = lapNow(); if (t?.len) { cmd('seek', f * t.len); t.pos = f * t.len; M.lapAt = performance.now(); } }
     else if (audio.duration) audio.currentTime = f * audio.duration;
+    progress();
+  }
+  $('#p-play').addEventListener('click', doPlay);
+  $('#p-next').addEventListener('click', doNext);
+  $('#p-prev').addEventListener('click', doPrev);
+  $('#np-play').addEventListener('click', doPlay);
+  $('#np-next').addEventListener('click', doNext);
+  $('#np-prev').addEventListener('click', doPrev);
+  $('#p-prog').addEventListener('click', (e) => { const r = e.currentTarget.getBoundingClientRect(); seekTo((e.clientX - r.left) / r.width); });
+  $('#np-shuf').addEventListener('click', () => {
+    if (M.out === 'laptop') return toast("SHUFFLE IS ON THE LAPTOP'S OWN PLAYER");
+    M.shuffle = !M.shuffle; store.set('phone-shuf', M.shuffle);
+    if (M.shuffle && M.queue.length) shuffleFrom(Math.max(0, M.qi)); else unshuffle();
+    toast(M.shuffle ? 'SHUFFLE ON' : 'SHUFFLE OFF'); renderPlayer(); renderQueue();
+  });
+  $('#np-rep').addEventListener('click', () => {
+    if (M.out === 'laptop') return toast("REPEAT IS ON THE LAPTOP'S OWN PLAYER");
+    M.repeat = { off: 'all', all: 'one', one: 'off' }[M.repeat] || 'off'; store.set('phone-rep', M.repeat);
+    toast({ off: 'REPEAT OFF', all: 'REPEAT THE LIST', one: 'REPEAT THIS TRACK' }[M.repeat]); renderPlayer();
+  });
+
+  // the scrubber: hold and drag, it seeks when you let go (the times follow your finger)
+  const seekEl = $('#np-seek');
+  const seekF = (e) => { const r = seekEl.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  seekEl.addEventListener('pointerdown', (e) => { if (!timeNow().len) return; NP.seeking = true; NP.seekF = seekF(e); seekEl.classList.add('drag'); try { seekEl.setPointerCapture(e.pointerId); } catch {} kick(); });
+  seekEl.addEventListener('pointermove', (e) => { if (NP.seeking) NP.seekF = seekF(e); });
+  const seekEnd = (e, go) => { if (!NP.seeking) return; NP.seeking = false; seekEl.classList.remove('drag'); if (go) { seekTo(NP.seekF); haptic(); } else progress(); };
+  seekEl.addEventListener('pointerup', (e) => seekEnd(e, true));
+  seekEl.addEventListener('pointercancel', (e) => seekEnd(e, false));
+
+  // VOLUME: the laptop's volume when it plays there. On the phone, iPhones only take the side buttons
+  // (a web page can't set the volume there), so the slider only shows where it works.
+  const canVol = (() => { try { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; } catch { return false; } })();
+  audio.volume = canVol ? store.get('phone-vol', 1) : 1;
+  let lapVolT;
+  async function renderVol() {
+    const lap = M.out === 'laptop';
+    $('#np-volrow').classList.toggle('hidden', !lap && !canVol); $('#np-volhint').classList.toggle('hidden', lap || canVol);
+    if (!lap) { $('#np-vol').value = Math.round(audio.volume * 100); return; }
+    try { const v = await core('audio.getVolume'); if (v && v.level != null) $('#np-vol').value = Math.round(v.level * 100); } catch { $('#np-volrow').classList.add('hidden'); }
+  }
+  $('#np-vol').addEventListener('input', (e) => {
+    const v = e.target.value / 100;
+    if (M.out !== 'laptop') { audio.volume = v; store.set('phone-vol', v); return; }
+    clearTimeout(lapVolT); lapVolT = setTimeout(() => core('audio.volume', { level: v }).catch((er) => toast(er.message, true)), 120);
+  });
+
+  // UP NEXT: the rest of the list on the phone (tap one to jump to it)
+  function renderQueue() {
+    if (!NP.open || $('#np-q').classList.contains('hidden')) return;
+    if (M.out === 'laptop') { $('#np-qn').textContent = ''; $('#np-ql').innerHTML = '<div class="np-qm">The laptop keeps its own queue. Switch MUSIC to ▶ ON PHONE to see one here.</div>'; return; }
+    const next = M.queue.slice(M.qi + 1, M.qi + 151);
+    $('#np-qn').textContent = `${Math.max(0, M.queue.length - M.qi - 1)} tracks${M.shuffle ? ' · shuffled' : ''}${M.repeat === 'all' ? ' · repeats' : ''}`;
+    $('#np-ql').innerHTML = next.map((t, k) => `<button class="np-qi" data-q="${M.qi + 1 + k}"><i ${t.art ? `style="background-image:url('${hs.media('art', t.id)}')"` : ''}></i><div><b>${esc(t.title)}</b><span>${esc([t.artist, t.bpm ? `${Math.round(t.bpm)} BPM` : ''].filter(Boolean).join(' · '))}</span></div></button>`).join('')
+      || '<div class="np-qm">Nothing after this one. Pick a track in MUSIC to start a list.</div>';
+  }
+  $('#np-qb').addEventListener('click', () => {
+    const open = $('#np-q').classList.toggle('hidden') === false;
+    $('#np-qb').classList.toggle('on', open); stage.classList.toggle('hidden', open);
+    if (open) { renderQueue(); $('#np-ql').scrollTop = 0; }
+  });
+  $('#np-ql').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) playAt(+b.dataset.q); });
+
+  // ----- open / close, and the drags -----
+  // Everything moves with transform only (no layout work while a finger is down), drawn once per frame.
+  const H = () => window.innerHeight || 800;
+  let npFrame = 0, pend = null;
+  const paint = (fn) => { pend = fn; if (!npFrame) npFrame = requestAnimationFrame(() => { npFrame = 0; const f = pend; pend = null; if (f) f(); }); };
+  function setSheet(y, anim) { // y = how far down the sheet is, 0 = fully open
+    np.classList.toggle('anim', !!anim); mini.classList.toggle('anim', !!anim);
+    np.style.transform = `translate3d(0, ${y}px, 0)`;
+    const p = 1 - Math.min(1, y / H()); // 0 closed … 1 open
+    mini.style.opacity = String(1 - p); mini.style.transform = `translate3d(0, ${-p * 40}px, 0)`;
+  }
+  function openNP(anim = true) {
+    if (!curTrack()) return;
+    const was = NP.open;
+    NP.open = true; np.classList.add('show'); np.setAttribute('aria-hidden', 'false');
+    if (!was) { try { history.pushState({ np: 1 }, ''); } catch {} }
+    renderPlayer(); renderVol(); renderQueue();
+    void np.offsetHeight; // start from where it is now
+    setSheet(0, anim);
+  }
+  function hideNP(anim = true) {
+    NP.open = false; np.setAttribute('aria-hidden', 'true');
+    setSheet(H(), anim);
+    const done = () => { if (!NP.open) { np.classList.remove('show'); mini.style.transform = ''; mini.style.opacity = ''; } };
+    if (anim) setTimeout(done, 360); else done();
+  }
+  // closing goes through the browser's back step we added on open, so the back swipe closes it too
+  function closeNP() { if (history.state && history.state.np) history.back(); else hideNP(); }
+  window.addEventListener('popstate', () => { if (NP.open) hideNP(); });
+  $('#np-x').addEventListener('click', closeNP);
+  setSheet(H(), false);
+  window.addEventListener('resize', () => { if (!NP.open) setSheet(H(), false); });
+
+  // one drag helper: works out the direction after 8 px, then follows the finger
+  function dragger(el, { skip, start, move, end }) {
+    let d = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button > 0 || (skip && skip(e))) return;
+      d = { x: e.clientX, y: e.clientY, t: performance.now(), axis: null, id: e.pointerId, lx: e.clientX, ly: e.clientY, lt: performance.now(), vx: 0, vy: 0 };
+      start && start(d, e);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y, now = performance.now(), dt = Math.max(1, now - d.lt);
+      d.vx = 0.7 * ((e.clientX - d.lx) / dt) + 0.3 * d.vx; d.vy = 0.7 * ((e.clientY - d.ly) / dt) + 0.3 * d.vy;
+      d.lx = e.clientX; d.ly = e.clientY; d.lt = now;
+      if (!d.axis) { if (Math.abs(dx) + Math.abs(dy) < 8) return; d.axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x'; try { el.setPointerCapture(d.id); } catch {} }
+      d.dx = dx; d.dy = dy; move(d, e);
+    });
+    const fin = (e, cancel) => { if (!d || e.pointerId !== d.id) return; const x = d; d = null; end(x, e, cancel); };
+    el.addEventListener('pointerup', (e) => fin(e, false));
+    el.addEventListener('pointercancel', (e) => fin(e, true));
+  }
+  const onCtl = (e) => !!e.target.closest('button, input, #p-prog, #np-seek, .np-ql');
+
+  // the MINI PLAYER: drag up to open, tap to open, swipe sideways to skip
+  const prow = $('.p-row', mini);
+  dragger(mini, {
+    skip: onCtl,
+    move: (d) => {
+      if (d.axis === 'y') { np.classList.add('show'); paint(() => setSheet(Math.max(0, H() + Math.min(0, d.dy)), false)); }
+      else paint(() => { prow.style.transform = `translate3d(${d.dx * 0.6}px, 0, 0)`; });
+    },
+    end: (d, e, cancel) => {
+      pend = null;
+      if (!d.axis) { if (!cancel) { haptic(); openNP(); } return; }
+      if (d.axis === 'y') {
+        if (!cancel && (d.dy < -H() * 0.22 || d.vy < -0.45)) { haptic(); openNP(); } else hideNP();
+        return;
+      }
+      prow.style.transition = 'transform 0.25s'; prow.style.transform = '';
+      setTimeout(() => { prow.style.transition = ''; }, 260);
+      if (!cancel && Math.abs(d.dx) > 70) { haptic(); (d.dx < 0 ? doNext : doPrev)(); }
+    },
+  });
+  // NOW PLAYING: drag down anywhere (not on the controls) to close; swipe the cover sideways for next / previous
+  dragger(np, {
+    skip: onCtl,
+    move: (d) => {
+      if (d.axis === 'y') paint(() => setSheet(Math.max(0, d.dy), false));
+      else if (!stage.classList.contains('hidden')) paint(() => { stage.style.transform = `translate3d(${d.dx}px, 0, 0) rotate(${d.dx / 40}deg)`; });
+    },
+    end: (d, e, cancel) => {
+      pend = null;
+      if (!d.axis) return;
+      if (d.axis === 'y') {
+        if (!cancel && (d.dy > H() * 0.2 || d.vy > 0.45)) { haptic(); closeNP(); } else setSheet(0, true);
+        return;
+      }
+      const w = stage.offsetWidth || 300, go = !cancel && (Math.abs(d.dx) > w * 0.28 || Math.abs(d.vx) > 0.5) && (M.out === 'laptop' || M.queue.length > 1);
+      stage.style.transition = 'transform 0.22s ease-out';
+      if (!go) { stage.style.transform = ''; return setTimeout(() => { stage.style.transition = ''; }, 230); }
+      haptic();
+      const dir = d.dx < 0 ? -1 : 1;
+      stage.style.transform = `translate3d(${dir * w * 1.3}px, 0, 0) rotate(${dir * 8}deg)`;
+      setTimeout(() => {
+        (dir < 0 ? doNext : doPrev)();
+        stage.style.transition = 'none'; stage.style.transform = `translate3d(${-dir * w * 1.3}px, 0, 0)`;
+        void stage.offsetWidth; // (lands the jump before the slide back in)
+        stage.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.85, 0.25, 1)'; stage.style.transform = ''; setTimeout(() => { stage.style.transition = ''; }, 320);
+      }, 200);
+    },
   });
 
   // ---------------- SYNC: every track and cover onto the phone ----------------
@@ -391,7 +801,7 @@
     $('#vitals').innerHTML = `
       <div class="tile wide"><div class="h">◷ ${now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase()}</div><div class="big">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}</div></div>
       <div class="tile wide ${laptopUp ? 'vpn-on' : ''}"><div class="h">⌨ LAPTOP <em>${laptopUp && ping != null ? `${ping} ms` : ''}</em></div><div class="big">${laptopUp ? 'IN RANGE' : 'AWAY'}</div>
-        <div class="sub">${laptopUp ? `${esc(location.host)} · controls on the LAPTOP tab` : 'offline music and the VJ keep working'}</div></div>
+        <div class="sub">${laptopUp ? `${esc(location.host)}${/^100\./.test(location.hostname) ? ' · via Tailscale' : ''} · controls on the LAPTOP tab` : `offline music and the VJ keep working${/^100\./.test(location.hostname) ? ' · to reach the laptop, switch Tailscale on and make sure the laptop is awake' : ''}`}</div></div>
       <div class="tile wide"><div class="h">◎ ON THIS PHONE <em>${SECURE ? (store.get('auto-sync', true) ? 'AUTO-SYNC ON' : 'AUTO-SYNC OFF') : ''}</em></div>
         <div class="big">${SECURE ? `${saved} <small>/ ${n} tracks</small>` : '—'}</div>
         <div class="bar"><i style="width:${n ? (saved / n) * 100 : 0}%"></i></div>
@@ -501,8 +911,8 @@
       ? `<p class="okay">✓ This phone can reach it.</p><a class="go" href="${esc(d.name)}">OPEN THE SECURE HYPERSPACE</a>`
       : byIp
         ? `<p class="okay">✓ This phone can reach it by the laptop's number address.</p><a class="go" href="${esc(d.ip)}">OPEN THE SECURE HYPERSPACE</a>
-           <p class="dim">Your Wi-Fi doesn't pass the laptop's name (hyperspace.local) along, so this uses ${esc(d.ipname)}. If the laptop gets a different address one day, run this setup again.</p>`
-        : `<p class="bad">✗ This phone can't open the secure address yet.</p>
+           <p class="dim">${/^100\./.test(d.ipname) ? `This goes through Tailscale (${esc(d.ipname)}), so it works at home and away. Add this one to your home screen.` : `Your Wi-Fi doesn't pass the laptop's name (hyperspace.local) along, so this uses ${esc(d.ipname)}. If the laptop gets a different address one day, run this setup again.`}</p>`
+        : `<p class="bad">✗ This phone can't open the secure address yet.</p>${tailLink()}
            <p>Almost always the trust switch is still off. In <b>Settings</b> tap:</p>${crumbs('General', 'About', 'Certificate Trust Settings')}
            <p>Turn on <b>HYPERSPACE Local CA</b>, tap <b>Continue</b>, then come back and tap CHECK AGAIN.</p>
            <p class="dim">No HYPERSPACE Local CA in that list? The certificate isn't installed: go back to step 2.</p>${retry}
@@ -545,7 +955,30 @@
   // the small card on the first tab: where you are, and the way in
   async function renderSetup() {
     const el = $('#setup');
-    if ((SECURE && INSTALLED) || store.get('setup-hidden', false)) { el.classList.add('hidden'); return; }
+    // AT THE ANYWHERE ADDRESS nothing needs setting up: in Brave, how to put it on the Home Screen; in the Home
+    // Screen app, the reminders switch until it's been answered (iPhones only allow notifications there)
+    if (ANYWHERE) {
+      const ask = STANDALONE && 'Notification' in window && Notification.permission === 'default';
+      if ((STANDALONE && !ask) || store.get('anywhere-card-hidden', false)) { el.classList.add('hidden'); return; }
+      el.classList.remove('hidden');
+      el.innerHTML = STANDALONE ? `<div class="h">⏰ REMINDERS <button class="x" id="setup-x">✕</button></div>
+        <p>Get a notification when a to-do is due.</p><button class="go" id="setup-remind">⏰ TURN ON REMINDERS</button><p>Then tap <b>Allow</b>.</p>`
+        : `<div class="h">▣ PUT HYPERSPACE ON YOUR HOME SCREEN <button class="x" id="setup-x">✕</button></div>
+        ${taps('Tap <b>•••</b> (bottom right), then <b>Share</b>.', 'Tap <b>Add to Home Screen</b>. (Not in the list? Scroll down.)',
+          'If you see <b>Open as Web App</b>, turn it on. Then tap <b>Add</b>.', 'Open HYPERSPACE from the new icon on your Home Screen.',
+          'Tap <b>TURN ON REMINDERS</b>, then <b>Allow</b>.')}`;
+      $('#setup-remind')?.addEventListener('click', async () => {
+        try {
+          const p = await Notification.requestPermission();
+          toast(p === 'granted' ? '✓ REMINDERS ON' : 'REMINDERS OFF · TURN THEM ON IN SETTINGS › NOTIFICATIONS › HYPERSPACE', p !== 'granted');
+        } catch { toast('REMINDERS NEED THE HOME SCREEN APP · OPEN HYPERSPACE FROM ITS ICON', true); }
+        renderSetup();
+      });
+      $('#setup-x').addEventListener('click', () => { store.set('anywhere-card-hidden', true); el.classList.add('hidden'); });
+      return;
+    }
+    // (over Tailscale the remote works as it is; MOBILE MODE's certificate setup isn't needed, and Brave can't use it)
+    if ((SECURE && INSTALLED) || hs.tailnet || store.get('setup-hidden', false)) { el.classList.add('hidden'); return; }
     if (!setupInfo) { try { setupInfo = await (await fetch('/setup/info')).json(); } catch { setupInfo = {}; } }
     const via = store.get('setup-browser', null), steps = ROUTES[via];
     const i = steps ? Math.min(store.get('setup-step', 0), steps.length - 1) : 0;
@@ -560,6 +993,14 @@
   }
   // ---------------- encrypted only ----------------
   // On the plain address nothing private is sent, so instead of the app this shows the way to the encrypted one
+  // The Tailscale way in: private without a certificate, so it works in Brave (which ignores installed ones)
+  function tailLink() {
+    const t = setupInfo?.tail;
+    if (!t || !/^[\w.-]+$/.test(String(t.host)) || !Number.isInteger(+t.port)) return '';
+    const k = encodeURIComponent(hs.key?.() || '');
+    return `<div class="tail-way"><p><b>Using Brave, or stuck here?</b> With Tailscale switched on, open HYPERSPACE through Tailscale instead. No certificate needed.</p>
+      <a class="go" href="${t.secure ? 'https' : 'http'}://${esc(t.host)}:${+t.port}/renderer/phone.html#k=${k}">OPEN OVER TAILSCALE</a></div>`;
+  }
   async function lockGate() {
     if (!hs.plain) return;
     if (!setupInfo) { try { setupInfo = await (await fetch('/setup/info')).json(); } catch { setupInfo = {}; } }
@@ -570,7 +1011,8 @@
     g.innerHTML = `<div class="wiz-top"><span>🔒 ENCRYPTED ONLY</span></div>
       <div class="wiz-body"><div class="wiz-n">PHONE LINK</div><h2>HYPERSPACE only talks over an encrypted connection</h2>
         <p>This address isn't encrypted, so nothing of yours goes over it: no pairing key, no music, no controls.</p>
-        ${i.secure ? `<div id="lock-reach" data-name="${esc(at(i.host))}" data-ip="${esc(at(i.ips?.[0] || i.host))}" data-ipname="${esc(i.ips?.[0] || '')}" data-port="${i.port}"></div>`
+        ${i.secure ? '' : tailLink()}
+        ${i.secure ? `<div id="lock-reach" data-name="${esc(at(i.host))}" data-ip="${esc(at(i.ips?.[0] || i.host))}" data-ipname="${esc(i.ips?.[0] || '')}" data-port="${Number(i.port)}"></div>`
           : '<p class="bad">The laptop isn\'t offering its encrypted address. Update HYPERSPACE on the laptop.</p>'}
         <p class="dim" style="margin-top:18px">First time on this phone? The one-time setup gets it ready, about 5 minutes.</p>
         <button class="go ghost" id="lock-setup">SET UP THIS PHONE</button></div>`;
@@ -581,7 +1023,7 @@
   }
   lockGate();
   // arriving at the secure address from the guide (?step=): carry on where it left off
-  if (QS.get('step') && !INSTALLED) { store.set('setup-step', +QS.get('step')); setTimeout(() => wizard(), 400); }
+  if (QS.get('step') && !INSTALLED && !ANYWHERE) { store.set('setup-step', +QS.get('step')); setTimeout(() => wizard(), 400); }
   else if (SECURE && !INSTALLED && ROUTES[store.get('setup-browser', null)] && store.get('setup-step', 0) < afterSecure(store.get('setup-browser', null))) store.set('setup-step', afterSecure(store.get('setup-browser', null)));
 
   // ---------------- VJ ----------------
@@ -597,16 +1039,53 @@
   });
 
   // ---------------- CONTROL (the laptop) ----------------
-  let vol = null, hw = null, cfg = null;
+  let vol = null, hw = null, cfg = null, reg = null;
   async function refreshControl() {
     if (!laptopUp && D.perf == null) return;
     try { vol = await core('audio.getVolume'); } catch {}
     try { hw = await hs.call('hwState'); } catch {}
     try { cfg = await hs.call('config'); } catch {}
     window.applyAccent(cfg?.look);
-    try { const m = await core('media.get'); $('#wm').innerHTML = m?.available ? `<b>${esc(m.title || '—')}</b><span>${esc(m.artist || '')}</span>` : '<span>nothing playing</span>'; } catch {}
+    refreshMedia();
+    try { renderAwake(await hs.call('phoneAwake')); } catch {}
+    try { reg = await hs.call('regGet'); } catch { reg = null; }
     renderControl();
+    renderReg();
   }
+  function renderMedia(m) {
+    $('#wm').innerHTML = m?.available ? `<b>${esc(m.title || '—')}</b><span>${esc(m.artist || '')}</span>` : '<span>nothing playing</span>';
+    $('#wm-st').textContent = !m?.available ? '' : m.status === 'playing' ? '● PLAYING' : '❚❚ PAUSED';
+  }
+  async function refreshMedia() { try { renderMedia(await core('media.get')); } catch {} }
+  setInterval(() => { if (tab === 'control' && laptopUp && !document.hidden) refreshMedia(); }, 3000);
+  let awake = null;
+  function renderAwake(a) {
+    awake = a;
+    $('#awake-go').textContent = a.on ? 'KEEP AWAKE: ON' : 'KEEP AWAKE: OFF';
+    $('#awake-go').classList.toggle('on', !!a.on);
+    $('#awake-st').textContent = !a.on ? '' : a.holding ? '● holding it awake' : a.battery ? 'waiting: on battery' : '';
+  }
+  $('#awake-go').addEventListener('click', async () => { try { renderAwake(await hs.call('phoneAwake', !awake?.on)); } catch (e) { toast(e.message, true); } });
+  // background regulator (fans + power while HYPERSPACE is closed): status + POWER BY LOAD on/off
+  function renderReg() {
+    $('#reg-card').classList.toggle('hidden', !reg || !reg.task); // never set up (not an Acer, or no admin yet): no card
+    if (!reg) return;
+    $('#reg-st').textContent = !reg.enabled ? 'off: the laptop runs the fans when HYPERSPACE closes'
+      : !reg.running ? 'not running right now'
+        : reg.state === 'standby' ? '● standing by (HYPERSPACE has the fans)'
+          : reg.state === 'regulating' ? `● regulating${reg.hot ? ' · OVERHEAT: fans MAX' : ''}${reg.fanPct >= 0 && reg.fanPct != null ? ` · fans ${reg.fanPct}%` : ''}${reg.night ? ' · quiet night' : ''}`
+            : `● ${reg.state || 'starting'}`;
+    $('#reg-st').style.color = reg.hot ? 'var(--red)' : '';
+    $('#reg-lvl').textContent = reg.running && reg.level ? String(reg.level).toUpperCase() : '';
+    const b = $('#reg-pwr');
+    b.classList.toggle('on', reg.power === 'auto');
+    b.textContent = reg.power === 'auto' ? 'POWER BY LOAD: ON' : reg.power === 'preset' ? 'POWER: MY PRESET · TAP FOR BY LOAD' : 'POWER BY LOAD: OFF';
+    b.disabled = !reg.enabled;
+  }
+  $('#reg-pwr').addEventListener('click', async () => {
+    if (!reg) return;
+    try { reg = await hs.call('regPower', reg.power !== 'auto'); renderReg(); toast(reg.power === 'auto' ? 'POWER BY LOAD ON' : 'POWER BY LOAD OFF · FANS ONLY'); } catch (e) { toast(e.message, true); }
+  });
   function renderControl() {
     if (vol) { if (document.activeElement !== $('#vol')) $('#vol').value = Math.round(vol.level * 100); $('#vol-v').textContent = vol.muted ? 'MUTED' : pct(vol.level * 100); $('#vol-mute').classList.toggle('on', !!vol.muted); }
     if (hw) $$('[data-hw]').forEach((b) => { const on = hw[b.dataset.hw].on; b.classList.toggle('on', on); b.classList.toggle('off', !on); b.textContent = `${b.dataset.hw.toUpperCase()} ${on ? 'OPEN' : 'SEALED'}`; });
@@ -618,7 +1097,7 @@
   let vT;
   $('#vol').addEventListener('input', (e) => { clearTimeout(vT); vT = setTimeout(async () => { try { vol = await core('audio.volume', { level: e.target.value / 100 }); renderControl(); } catch {} }, 80); });
   $('#vol-mute').addEventListener('click', async () => { try { vol = await core('audio.volume', { muted: !vol?.muted }); renderControl(); } catch (e) { toast(e.message, true); } });
-  $$('[data-wm]').forEach((b) => b.addEventListener('click', async () => { try { const m = await core('media.cmd', { action: b.dataset.wm }); $('#wm').innerHTML = m?.available ? `<b>${esc(m.title || '—')}</b><span>${esc(m.artist || '')}</span>` : '<span>nothing playing</span>'; } catch (e) { toast(e.message, true); } }));
+  $$('[data-wm]').forEach((b) => b.addEventListener('click', async () => { try { renderMedia(await core('media.cmd', { action: b.dataset.wm })); } catch (e) { toast(e.message, true); } }));
   $$('[data-hw]').forEach((b) => b.addEventListener('click', async () => {
     if (!hw) return;
     const k = b.dataset.hw;
@@ -664,11 +1143,11 @@
   document.addEventListener('visibilitychange', rainSync);
   if (reduce.addEventListener) reduce.addEventListener('change', rainSync);
   if (navigator.getBattery) navigator.getBattery().then((b) => { const f = () => { lowBatt = !b.charging && b.level < 0.2; rainSync(); }; b.addEventListener('levelchange', f); b.addEventListener('chargingchange', f); f(); }).catch(() => {});
-  $('#tabs').addEventListener('click', () => setTimeout(rainSync, 0)); // the rain rests while the VJ owns the screen
+  addEventListener('hs-tab', () => setTimeout(rainSync, 0)); // the rain rests while the VJ owns the screen (bar or MORE drawer)
   $('#mode').addEventListener('click', () => setTimeout(rainSync, 0));
 
   // ---------------- haptics: a tiny tick on button taps, where the phone supports it ----------------
-  document.addEventListener('click', (e) => { if (navigator.vibrate && e.target.closest('button, .row, a.go')) navigator.vibrate(8); }, true);
+  document.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest('button, .row, a.go')) haptic(); }, true); // a tiny tap on every button (iPhone too)
 
   // ---------------- twr: a pixel rabbit, hidden until the title is tapped 7 times ----------------
   (() => {
@@ -693,9 +1172,185 @@
     sync();
   })();
 
+  // ---------------- NOTES (everyday notes; the journal never comes over) ----------------
+  // The phone keeps ALL of them (phone-outbox.js: its own database), so NOTES opens, searches and edits anywhere,
+  // with the laptop off. Typing is saved on the phone at once and sent when the laptop answers; what changed on the
+  // laptop comes over the same way (PhoneBox.sync), whenever the two can reach each other.
+  const N = { list: null, msg: '', live: false, syncing: false };
+  const away = '⌨ The laptop isn\'t reachable right now. Everything here is on this phone: read and write as usual, it syncs when the laptop is back.';
+  const lockMsg = (r) => (r.exists === false ? 'NOTES isn\'t set up on the laptop yet. Open NOTES there once.'
+    : 'NOTES is locked on the laptop. Open NOTES there once (everyday notes open without the journal password). What you write here waits on the phone.');
+  const when = (iso) => { const t = Date.parse(iso); if (!t) return ''; const d = new Date(t); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
+  // show what's on the phone straight away, then bring it up to date
+  async function loadNotes() {
+    await PhoneBox.cache.ready();
+    N.list = PhoneBox.cache.list()?.notes || null;
+    renderNotes();
+    N.syncing = true; renderNotes();
+    try {
+      const r = await PhoneBox.sync();
+      if (r.locked) { N.msg = lockMsg(r); N.live = false; } else { N.msg = ''; N.live = true; }
+    } catch (e) {
+      const c = PhoneBox.cache.list();
+      N.live = false;
+      N.msg = /not paired/.test(e.message) ? '' : e.net ? `${away}${c?.at ? ` Last synced ${when(c.at)}.` : ''}` : `Can't sync notes: ${e.message}`;
+    }
+    N.syncing = false;
+    N.list = PhoneBox.cache.list()?.notes || null;
+    renderNotes();
+  }
+  PhoneBox.on('syncing', (s) => { if (tab === 'notes' && s.got) { N.list = PhoneBox.cache.list()?.notes || null; renderNotes(); } });
+  PhoneBox.on('synced', () => { if (tab === 'notes' && !N.syncing) { N.list = PhoneBox.cache.list()?.notes || null; renderNotes(); } });
+  function renderNotes() {
+    const st = PhoneBox.state();
+    const banner = [N.msg, st.n ? `⇡ ${st.n} change${st.n > 1 ? 's' : ''} saved on this phone, ${laptopUp ? 'sending…' : 'sent when the laptop is back'}` : '',
+      st.failed ? `⚠ ${st.failed} couldn't be sent (kept on the phone)` : ''].filter(Boolean);
+    const fresh = PhoneBox.newPages().map((o) => ({ id: o.tmp, title: o.title, preview: String(o.body || '').slice(0, 80), waiting: true }));
+    const all = [...fresh, ...(N.list || [])];
+    const top = banner.map((b) => `<div class="pn-msg">${esc(b)}</div>`).join('');
+    if (!all.length) { $('#n-count').textContent = N.syncing ? 'bringing your notes onto this phone…' : ''; $('#n-list').innerHTML = top; return; }
+    // search looks through the whole text of every page, not just the titles
+    const w = $('#nq').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const l = !w.length ? all : all.filter((n) => { const t = `${n.title} ${n.notebook} ${n.section} ${n.waiting ? n.preview : PhoneBox.cache.body(n.id)}`.toLowerCase(); return w.every((x) => t.includes(x)); });
+    $('#n-count').textContent = `${l.length} of ${all.length} notes${l.length > 150 ? ' · showing the newest 150' : ''} · ${N.syncing ? 'syncing…' : N.live ? 'all on this phone, up to date' : 'all on this phone'}`;
+    $('#n-list').innerHTML = top + (l.slice(0, 150).map((n) => {
+      const wait = n.waiting || PhoneBox.pendingFor(n.id);
+      return `<button class="pn-note${wait ? ' waiting' : ''}" data-note="${esc(n.id)}"><b>${esc(n.title || 'untitled')}</b><span>${esc([wait ? '⇡ on phone' : when(n.updated), n.notebook, n.preview].filter(Boolean).join(' · '))}</span></button>`;
+    }).join('') || '<div class="pn-msg">No notes match.</div>');
+  }
+  $('#nq').addEventListener('input', renderNotes);
+  // EDIT a page: the text box is the page. 2 s after you stop typing (and on SAVE, close, or leaving the app) it is
+  // saved on the phone straight away and then sent. If the laptop changed the same page meanwhile, both are kept:
+  // yours arrives as "… (phone copy)". Pictures show as [picture 1]…; leave the tag and the picture stays.
+  var NE = { id: null, base: null, dirty: false, timer: 0 };
+  const noteSt = (txt, dirty) => { $('#note-st').textContent = txt; $('#note-st').classList.toggle('dirty', !!dirty); };
+  function noteLine() { if (!NE.id) return; noteSt(PhoneBox.pendingFor(NE.id) ? (laptopUp ? 'SENDING…' : '✓ SAVED ON PHONE · SYNCS LATER') : laptopUp ? '✓ SAVED ON LAPTOP' : '✓ ON THIS PHONE'); }
+  function openEditor(n) {
+    clearTimeout(NE.timer);
+    Object.assign(NE, { id: n.id || null, base: n.updated || null, dirty: false });
+    $('#note-t').value = n.title || ''; $('#note-body').value = n.body || '';
+    // (a page too big for the phone came over cut: read it here, change it on the laptop)
+    $('#note-t').readOnly = $('#note-body').readOnly = !!n.cut;
+    if (n.cut) noteSt('TOO BIG TO EDIT ON THE PHONE · READ ONLY');
+    else if (!n.id) noteSt('✎ NEW PAGE');
+    else noteLine();
+    $('#note-sheet').classList.remove('hidden');
+    // a page opens at the bottom, cursor after the last word (the keyboard only comes up when you tap)
+    const body = $('#note-body'); body.setSelectionRange(body.value.length, body.value.length);
+    body.scrollTop = body.scrollHeight; requestAnimationFrame(() => { body.scrollTop = body.scrollHeight; });
+  }
+  // instant and offline-proof: only writes to the phone, the sending happens on its own
+  function saveNote() {
+    if (!NE.dirty) return true;
+    clearTimeout(NE.timer);
+    const title = $('#note-t').value, body = $('#note-body').value;
+    if (!NE.id) { if (!title.trim() && !body.trim()) { NE.dirty = false; return true; } NE.id = PhoneBox.newNote(title, body); }
+    else {
+      NE.id = PhoneBox.saveNote(NE.id, NE.base, title, body);
+      const c = PhoneBox.cache.note(NE.id);
+      if (c) PhoneBox.cache.setNote({ ...c, title, body });
+    }
+    NE.dirty = false;
+    noteLine();
+    return true;
+  }
+  function schedule() { NE.dirty = true; noteSt('✎ EDITING…', true); clearTimeout(NE.timer); NE.timer = setTimeout(saveNote, 2000); }
+  function closeNote() {
+    if (!$('#note-sheet') || $('#note-sheet').classList.contains('hidden')) return;
+    saveNote();
+    clearTimeout(NE.timer); NE.dirty = false; NE.id = null;
+    $('#note-sheet').classList.add('hidden'); $('#note-body').blur();
+    loadNotes();
+  }
+  PhoneBox.on('sent', (s) => {
+    if (s.k === 'new' && NE.id === s.tmp) NE.id = s.id;
+    if ((s.k === 'save' || s.k === 'new') && NE.id === s.id) NE.base = s.updated || NE.base;
+    if (s.k === 'copy') {
+      toast(`CHANGED ON THE LAPTOP TOO · YOURS IS SAVED AS "${s.title.toUpperCase()}"`);
+      if (NE.id === s.from || NE.id === PhoneBox.real(s.from)) { NE.id = s.id; NE.base = s.updated; $('#note-t').value = s.title; }
+    }
+    if (NE.id && !NE.dirty) noteLine();
+  });
+  PhoneBox.on('failed', (o) => toast(`COULDN'T SEND ${o.k === 'item' || o.k === 'todo' ? 'A LISTS CHANGE' : o.k === 'life' ? 'A LIFE CHECK-IN' : 'A NOTE'}${o.why ? ` (${o.why})` : ''} · KEPT ON THE PHONE`, true));
+  PhoneBox.on('change', () => { if (tab === 'notes') renderNotes(); renderBox(); });
+  $('#note-t').addEventListener('input', schedule);
+  $('#note-body').addEventListener('input', schedule);
+  $('#note-save').addEventListener('click', () => { if (NE.dirty) saveNote(); else noteLine(); });
+  $('#note-x').addEventListener('click', closeNote);
+  $('#note-top').addEventListener('click', () => { $('#note-body').scrollTop = 0; });
+  $('#note-end').addEventListener('click', () => { const b = $('#note-body'); b.scrollTop = b.scrollHeight; });
+  ['#note-top', '#note-end'].forEach((s) => $(s).addEventListener('pointerdown', (e) => e.preventDefault())); // (the keyboard stays up)
+  // leaving the page (switching apps, locking the phone, closing the tab): save what's there, on the phone at once
+  document.addEventListener('visibilitychange', () => { if (document.hidden && NE.dirty) saveNote(); });
+  window.addEventListener('pagehide', () => { if (NE.dirty) saveNote(); });
+  window.addEventListener('beforeunload', () => { if (NE.dirty) saveNote(); });
+  $('#n-new').addEventListener('click', () => { openEditor({}); $('#note-t').focus(); });
+  $('#n-list').addEventListener('click', (e) => { const b = e.target.closest('[data-note]'); if (b) openNote(b.dataset.note); });
+  // (also from SEARCH INSIDE FILES in FILES: a NOTES page that matched)
+  async function openNote(id) {
+    const pend = PhoneBox.pendingFor(id);
+    // still waiting on the phone: that's the newest version there is
+    if (pend) return openEditor({ id, updated: pend.base, title: pend.title, body: pend.body });
+    const c = PhoneBox.cache.note(id);
+    if (c) return openEditor(c);
+    // (not on the phone yet: the first sync is still bringing it over)
+    try {
+      const n = await hs.call('phoneNote', id);
+      if (!n.locked) { PhoneBox.cache.setNote(n); return openEditor(n); }
+      N.msg = lockMsg(n); renderNotes();
+    } catch (err) { toast(err.net ? 'THIS PAGE ISN\'T ON THE PHONE YET · IT COMES OVER WITH THE NEXT SYNC' : err.message, true); }
+  }
+  $('#qn-add').addEventListener('click', () => {
+    const v = $('#qn').value.trim(); if (!v) return;
+    PhoneBox.addLine(v);
+    $('#qn').value = ''; toast(laptopUp ? 'NOTE ADDED TO "PHONE NOTES"' : 'SAVED ON PHONE · SENDS WHEN THE LAPTOP IS BACK');
+  });
+
+  // ---------------- LISTS: the full TO-DO lives in phone-mobile.js (with LIFE, CLAUDE and MORE) ----------------
+  // PULL TO REFRESH (phone-thumb.js): bring this page up to date without reopening it (no scroll reset)
+  addEventListener('hs-refresh', (e) => {
+    const t = e.detail.tab, w = e.detail.wait;
+    w.push(tick());
+    if (t === 'notes') w.push(loadNotes());
+    if (t === 'music') w.push(loadLib(true));
+    if (t === 'control' || t === 'laptop') w.push(refreshControl());
+    if (t === 'phone') renderVitals();
+  });
+  // a drawer tab that comes with an optional add-on (phone-budget.js): both modes, in front of MORE
+  function addTab(id, ic, label) {
+    for (const list of Object.values(TABS)) if (!list.some(([x]) => x === id)) list.splice(list.findIndex(([x]) => x === 'more'), 0, [id, ic, label]);
+    $('#more-grid').innerHTML = TABS[mode].filter(([x]) => !MAIN[mode].includes(x)).map((x) => tabBtn(x, DRAWER_NAME[x[0]] || x[2])).join('');
+    $$('#more-grid [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  }
+  window.PhoneUI = { toast, up: () => laptopUp, tab: () => tab, mode: () => mode, main: () => MAIN[mode].slice(), show, moreDrawer, addTab, openNote };
+
+  // the ⇡ badge in the top bar: how many changes are waiting on the phone
+  function renderBox() {
+    const b = $('#top-box'); if (!b) return;
+    const s = PhoneBox.state();
+    b.classList.toggle('hidden', !s.n && !s.failed);
+    b.classList.toggle('bad', !!s.failed || s.full);
+    b.textContent = s.failed ? `⚠ ${s.failed}` : `⇡ ${s.n}`;
+  }
+  $('#top-box')?.addEventListener('click', () => {
+    const s = PhoneBox.state();
+    toast(s.full ? 'THE PHONE IS OUT OF ROOM FOR NOTES · CONNECT TO THE LAPTOP TO SEND THEM'
+      : s.failed ? `${s.failed} CHANGE${s.failed > 1 ? 'S' : ''} COULDN'T BE SENT · KEPT ON THE PHONE` : s.locked ? `${s.n} WAITING · NOTES IS LOCKED ON THE LAPTOP`
+      : `${s.n} CHANGE${s.n > 1 ? 'S' : ''} SAVED ON THE PHONE · ${laptopUp ? 'SENDING NOW' : 'SENT WHEN THE LAPTOP IS BACK'}`, !!s.failed);
+    if (laptopUp) PhoneBox.kick();
+  });
+  renderBox();
+
+  // MASTER LINK: this phone just swapped the pairing key for its own token (the home-screen app gets the same one)
+  hs.on('paired', () => {
+    if (SECURE && hs.key?.()) $('#manifest').href = `manifest.webmanifest?k=${encodeURIComponent(hs.key())}`;
+    toast('THIS PHONE IS TRUSTED · NO MORE SCANNING');
+  });
+
   // ---------------- start ----------------
   setOut(M.out);
   setMode(mode);
+  renderHome(); // (the laptop's last stats, marked AS OF, before it answers)
   hs.call('vpnStatus').then((v) => { D.vpn = v; renderHome(); }).catch(() => {});
   tick();
 })();

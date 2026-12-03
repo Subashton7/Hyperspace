@@ -1,0 +1,19 @@
+{
+  "id": "music-lib",
+  "label": "MUSIC LIBRARY",
+  "version": "1.0.0",
+  "needsCore": ">=0.33.0",
+  "status": "moved",
+  "description": "The shared music library base: one store of your tracks (rekordbox + folders), smart lists, doubles, waveforms and the A-D deck engine. MUSIC PLAYER and DJ need it; VJ uses it only when it's there.",
+  "base": [
+    "engine.js",
+    "music-lib.js"
+  ],
+  "tabs": [],
+  "settings": [
+    "settings.js"
+  ],
+  "dock": [],
+  "phone": [],
+  "claudeTools": []
+}

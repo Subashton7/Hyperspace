@@ -90,6 +90,18 @@ function Get-Procs {
   , $out.ToArray()
 }
 
+# Memory details for OPERATIONS (committed = promised to apps, cached = recently used files kept ready).
+function Get-MemX {
+  $m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory -Property CommittedBytes, CommitLimit, StandbyCacheNormalPriorityBytes, StandbyCacheReserveBytes, StandbyCacheCoreBytes, ModifiedPageListBytes, PoolNonpagedBytes, PoolPagedBytes
+  @{
+    committed = [double]$m.CommittedBytes
+    commitLimit = [double]$m.CommitLimit
+    cached = [double]$m.StandbyCacheNormalPriorityBytes + [double]$m.StandbyCacheReserveBytes + [double]$m.StandbyCacheCoreBytes + [double]$m.ModifiedPageListBytes
+    pagedPool = [double]$m.PoolPagedBytes
+    nonPagedPool = [double]$m.PoolNonpagedBytes
+  }
+}
+
 function Get-Cams {
   @(Get-PnpDevice -Class Camera, Image -PresentOnly -ErrorAction SilentlyContinue |
     ForEach-Object { @{ name = $_.FriendlyName; id = $_.InstanceId; status = "$($_.Status)" } })
@@ -104,6 +116,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'mute-get' { Out-Reply $id @{ ok = $true; muted = [HsAudio]::GetMute(); level = [HsAudio]::GetLevel() } }
       'mute-set' { [HsAudio]::SetMute($arg -eq '1'); Out-Reply $id @{ ok = $true; muted = [HsAudio]::GetMute() } }
       'perf'     { Out-Reply $id (@{ ok = $true } + (Get-Perf)) }
+      'mem'      { Out-Reply $id (@{ ok = $true } + (Get-MemX)) }
       'cams'     { Out-Reply $id @{ ok = $true; cams = (Get-Cams) } }
       'procs'    { Out-Reply $id @{ ok = $true; list = (Get-Procs) } }
       'path'     { $pp = $null; try { $pp = (Get-Process -Id ([int]$arg)).Path } catch { }; Out-Reply $id @{ ok = $true; path = $pp } }

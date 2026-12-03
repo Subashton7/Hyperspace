@@ -1,9 +1,14 @@
-// TO-DO: a personal to-do list in colour-coded categories. The quest line "DE-BIG-TECH MY LIFE": stages from quick wins to running
+// LISTS: a personal to-do list in colour-coded categories. The quest line "DE-BIG-TECH MY LIFE": stages from quick wins to running
 // your own cloud, every quest rated for difficulty and impact, with XP, ranks, badges and a live percentage.
 // Progress is saved in todo.json next to the app's settings (it holds checkmarks, nothing private).
 (() => {
-  const root = $('#view-todo');
-  if (!root) return;
+  const view = $('#view-todo');
+  if (!view) return;
+  // the list draws into #td-main; #td-addons below it is a slot that private add-ons (personal/) may fill and that the
+  // list never redraws (an iframe there would reload on every redraw). Empty slot = nothing shows.
+  const root = document.createElement('div'); root.id = 'td-main';
+  const slot = document.createElement('div'); slot.id = 'td-addons';
+  view.append(root, slot);
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   // ---------------- the quest line ----------------
@@ -55,7 +60,7 @@
     { id: 'maps', s: 2, d: 1, i: 2, t: '10 min', name: 'Maps without Google: Organic Maps', why: 'Works offline, no location history sent anywhere.',
       steps: ['Install Organic Maps on the iPhone', 'Download your city\'s map for offline use'] },
     // stage 3
-    { id: 'diskenc', s: 3, d: 3, i: 5, t: '1 hour', name: 'Encrypt the laptop\'s drive', why: 'If the laptop is lost or stolen, nothing on it can be read. (Right now it isn\'t encrypted.)',
+    { id: 'diskenc', s: 3, d: 3, i: 5, t: '1 hour', name: 'Encrypt the laptop\'s drive', why: 'If the laptop is lost or stolen, nothing on it can be read.',
       steps: ['Settings → Privacy & security → Device encryption → On (if it\'s listed)', 'Not listed? VeraCrypt (veracrypt.fr) can encrypt the whole drive', 'Keep the recovery key on paper, NOT only in your Microsoft account'] },
     { id: 'ssdenc', s: 3, d: 3, i: 4, t: '1 hour + copying', name: 'Encrypt the backup SSD', why: 'A portable SSD is easy to lose. HYPERSPACE NOTES is already encrypted; this covers everything else on it.',
       steps: ['VeraCrypt: make an encrypted container (or encrypt the whole drive)', 'Move your backups into it', 'Test opening it on the laptop'] },
@@ -116,8 +121,9 @@
   ];
 
   // ---------------- state ----------------
-  let st = { quests: {}, tasks: [], badges: {}, rank: 0, sort: 'stage', hideDone: false, open: {}, cats: [], tcat: 'all', tcol: {} };
-  const save = () => call('todoSave', st).catch(() => {});
+  let st = { quests: {}, tasks: [], badges: {}, rank: 0, sort: 'stage', hideDone: false, open: {}, cats: [], tcat: 'all', tcol: {}, daily: [] };
+  let saveWarned = 0;
+  const save = () => call('todoSave', st).catch((e) => { if (Date.now() - saveWarned > 4000) { saveWarned = Date.now(); try { toast('COULD NOT SAVE YOUR LISTS: ' + String((e && e.message) || e).slice(0, 80).toUpperCase(), true); } catch {} } });
   const done = () => Q.filter((q) => st.quests[q.id]?.done);
   const xp = () => done().reduce((a, q) => a + XP(q), 0);
   const pct = () => Math.round((xp() / TOTAL) * 100);
@@ -135,7 +141,7 @@
 
   // ---------------- render ----------------
   function render() { renderTodo(); renderQuest(); }
-  // The quest line is not part of the TO-DO page any more: SETTINGS mounts it into its own tile (window.hsQuestMount).
+  // The quest line is not part of the LISTS page any more: SETTINGS mounts it into its own tile (window.hsQuestMount).
   let qroot = null;
   window.hsQuestMount = (el) => { qroot = el || null; renderQuest(); };
   function renderQuest() {
@@ -218,6 +224,11 @@
   const COLORNAME = { '#00ff6e': 'green', '#c6ff00': 'lime', '#19e6ff': 'cyan', '#ff4fd8': 'pink', '#b388ff': 'violet', '#ff8a65': 'orange', '#ffd54f': 'gold', '#7fd8a0': 'mint' };
   const catOf = (id) => st.cats.find((c) => c.id === id) || st.cats[0];
   const tcat = (t) => catOf(t.cat).id;
+  // General is the built-in fallback list: it can be deleted too (st.hideGeneral remembers it, so it never comes back by itself).
+  // It only shows again if some item lands in it.
+  const visCats = () => st.cats.filter((c) => !(c.id === 'general' && st.hideGeneral && !st.tasks.some((t) => tcat(t) === 'general')));
+  let manage = false; // the MANAGE CATEGORIES page is open
+  const mSel = new Set();
   const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   function ensureCats() {
@@ -244,24 +255,168 @@
     el.querySelectorAll('[data-c]').forEach((i) => i.addEventListener('click', () => { color = i.dataset.c; el.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === i)); }));
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); else if (e.key === 'Escape') { e.stopPropagation(); close(); } });
   }
-  function addCat() {
-    askName('NEW CATEGORY', '', (name, color) => {
-      const c = { id: newId(), name, color }; st.cats.push(c); st.draftCat = c.id; save(); renderTodo();
-    }, true);
+  // NEW CATEGORY: a little form right on the page (no pop-up that can hide behind something). Made categories are stamped
+  // by:'me' + made:<time> so TIDY UP can tell yours from ones Claude or the phone made.
+  let adding = false, addErr = '', addColor = null, addVal = '';
+  const catFormHtml = () => { addColor ||= COLORS[st.cats.length % COLORS.length];
+    return `<span class="td-catform"><input id="tc-name" maxlength="30" value="${esc(addVal)}" placeholder="new category name…" autocomplete="off" spellcheck="false"><span class="td-colors">${COLORS.map((c) => `<i data-tc="${c}" style="background:${c}" class="${c === addColor ? 'on' : ''}"></i>`).join('')}</span><button class="act" id="tc-ok">ADD</button><button class="act" id="tc-no" title="cancel">✕</button><em class="td-caterr" id="tc-err">${esc(addErr)}</em></span>`; };
+  function wireCatForm() {
+    const inp = $('#tc-name'); if (!inp) return;
+    const err = (m) => { addErr = m; const e = $('#tc-err'); if (e) e.textContent = m; try { if (m) toast(m.toUpperCase(), true); } catch {} };
+    const stop = () => { adding = false; addErr = ''; addVal = ''; renderTodo(); };
+    const ok = () => {
+      const name = inp.value.trim().replace(/\s+/g, ' ');
+      if (!name) return err('Type a name first.');
+      if (st.cats.some((x) => x.name.toLowerCase() === name.toLowerCase())) return err(`There is already a category called "${name}".`);
+      const c = { id: newId(), name, color: addColor, by: 'me', made: Date.now() }; st.cats.push(c); st.draftCat = c.id; if (!manage) st.tcat = c.id; // show the new (empty) list so you can see it worked
+      adding = false; addErr = ''; addColor = null; addVal = ''; save(); renderTodo(); try { toast(`CATEGORY ADDED · ${name.toUpperCase()}`); } catch {}
+    };
+    $('#tc-ok').addEventListener('click', ok);
+    $('#tc-no').addEventListener('click', stop);
+    root.querySelectorAll('[data-tc]').forEach((i) => i.addEventListener('click', () => { addColor = i.dataset.tc; root.querySelectorAll('[data-tc]').forEach((x) => x.classList.toggle('on', x === i)); inp.focus(); }));
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); else if (e.key === 'Escape') { e.stopPropagation(); stop(); } });
+    inp.addEventListener('input', () => { if (addErr) err(''); });
+    inp.focus();
   }
+  function addCat() { adding = true; addErr = ''; renderTodo(); }
   function catMenu(e, c) {
     window.hsMenu?.(e, [
       { label: 'Rename…', run: () => askName('RENAME CATEGORY', c.name, (v) => { c.name = v; save(); renderTodo(); }) },
       '-',
       ...COLORS.map((x) => ({ label: `Colour: ${COLORNAME[x]}${x === c.color ? ' (now)' : ''}`, off: x === c.color, run: () => { c.color = x; save(); renderTodo(); } })),
       '-',
+      ...projMenu(c, 'this whole list'),
+      '-',
       { label: 'Mark all done', run: () => { st.tasks.forEach((t) => { if (tcat(t) === c.id && !t.done) { t.done = true; t.doneAt = Date.now(); } }); save(); renderTodo(); } },
-      ...(c.id === 'general' ? [] : ['-', { label: 'Delete category (items move to General)', danger: true, run: () => { st.tasks.forEach((t) => { if (t.cat === c.id) t.cat = 'general'; }); st.cats = st.cats.filter((x) => x !== c); if (st.tcat === c.id) st.tcat = 'all'; save(); renderTodo(); } }]),
+      '-', { label: 'Delete category…', danger: true, run: () => deleteCats([c.id]) },
+      { label: 'Manage all categories…', run: () => { manage = true; mSel.clear(); renderTodo(); } },
     ], c.name);
   }
+  // ---------------- delete / manage categories ----------------
+  const itemsIn = (id) => st.tasks.filter((t) => tcat(t) === id);
+  // ids: categories to delete. mode: 'move' (items go to moveTo; 'general' = uncategorised) or 'items' (the items are deleted too)
+  function doDelete(ids, mode, moveTo) {
+    const set = new Set(ids);
+    if (mode === 'items') st.tasks = st.tasks.filter((t) => !set.has(tcat(t)));
+    else st.tasks.forEach((t) => { if (set.has(tcat(t))) t.cat = moveTo && !set.has(moveTo) ? moveTo : 'general'; });
+    if (set.has('general')) st.hideGeneral = true; // General stays as a hidden fallback (the phone and Claude need one) but is not shown
+    st.cats = st.cats.filter((c) => !set.has(c.id) || c.id === 'general');
+    if (st.tcat !== 'all' && set.has(st.tcat)) st.tcat = 'all';
+    if (st.draftCat && set.has(st.draftCat)) st.draftCat = null;
+    ids.forEach((id) => mSel.delete(id));
+    save(); renderTodo();
+    try { toast(`DELETED ${ids.length} CATEGOR${ids.length === 1 ? 'Y' : 'IES'}`); } catch {}
+  }
+  // asks what to do with the items first, saying how many go with it
+  function deleteCats(ids) {
+    ids = ids.filter((id) => st.cats.some((c) => c.id === id)); if (!ids.length) return;
+    const n = st.tasks.filter((t) => ids.includes(tcat(t))).length, names = ids.map((id) => catOf(id).name);
+    if (!n) return doDelete(ids, 'move', 'general');
+    const others = st.cats.filter((c) => !ids.includes(c.id) && !(c.id === 'general' && st.hideGeneral && !itemsIn('general').length));
+    const el = document.createElement('div');
+    el.className = 'td-ask';
+    el.innerHTML = `<div class="panel"><div class="td-kicker">DELETE ${ids.length === 1 ? 'CATEGORY' : ids.length + ' CATEGORIES'}</div>
+      <div class="td-msg">${esc(names.slice(0, 4).join(', '))}${names.length > 4 ? ` +${names.length - 4} more` : ''} holds <b>${n}</b> item${n === 1 ? '' : 's'}. What happens to ${n === 1 ? 'it' : 'them'}?</div>
+      <select data-to><option value="general" selected>Move to General (uncategorised)</option>${others.filter((c) => c.id !== 'general').map((c) => `<option value="${esc(c.id)}">Move to ${esc(c.name)}</option>`).join('')}</select>
+      <div class="td-askb"><button class="act" data-mv>MOVE &amp; DELETE</button><button class="act danger" data-all>DELETE ${n} ITEM${n === 1 ? '' : 'S'} TOO</button><button class="act" data-no>CANCEL</button></div></div>`;
+    document.body.appendChild(el);
+    const close = () => el.remove();
+    el.querySelector('[data-mv]').addEventListener('click', () => { const to = el.querySelector('[data-to]').value; close(); doDelete(ids, 'move', to); });
+    el.querySelector('[data-all]').addEventListener('click', () => { close(); doDelete(ids, 'items'); });
+    el.querySelector('[data-no]').addEventListener('click', close);
+    el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  }
+  // TIDY UP (the MANAGE page). Tells apart categories you made (by:'me') from ones Claude or the phone made, and from old ones
+  // whose maker was never recorded; shows when each was made (read from its id for old ones); one click selects the lot.
+  let mFilter = 'all'; // all | flag | empty
+  const idTime = (id) => { const n = parseInt(String(id).slice(0, -3), 36); return n > 1.6e12 && n < 4e12 ? n : 0; };
+  const madeAt = (c) => c.made || idTime(c.id);
+  const dayTxt = (ms) => (ms ? new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
+  const flagged = (c) => c.id !== 'general' && c.by !== 'me';
+  const originOf = (c) => (c.id === 'general' ? 'BUILT-IN' : c.by === 'me' ? 'MADE BY YOU' : c.by === 'claude' ? 'MADE BY CLAUDE' : c.by === 'phone' ? 'MADE ON THE PHONE' : 'MAKER NOT RECORDED');
+  const mRows = () => visCats().filter((c) => (mFilter === 'flag' ? flagged(c) : mFilter === 'empty' ? !itemsIn(c.id).length : true));
+  function manageHtml() {
+    const all = visCats(), rows = mRows(), emptyN = all.filter((c) => !itemsIn(c.id).length).length, flagN = all.filter(flagged).length;
+    const fb = (k, l) => `<button class="td-chip ${mFilter === k ? 'on' : ''}" data-mfil="${k}" style="--cc:var(--g)">${l}</button>`;
+    return `<div class="td-wrap td-manage">
+      <div class="td-top"><div><div class="td-kicker">LISTS</div><h2>TIDY UP CATEGORIES</h2></div><span class="grow"></span>
+        <div class="td-stat"><b>${all.length}</b><span>CATEGORIES</span></div><div class="td-stat"><b>${emptyN}</b><span>EMPTY</span></div><div class="td-stat ${flagN ? 'bad' : ''}"><b>${flagN}</b><span>NOT MARKED MINE</span></div></div>
+      <div class="td-msg td-mhelp">Nothing is ever removed on its own. Tick the ones you don't want and press DELETE SELECTED: it asks first and offers to move the items into General. Press <b>MINE</b> on a category you made so it stops being flagged.</div>
+      <div class="td-mbar"><button class="act" id="tm-back">◂ BACK TO LISTS</button>${adding ? catFormHtml() : '<button class="act" id="tm-new">+ NEW CATEGORY</button>'}<span class="grow"></span>
+        ${fb('all', 'ALL')}${fb('flag', 'NOT MARKED MINE')}${fb('empty', 'EMPTY')}</div>
+      <div class="td-mbar"><button class="act" id="tm-flag" ${flagN ? '' : 'disabled'}>SELECT ALL NOT MARKED MINE (${flagN})</button><span class="grow"></span>
+        <button class="act" id="tm-all">${mSel.size && rows.length && rows.every((c) => mSel.has(c.id)) ? 'SELECT NONE' : 'SELECT ALL SHOWN'}</button>
+        <button class="act danger" id="tm-sel" ${mSel.size ? '' : 'disabled'}>DELETE SELECTED (${mSel.size})</button>
+        <button class="act" id="tm-empty" ${emptyN ? '' : 'disabled'}>DELETE ALL EMPTY (${emptyN})</button></div>
+      ${rows.map((c) => { const m = itemsIn(c.id), d = m.filter((t) => t.done).length, when = dayTxt(madeAt(c)); return `<div class="td-mrow panel ${mSel.has(c.id) ? 'sel' : ''}" data-mrow="${esc(c.id)}" style="--cc:${c.color}">
+        <label class="td-check"><input type="checkbox" data-msel="${esc(c.id)}" ${mSel.has(c.id) ? 'checked' : ''}><i></i></label><i class="td-mdot"></i>
+        <b class="td-mname">${esc(c.name)}</b>${projChip(c.project, 'list')}<span class="td-origin ${flagged(c) ? 'flag' : ''}">${originOf(c)}${when ? ' · ' + when : ''}</span><span class="grow"></span>
+        <span class="td-mcnt">${m.length ? `${m.length - d} open · ${d} done` : 'empty'}</span>
+        ${flagged(c) ? `<button class="act" data-mmine="${esc(c.id)}" title="I made this one: stop flagging it">MINE</button>` : ''}<button class="act" data-mren="${esc(c.id)}">RENAME</button><button class="act danger" data-mdel="${esc(c.id)}">DELETE</button></div>`; }).join('') || `<div class="td-empty"><b>${all.length ? 'NOTHING MATCHES THIS FILTER' : 'NO CATEGORIES'}</b><span>${all.length ? 'Press ALL to see every category.' : 'Every category is deleted. Add one with the button above, or just add an item (it goes to General).'}</span></div>`}
+    </div>`;
+  }
+  function wireManage() {
+    $('#tm-back').addEventListener('click', () => { manage = false; mFilter = 'all'; adding = false; renderTodo(); });
+    $('#tm-new')?.addEventListener('click', addCat);
+    if (adding) wireCatForm();
+    root.querySelectorAll('[data-mfil]').forEach((b) => b.addEventListener('click', () => { mFilter = b.dataset.mfil; renderTodo(); }));
+    $('#tm-flag').addEventListener('click', () => { visCats().filter(flagged).forEach((c) => mSel.add(c.id)); mFilter = 'flag'; renderTodo(); });
+    $('#tm-all').addEventListener('click', () => { const rows = mRows(); if (rows.length && rows.every((c) => mSel.has(c.id))) rows.forEach((c) => mSel.delete(c.id)); else rows.forEach((c) => mSel.add(c.id)); renderTodo(); });
+    $('#tm-sel').addEventListener('click', () => deleteCats([...mSel]));
+    $('#tm-empty').addEventListener('click', () => { const ids = visCats().filter((c) => !itemsIn(c.id).length).map((c) => c.id); if (ids.length) doDelete(ids, 'move', 'general'); });
+    root.querySelectorAll('[data-mmine]').forEach((b) => b.addEventListener('click', () => { const c = st.cats.find((x) => x.id === b.dataset.mmine); if (c) { c.by = 'me'; save(); renderTodo(); } }));
+    root.querySelectorAll('[data-msel]').forEach((b) => b.addEventListener('change', () => { if (b.checked) mSel.add(b.dataset.msel); else mSel.delete(b.dataset.msel); renderTodo(); }));
+    root.querySelectorAll('[data-mren]').forEach((b) => b.addEventListener('click', () => { const c = st.cats.find((x) => x.id === b.dataset.mren); if (c) askName('RENAME CATEGORY', c.name, (v) => { c.name = v; save(); renderTodo(); }); }));
+    root.querySelectorAll('[data-mdel]').forEach((b) => b.addEventListener('click', () => deleteCats([b.dataset.mdel])));
+  }
+  // ---------------- link to a vault project (VAULT tab shows linked items on that project's page) ----------------
+  // t.project / c.project = a vault project folder name. Old items have none. The list comes from the VAULT add-on;
+  // without it (friends' copies) none of this shows.
+  let PROJS = null;
+  call('vaultProjects').then((l) => { PROJS = Array.isArray(l) ? l : []; if (PROJS.length && root.innerHTML) renderTodo(); }).catch(() => { PROJS = []; });
+  // the PROJECT picker lists only projects already in use (plus the picked one) until "more vault projects…" is chosen:
+  // the vault has dozens of project folders, and listing them all looked like categories nobody made
+  let allProj = false;
+  const projOpts = () => {
+    if (allProj) return PROJS;
+    const used = new Set([st.draftProj, ...st.tasks.map((t) => t.project), ...st.cats.map((c) => c.project)].filter(Boolean));
+    return PROJS.filter((p) => used.has(p));
+  };
+  const projChip = (p, what) => (p ? `<span class="td-proj" title="linked ${what}: shows on the ${esc(p)} page in VAULT" style="font-size:10px;letter-spacing:1px;padding:0 6px;margin:0 6px;border:1px solid currentColor;border-radius:999px;opacity:.75;white-space:nowrap">◈ ${esc(p)}</span>` : '');
+  function projMenu(o, what) {
+    if (!PROJS || !PROJS.length) return [];
+    return ['-', { label: o.project ? `Linked to ${o.project}: change…` : `Link ${what} to vault project…`, run: () => askProject(o) },
+      ...(o.project ? [{ label: 'Unlink from ' + o.project, run: () => { delete o.project; save(); renderTodo(); } }] : [])];
+  }
+  function askProject(o) {
+    const el = document.createElement('div');
+    el.className = 'td-ask';
+    el.innerHTML = `<div class="panel"><div class="td-kicker">LINK TO VAULT PROJECT</div>
+      <select style="width:100%">${['', ...PROJS].map((p) => `<option value="${esc(p)}" ${p === (o.project || '') ? 'selected' : ''}>${p ? '◈ ' + esc(p) : 'no project'}</option>`).join('')}</select>
+      <div class="td-askb"><button class="act" data-ok>OK</button><button class="act" data-no>CANCEL</button></div></div>`;
+    document.body.appendChild(el);
+    const sel = el.querySelector('select'); sel.focus();
+    const close = () => el.remove();
+    const ok = () => { if (sel.value) o.project = sel.value; else delete o.project; close(); save(); renderTodo(); };
+    el.querySelector('[data-ok]').addEventListener('click', ok);
+    el.querySelector('[data-no]').addEventListener('click', close);
+    el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
+    sel.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); else if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+  }
+  // VAULT's "linked in HYPERSPACE" list jumps here: show the item (unfold its category / done pile) and flash it
+  window.hsTodoFocus = (id) => {
+    const t = st.tasks.find((x) => x.id === id); if (!t) return false;
+    manage = false; st.tcat = 'all'; st.tcol['c:' + tcat(t)] = false; if (t.done) st.tcol['d:' + tcat(t)] = false;
+    renderTodo();
+    const r = root.querySelector(`[data-row="${CSS.escape(id)}"]`);
+    if (r) { r.scrollIntoView({ block: 'center' }); r.style.transition = 'box-shadow .3s'; r.style.boxShadow = '0 0 0 1px var(--cc), 0 0 16px var(--cc)'; setTimeout(() => { r.style.boxShadow = ''; }, 1600); }
+    return !!r;
+  };
+  const noteOpen = new Set();
   function taskRow(t) {
     const c = catOf(t.cat);
-    return `<div class="td-t ${t.done ? 'done' : ''} ${t.star ? 'star' : ''}" draggable="true" data-row="${t.id}" style="--cc:${c.color}"><label class="td-check"><input type="checkbox" data-t="${t.id}" ${t.done ? 'checked' : ''}><i></i></label><span class="td-tx">${esc(t.text)}</span>${dueChip(t)}<button class="td-star" data-star="${t.id}" title="${t.star ? 'remove priority' : 'mark as priority'}">${t.star ? '★' : '☆'}</button><button data-del="${t.id}" title="remove">✕</button></div>`;
+    return `<div class="td-t ${t.done ? 'done' : ''} ${t.star ? 'star' : ''}" draggable="true" data-row="${t.id}" style="--cc:${c.color}"><label class="td-check"><input type="checkbox" data-t="${t.id}" ${t.done ? 'checked' : ''}><i></i></label><span class="td-tx">${esc(t.text)}</span>${projChip(t.project, 'item')}${dueChip(t)}<button class="td-notebtn ${t.note ? 'has' : ''}" data-note="${t.id}" title="${t.note ? 'edit note' : 'add a note'}">${t.note ? '✎ NOTE' : '+ NOTE'}</button><button class="td-star" data-star="${t.id}" title="${t.star ? 'remove priority' : 'mark as priority'}">${t.star ? '★' : '☆'}</button><button data-del="${t.id}" title="remove">✕</button>${t.note && !noteOpen.has(t.id) ? `<div class="td-npre" data-note="${t.id}" title="click to edit">${esc(String(t.note).split(/\r?\n/)[0].slice(0, 90))}</div>` : ''}${noteOpen.has(t.id) ? `<textarea class="td-ntx" data-ntx="${t.id}" maxlength="2000" placeholder="note for this to-do…">${esc(t.note || '')}</textarea>` : ''}</div>`;
   }
   function sectionHtml(c) {
     const mine = st.tasks.filter((t) => tcat(t) === c.id);
@@ -270,29 +425,33 @@
     const total = mine.length, pc = total ? Math.round((fin.length / total) * 100) : 0;
     const col = !!st.tcol['c:' + c.id], dcol = st.tcol['d:' + c.id] !== false; // the done pile is folded by default
     return `<div class="td-sec ${col ? 'folded' : ''}" data-sec="${c.id}" style="--cc:${c.color}">
-      <div class="td-sh" data-cat="${c.id}" title="click to fold · right-click for rename, colour, delete"><span class="td-arrow">${col ? '▸' : '▾'}</span><b>${esc(c.name)}</b><span class="td-cnt">${fin.length}/${total}</span><div class="td-sbar"><i style="width:${pc}%"></i></div></div>
+      <div class="td-sh" data-cat="${c.id}" title="click to fold · right-click for rename, colour, delete"><span class="td-arrow" role="button" title="fold or unfold">${col ? '▸' : '▾'}</span><b>${esc(c.name)}</b>${projChip(c.project, 'list')}<span class="td-cnt">${fin.length}/${total}</span>${col ? `<span class="td-cnt td-colcnt">${total} item${total === 1 ? '' : 's'} · ${fin.length} done</span>` : ''}<div class="td-sbar"><i style="width:${pc}%"></i></div></div>
       ${col ? '' : `<div class="td-sb">${open.map(taskRow).join('') || `<p class="dim td-none">${total ? 'All done here.' : 'Empty. Drag an item here or add one above.'}</p>`}
       ${fin.length ? `<div class="td-dh" data-dfold="${c.id}"><span>${dcol ? '▸' : '▾'}</span> DONE <em>${fin.length}</em></div>${dcol ? '' : fin.slice(0, 40).map(taskRow).join('')}` : ''}</div>`}
     </div>`;
   }
   function renderTodo() {
     ensureCats();
+    const tn = $('#tc-name'); if (tn) addVal = tn.value; // keep what was typed if the page redraws (phone or Claude changed something)
+    if (manage) { root.innerHTML = manageHtml(); return wireManage(); }
     const openAll = st.tasks.filter((t) => !t.done), overdueN = openAll.filter((t) => dueState(t) === 'over').length, doneToday = st.tasks.filter((t) => t.done && (t.doneAt || 0) >= dayStart()).length;
     const cnt = (id) => openAll.filter((t) => tcat(t) === id).length;
-    const shown = st.tcat === 'all' ? st.cats.filter((c) => st.tasks.some((t) => tcat(t) === c.id)) : st.cats.filter((c) => c.id === st.tcat);
-    const pick = st.draftCat && st.cats.some((c) => c.id === st.draftCat) ? st.draftCat : (st.tcat !== 'all' ? st.tcat : 'general');
+    const shown = st.tcat === 'all' ? visCats().filter((c) => st.tasks.some((t) => tcat(t) === c.id)) : st.cats.filter((c) => c.id === st.tcat);
+    const pick = st.draftCat && visCats().some((c) => c.id === st.draftCat) ? st.draftCat : (st.tcat !== 'all' && visCats().some((c) => c.id === st.tcat) ? st.tcat : (visCats()[0] || { id: 'general' }).id);
     const empty = !st.tasks.length;
     root.innerHTML = `<div class="td-wrap">
-      <div class="td-top"><div><div class="td-kicker">PERSONAL LIST</div><h2>TO-DO</h2></div><span class="grow"></span>
+      <div class="td-top"><div><div class="td-kicker">PERSONAL LIST</div><h2>LISTS</h2></div><span class="grow"></span>
         <div class="td-stat"><b>${openAll.length}</b><span>OPEN</span></div><div class="td-stat ${overdueN ? 'bad' : ''}"><b>${overdueN}</b><span>OVERDUE</span></div><div class="td-stat"><b>${doneToday}</b><span>DONE TODAY</span></div></div>
+      ${dailyHtml()}
       <div class="td-add panel"><input id="td-new" placeholder="add a to-do and press Enter…" maxlength="200">
         <input type="datetime-local" id="td-due" value="${dueDraft}" title="optional: due date and time">
-        <select id="td-pick" title="category">${st.cats.map((c) => `<option value="${c.id}" ${c.id === pick ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="__new">+ NEW CATEGORY…</option></select>
-        <button class="td-starb" id="td-prio" title="priority (shows first)">☆</button><button class="act" id="td-addb">ADD</button></div>
+        <label class="td-fld" title="which of your lists the new to-do goes in"><span>CATEGORY <em>your list</em></span><select id="td-pick">${visCats().map((c) => `<option value="${c.id}" ${c.id === pick ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="__new">+ NEW CATEGORY…</option></select></label>
+        ${PROJS && PROJS.length ? `<label class="td-fld" title="optional: also show this to-do on that project's page in VAULT. It does not change which list it is in."><span>PROJECT <em>optional · vault link</em></span><select id="td-proj" style="max-width:170px"><option value="">no project</option>${projOpts().map((p) => `<option value="${esc(p)}" ${p === st.draftProj ? 'selected' : ''}>◈ ${esc(p)}</option>`).join('')}${projOpts().length < PROJS.length ? '<option value="__more">more vault projects…</option>' : ''}</select></label>` : ''}<button class="td-starb" id="td-prio" title="priority (shows first)">☆</button><button class="act" id="td-addb">ADD</button></div>
       <div class="td-quick"><span>DUE</span>${[['today', 'Today'], ['tomorrow', 'Tomorrow'], ['week', 'Next week']].map(([k, l]) => `<button class="td-chip" data-q="${k}" style="--cc:var(--g)">${l}</button>`).join('')}<button class="td-chip" id="td-qpick" style="--cc:var(--g)">Pick…</button><span class="grow"></span><button class="td-chip ${st.tsort === 'due' ? 'on' : ''}" id="td-sortdue" style="--cc:var(--g)" title="order each list by due date">SORT: ${st.tsort === 'due' ? 'DUE' : 'DEFAULT'}</button></div>
       <div class="td-chips"><button class="td-chip ${st.tcat === 'all' ? 'on' : ''}" data-chip="all" style="--cc:var(--g)">ALL <em>${openAll.length}</em></button>
-        ${st.cats.map((c) => `<button class="td-chip ${st.tcat === c.id ? 'on' : ''}" data-chip="${c.id}" style="--cc:${c.color}"><i></i>${esc(c.name)} <em>${cnt(c.id)}</em></button>`).join('')}
-        <button class="td-chip plus" id="td-newcat" title="new category">+</button><span class="grow"></span>
+        ${visCats().map((c) => `<button class="td-chip ${st.tcat === c.id ? 'on' : ''}" data-chip="${c.id}" style="--cc:${c.color}"><i></i>${esc(c.name)} <em>${cnt(c.id)}</em></button>`).join('')}
+        ${adding ? catFormHtml() : '<button class="td-chip plus" id="td-newcat" title="new category">+</button>'}<button class="act" id="td-manage" title="rename, delete or tidy up all categories">TIDY UP CATEGORIES</button><span class="grow"></span>
+        <button class="act" id="td-collapse" title="fold every category">COLLAPSE ALL</button><button class="act" id="td-expand" title="unfold every category">EXPAND ALL</button>
         ${st.tasks.some((t) => t.done) ? '<button class="act" id="td-clear">CLEAR DONE</button>' : ''}</div>
       ${empty ? `<div class="td-empty"><svg viewBox="0 0 120 120"><g fill="none" stroke="currentColor" stroke-width="1.2">${[0, 60, 120].map((a) => `<ellipse cx="60" cy="60" rx="40" ry="15" transform="rotate(${a} 60 60)"/>`).join('')}<circle cx="60" cy="60" r="50"/></g></svg><b>NOTHING TO DO. YET.</b><span>Type something above, pick a category, press Enter. Right-click anything for more.</span></div>`
         : shown.map(sectionHtml).join('') || '<div class="td-empty"><b>NOTHING IN THIS CATEGORY</b><span>Add something above, or drag an item onto its chip.</span></div>'}
@@ -300,12 +459,14 @@
     wireTodo();
   }
   function wireTodo() {
+    wireDaily();
     let prio = false;
     const inp = $('#td-new');
     const add = () => {
       const v = inp.value.trim(); if (!v) return;
       const cat = $('#td-pick').value === '__new' ? 'general' : $('#td-pick').value;
       const task = { id: newId(), text: v, done: false, at: Date.now(), cat, star: prio };
+      const pj = $('#td-proj')?.value; if (pj) task.project = pj;
       if (dueDraft) { const ms = Date.parse(dueDraft); if (!isNaN(ms)) { task.due = new Date(ms).toISOString(); if (ms <= Date.now()) task.reminded = true; } }
       dueDraft = ''; st.tasks.push(task);
       st.draftCat = cat; save(); renderTodo(); $('#td-new')?.focus();
@@ -313,8 +474,11 @@
     $('#td-addb').addEventListener('click', add);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
     $('#td-prio').addEventListener('click', (e) => { prio = !prio; e.target.textContent = prio ? '★' : '☆'; e.target.classList.toggle('on', prio); });
-    $('#td-pick').addEventListener('change', (e) => { if (e.target.value === '__new') { e.target.value = 'general'; addCat(); } else st.draftCat = e.target.value; });
-    $('#td-newcat').addEventListener('click', addCat);
+    $('#td-pick').addEventListener('change', (e) => { if (e.target.value === '__new') { e.target.value = (visCats()[0] || { id: 'general' }).id; addCat(); } else st.draftCat = e.target.value; });
+    $('#td-newcat')?.addEventListener('click', addCat);
+    if (adding) wireCatForm();
+    $('#td-manage').addEventListener('click', () => { manage = true; mSel.clear(); renderTodo(); });
+    $('#td-proj')?.addEventListener('change', (e) => { if (e.target.value === '__more') { allProj = true; renderTodo(); $('#td-proj')?.focus(); return; } st.draftProj = e.target.value || null; });
     $('#td-due').addEventListener('change', (e) => { dueDraft = e.target.value; });
     root.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => { dueDraft = toLocalInput(quickDue(b.dataset.q)); $('#td-due').value = dueDraft; $('#td-new').focus(); }));
     $('#td-qpick').addEventListener('click', () => { const d = $('#td-due'); d.focus(); try { d.showPicker(); } catch {} });
@@ -330,6 +494,16 @@
       const c = st.cats.find((x) => x.id === h.dataset.cat);
       h.addEventListener('click', () => { st.tcol['c:' + c.id] = !st.tcol['c:' + c.id]; save(); renderTodo(); });
       h.addEventListener('contextmenu', (e) => catMenu(e, c));
+    });
+    const foldAll = (v) => { st.cats.forEach((c) => { st.tcol['c:' + c.id] = v; }); save(); renderTodo(); };
+    $('#td-collapse')?.addEventListener('click', () => foldAll(true));
+    $('#td-expand')?.addEventListener('click', () => foldAll(false));
+    root.querySelectorAll('[data-note]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.note; if (noteOpen.has(id)) noteOpen.delete(id); else noteOpen.add(id); renderTodo(); root.querySelector(`[data-ntx="${id}"]`)?.focus(); }));
+    root.querySelectorAll('[data-ntx]').forEach((a) => {
+      a.addEventListener('input', () => { const t = st.tasks.find((x) => x.id === a.dataset.ntx); if (t) { t.note = a.value; clearTimeout(a._s); a._s = setTimeout(save, 400); } });
+      a.addEventListener('blur', () => { const t = st.tasks.find((x) => x.id === a.dataset.ntx); if (t) { t.note = a.value.trim(); if (!t.note) delete t.note; save(); } });
+      a.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); a.blur(); noteOpen.delete(a.dataset.ntx); renderTodo(); } });
+      a.addEventListener('mousedown', (e) => e.stopPropagation()); a.addEventListener('dragstart', (e) => e.stopPropagation());
     });
     root.querySelectorAll('[data-dfold]').forEach((h) => h.addEventListener('click', () => { const k = 'd:' + h.dataset.dfold; st.tcol[k] = st.tcol[k] === false; save(); renderTodo(); }));
     root.querySelectorAll('[data-sec]').forEach((s) => {
@@ -351,9 +525,10 @@
         { label: t.done ? 'Mark as not done' : 'Mark as done', run: () => { t.done = !t.done; t.doneAt = Date.now(); save(); renderTodo(); } },
         { label: t.star ? 'Remove priority star' : 'Priority star', run: () => { t.star = !t.star; save(); renderTodo(); } },
         '-',
-        ...st.cats.map((c) => ({ label: `Move to ${c.name}`, off: c.id === tcat(t), run: () => moveTask(id, c.id) })),
+        ...visCats().map((c) => ({ label: `Move to ${c.name}`, off: c.id === tcat(t), run: () => moveTask(id, c.id) })),
         '-',
         { label: 'Set due date…', run: () => dueDialog(t) },
+        ...projMenu(t, 'this item'),
         ...(t.due ? [{ label: 'Clear due date', run: () => setDue(t, null) }] : []),
         { label: 'Copy text', run: () => navigator.clipboard.writeText(t.text).catch(() => {}) },
         { label: 'Delete', danger: true, run: () => { st.tasks = st.tasks.filter((x) => x.id !== id); save(); renderTodo(); } },
@@ -365,6 +540,66 @@
     });
   }
   let drag = null;
+  // ---------------- DAILY: things to do every day ----------------
+  // st.daily = [{ id, text, days: ['YYYY-MM-DD', ...] }]: the days each one was ticked (last 400 kept). "Done today" simply
+  // means today's date is in the list, so everything starts unticked again after midnight without any clean-up.
+  const ymd = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const dailyList = () => (Array.isArray(st.daily) ? st.daily : (st.daily = []));
+  const doneOn = (it, day) => Array.isArray(it.days) && it.days.includes(day);
+  // how many days in a row, counting back from today (or from yesterday while today is not ticked yet)
+  function streak(it) {
+    const d = new Date(); let n = 0;
+    if (!doneOn(it, ymd(d))) d.setDate(d.getDate() - 1);
+    while (doneOn(it, ymd(d))) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  function dailyHtml() {
+    const l = dailyList(), t = ymd(), n = l.filter((it) => doneOn(it, t)).length, col = !!st.tcol?.daily;
+    const rows = l.map((it) => {
+      const on = doneOn(it, t), k = streak(it);
+      return `<div class="td-d ${on ? 'done' : ''}" data-drow="${it.id}"><label class="td-check"><input type="checkbox" data-dt="${it.id}" ${on ? 'checked' : ''}><i></i></label><span class="td-tx">${esc(it.text)}</span>`
+        + `${k ? `<span class="td-streak" title="${k} ${k === 1 ? 'day' : 'days'} in a row">🔥 ${k}</span>` : ''}<span class="td-dtot" title="ticked on ${(it.days || []).length} days in all">${(it.days || []).length}×</span>`
+        + `<button class="td-dbtn" data-dren="${it.id}" title="Rename">✎</button><button class="td-dbtn del" data-ddel="${it.id}" title="Remove this daily item">×</button></div>`;
+    }).join('');
+    return `<div class="td-daily panel ${col ? 'folded' : ''} ${l.length && n === l.length ? 'all' : ''}">
+      <div class="td-dhd" id="td-dfold" title="click to fold"><span class="td-arrow">${col ? '▸' : '▾'}</span><b>DAILY</b><span class="dim">every day · starts fresh at midnight</span><span class="grow"></span>${l.length ? `<span class="td-cnt">${n}/${l.length} TODAY</span>` : ''}</div>
+      ${col ? '' : `${rows || '<p class="dim td-none">Things you want to do every day, like “check bullet journal”. Add one below.</p>'}
+      <div class="td-dadd"><input id="td-dnew" placeholder="add a daily item and press Enter…" maxlength="120"><button class="act" id="td-daddb">ADD DAILY</button></div>`}</div>`;
+  }
+  function wireDaily() {
+    const t = ymd(), find = (id) => dailyList().find((x) => x.id === id);
+    $('#td-dfold')?.addEventListener('click', () => { st.tcol ||= {}; st.tcol.daily = !st.tcol.daily; save(); renderTodo(); });
+    const inp = $('#td-dnew');
+    const add = () => { const v = inp.value.trim(); if (!v) return; dailyList().push({ id: newId(), text: v, days: [] }); save(); renderTodo(); $('#td-dnew')?.focus(); };
+    $('#td-daddb')?.addEventListener('click', add);
+    inp?.addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+    root.querySelectorAll('[data-dt]').forEach((cb) => cb.addEventListener('change', () => {
+      const it = find(cb.dataset.dt); if (!it) return;
+      it.days = (Array.isArray(it.days) ? it.days : []).filter((d) => d !== t);
+      if (cb.checked) { it.days.push(t); it.days = it.days.slice(-400); }
+      save(); renderTodo();
+      const l = dailyList();
+      if (cb.checked && l.length > 1 && l.every((x) => doneOn(x, t))) { try { toast('DAILY LIST DONE FOR TODAY'); } catch {} twr({ do: 'react', name: 'done' }); }
+    }));
+    const rename = (id) => { const it = find(id); if (it) askName('RENAME DAILY ITEM', it.text, (v) => { it.text = v; save(); renderTodo(); }); };
+    const remove = (id) => { st.daily = dailyList().filter((x) => x.id !== id); save(); renderTodo(); };
+    root.querySelectorAll('[data-dren]').forEach((b) => b.addEventListener('click', () => rename(b.dataset.dren)));
+    root.querySelectorAll('[data-ddel]').forEach((b) => b.addEventListener('click', () => remove(b.dataset.ddel)));
+    root.querySelectorAll('[data-drow]').forEach((r) => r.addEventListener('contextmenu', (e) => {
+      const it = find(r.dataset.drow); if (!it) return;
+      window.hsMenu?.(e, [
+        { label: doneOn(it, t) ? 'Untick for today' : 'Tick for today', run: () => { const was = doneOn(it, t); it.days = (it.days || []).filter((d) => d !== t); if (!was) it.days.push(t); save(); renderTodo(); } },
+        { label: 'Rename…', run: () => rename(it.id) },
+        { label: 'Move up', off: dailyList()[0] === it, run: () => { const l = dailyList(), i = l.indexOf(it); if (i > 0) { l.splice(i, 1); l.splice(i - 1, 0, it); save(); renderTodo(); } } },
+        '-',
+        { label: 'Remove', danger: true, run: () => remove(it.id) },
+      ], it.text.slice(0, 40));
+    }));
+  }
+  // past midnight: redraw so yesterday's ticks clear (checked every minute)
+  let shownDay = ymd();
+  setInterval(() => { const d = ymd(); if (d !== shownDay) { shownDay = d; if (!root.contains(document.activeElement)) renderTodo(); else setTimeout(renderTodo, 0); } }, 60000);
+  window.hsTodoDaily = () => { const t = ymd(); return dailyList().map((it) => ({ id: it.id, text: it.text, done: doneOn(it, t), streak: streak(it) })); };
   // ---------------- due dates + reminders ----------------
   let dueDraft = '';
   const dueMs = (t) => { const m = t.due ? Date.parse(t.due) : NaN; return isNaN(m) ? 1e15 : m; };
@@ -422,7 +657,9 @@
       const m = Date.parse(t.due);
       if (isNaN(m) || m > now) continue;
       t.reminded = true; hit = true;
-      try { toast(`DUE NOW · ${String(t.text).slice(0, 60).toUpperCase()}`); } catch {}
+      try { toast(`DUE NOW · ${String(t.text).slice(0, 60).toUpperCase()}`, false, { view: 'todo', item: t.id }); } catch {}
+      // HYPERSPACE in the background: a silent Windows notification too; clicking it opens this to-do
+      if (document.hidden || !document.hasFocus()) call('todoRemind', String(t.text).slice(0, 200), t.id).catch(() => {});
       twr({ say: `${t.text} is due` });
     }
     if (hit) { save(); if (!root.contains(document.activeElement) || document.activeElement?.tagName !== 'INPUT') renderTodo(); }
@@ -460,8 +697,13 @@
   Promise.all([call('todoGet'), call('todoDetect').catch(() => ({}))]).then(([s, f]) => {
     found = f || {};
     if (s) st = { ...st, ...s };
+    if (!Array.isArray(st.daily)) st.daily = [];
     // quests HYPERSPACE already knows part of: pre-tick those steps (never the whole quest)
     for (const q of Q) if (q.pre && spotted(q) && !st.quests[q.id]) st.quests[q.id] = { steps: Object.fromEntries(q.pre.map((k) => [k, true])) };
     ensureCats(); render();
   }).catch(render);
+  // the phone ticked or added something: reload from todo.json so a later tick here doesn't overwrite it
+  if (window.hs && hs.on) hs.on('todo-changed', () => call('todoGet').then((s) => {
+    if (!s) return; st = { ...st, ...s }; if (!Array.isArray(st.daily)) st.daily = []; ensureCats(); render();
+  }).catch(() => {}));
 })();

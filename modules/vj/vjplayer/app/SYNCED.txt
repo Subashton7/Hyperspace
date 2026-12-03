@@ -1,0 +1,1 @@
+Copied from C:/dev/vj-player on 2026-11-30T22:20:08.548Z (2026-11-29 round, file by file: looks, motion, finder, record, app.js fades, skin.css tab row, index.html; bg/recmain.js). Do not edit here: edit the VJ Player and copy again. NOTE: bg/convert.js and bg/npmain.js have HYPERSPACE-only changes (shared ffmpeg): a plain sync.js run would overwrite them.

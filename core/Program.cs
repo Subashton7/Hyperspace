@@ -9,6 +9,7 @@ namespace HyperCore;
 public static class Program
 {
     static StreamWriter _out;
+    static volatile Hub _hub; // for the crash / exit handlers
     static readonly object WriteLock = new();
     static readonly JsonSerializerOptions Json = new()
     {
@@ -16,6 +17,7 @@ public static class Program
     };
 
     public static bool Elevated { get; private set; }
+    public static void ForceElevated() => Elevated = true; // `--regulator-test` only: fake hardware, nothing real is touched
     public static void CheckElevated() => Elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
 
     // `--dpapi protect|unprotect <file>`: base64 on stdin / stdout, sealed to this Windows account with DPAPI.
@@ -47,7 +49,13 @@ public static class Program
         if (args.Contains("--spout")) return SpoutHost.Run(args);
         if (args.Contains("--spout-probe")) return SpoutHost.Probe(args);
         if (args.Contains("--wallpaper")) return Wallpaper.Run(args);
+        if (args.Contains("--regulator-install") || args.Contains("--regulator-remove")) return Regulator.Cli(args);
+        if (args.Contains("--regulator-stop")) return Regulator.Stop(args.Contains("--uninstall"), args.Contains("--test"));
+        if (args.Contains("--regulator-handover-test")) return Regulator.HandOverTest(args);
+        if (args.Contains("--regulator")) return Regulator.Run(args);
         if (args.Contains("--keyagent-stop")) return KeyAgent.Stop();
+        if (args.Contains("--keyagent-selftest")) return KeyAgent.SelfTest();
+        if (args.Contains("--open-nitrosense")) return KeyAgent.OpenNitroSense(); // pass note first, so the helper leaves this one open
         if (args.Contains("--keyagent")) return KeyAgent.Run(args);
         if (args.Contains("--library")) return Library.Cli(args);
         if (args.Contains("--fan-cal")) return FanCal.Run(args);
@@ -91,7 +99,10 @@ public static class Program
         // started by the silent-admin task from a file anything could have written: only talk to HYPERSPACE itself
         if (connFile != null && !TaskSetup.PeerIsApp(int.Parse(port), app)) return 4;
 
-        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.W("FATAL " + e.ExceptionObject);
+        // Crash, Ctrl+C or any exit: fans go back to the firmware first (taskkill /F can't be caught: see Fans.StartupCheck).
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.W("FATAL " + e.ExceptionObject); _hub?.HandFansBack(); };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => _hub?.HandFansBack();
+        try { Console.CancelKeyPress += (_, _) => _hub?.HandFansBack(); } catch { }
         Elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
         Log.W($"start elevated={Elevated} port={port} via={(connFile != null ? "silent-admin task" : "app launch")}");
 
@@ -104,6 +115,7 @@ public static class Program
         Send(new { hello = token, elevated = Elevated, pid = Environment.ProcessId, version = 3, path = Environment.ProcessPath, hash = TaskSetup.SelfHash(), user = Environment.UserName });
 
         var hub = new Hub();
+        _hub = hub;
         hub.Start();
         using var reader = new StreamReader(stream, new UTF8Encoding(false));
         try

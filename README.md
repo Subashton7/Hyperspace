@@ -1,5 +1,23 @@
 # HYPERSPACE
 
+## [⬇ DOWNLOAD FOR WINDOWS](https://github.com/Subashton7/Hyperspace/releases/latest/download/HYPERSPACE-Setup.exe)
+
+**Getting it takes three steps:**
+
+1. **Click the DOWNLOAD link above.** You get one file, `HYPERSPACE-Setup.exe`. That's the whole app.
+2. **Double-click it.** It installs itself, puts an icon on your desktop and starts up. No admin password, no wizard.
+3. **Windows will panic: "Windows protected your PC".** That's normal. HYPERSPACE was made by a DJ, not a
+   corporation, so it has no fancy Microsoft certificate. Click **More info → Run anyway**.
+
+> 🚫 **Don't use the green `<> Code` button** or "Download ZIP". That's the source code (the recipe, not the cake),
+> and there's no app inside it.
+
+Link not working? Go to the [latest release](https://github.com/Subashton7/Hyperspace/releases/latest) and grab
+`HYPERSPACE-Setup.exe` under **Assets**. Already installed? You never need this page again:
+**Settings → General → UPDATES** does it in one click.
+
+---
+
 A Matrix-styled, sacred-geometry "control deck" for Windows. One app for the things you usually open five tools for:
 
 - **Privacy switches**: seal the microphone and camera, and see which apps used them.
@@ -12,17 +30,20 @@ A Matrix-styled, sacred-geometry "control deck" for Windows. One app for the thi
 - **Notes**: an encrypted notebook and journal. Everyday notes open by themselves; the journal needs your password.
   Copies can go to a backup drive. Imports OneNote exports.
 - **To-do** with a "De-Big-Tech my life" quest line, **games** (blackjack, poker, spades), a **file router** that sorts
-  downloads, a **side dock**, **FIND** (Ctrl+F), your choice of accent colour (Settings → LOOK), and a **phone remote** over your Wi-Fi.
+  downloads (videos are converted to HAP .mov in "File Router Final" for Resolume; needs ffmpeg), a **side dock**, **FIND** (Ctrl+F), your choice of accent colour (Settings → LOOK), and a **phone remote** over your Wi-Fi.
 
 ## Download
 
-Grab the latest release from the **Releases** page:
+The DOWNLOAD link at the top is all most people need. The [Releases](https://github.com/Subashton7/Hyperspace/releases/latest)
+page also has:
 
 | File | For |
 | --- | --- |
-| `HYPERSPACE-Setup-<version>-x64.exe` | Almost every Windows PC (Intel or AMD) |
-| `HYPERSPACE-Setup-<version>-arm64.exe` | Windows on ARM (Snapdragon laptops) |
+| `HYPERSPACE-Setup.exe` | Every Windows PC. Picks the right version by itself. (Same file as `HYPERSPACE-Setup-<version>.exe`) |
+| `HYPERSPACE-Setup-<version>-x64.exe` | Smaller download, for Intel / AMD PCs (almost all of them) |
+| `HYPERSPACE-Setup-<version>-arm64.exe` | Smaller download, for Windows on ARM (Snapdragon laptops) |
 | `HYPERSPACE-<version>-<arch>-portable.zip` | No installer: unzip anywhere and run `HYPERSPACE.exe` |
+| `latest.yml`, `*.blockmap` | Read by the UPDATE button. Not for downloading |
 
 The app isn't code-signed yet, so Windows SmartScreen says "Windows protected your PC". Click **More info → Run anyway**.
 

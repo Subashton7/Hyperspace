@@ -21,12 +21,13 @@ public sealed class Hub
     readonly Power _power;
     readonly Overheat _overheat;
     volatile bool _run = true;
+    volatile bool _fanCheck; // fan health check running: telemetry leaves the fans alone meanwhile
     Thread _telemetry;
 
     public Hub()
     {
         _vac = new MemoryVac(_audio);
-        _fans = new FanController(_acer);
+        _fans = new FanController(_acer) { Note = (m) => Log.W(m) };
         _power = new Power(_acer, _gpu);
         _overheat = new Overheat(_fans, _power);
         Log.W($"acer={_acer.Ok} ({_acer.Error}) gpu={_gpu.Ok} {_gpu.Name} ({_gpu.Error})");
@@ -87,13 +88,52 @@ public sealed class Hub
     {
         _run = false;
         try { _audioEngine.Stop(); } catch { }
-        try { _fans.Restore(); } catch { }
+        HandFansOver();
         try { _power.Unthrottle(); } catch { }
         try { if (_gpu.LockMax != null) _gpu.LockClocks(0); if (_gpu.MemLockMax != null) _gpu.LockMemClocks(0); } catch { }
     }
 
+    volatile bool _fansGone; // handed over or back already: nothing (process exit included) touches them again
+
+    /// HYPERSPACE closed: the fans keep their setting. Stop driving them where they are and give them straight to the
+    /// background regulator (which drives the same saved setting); only when it doesn't confirm within 3 s do they go
+    /// to the laptop's own control as before. Never leaves a fixed speed without a confirmed owner.
+    void HandFansOver()
+    {
+        if (_fansGone) return;
+        try
+        {
+            if (Program.Elevated && _acer.Ok && _fans.Freeze() && Regulator.HandOver(3000))
+            {
+                _fansGone = true;
+                Log.W("fans handed straight to the background regulator");
+                return;
+            }
+        }
+        catch { }
+        HandFansBack();
+    }
+
+    /// Fans to the firmware, from any thread, any number of times, never throws. Used by the normal shutdown and by
+    /// the crash / process-exit handlers in Program. Runs on a side thread with a time limit so a stuck hardware
+    /// call can't keep a dying process alive.
+    public void HandFansBack()
+    {
+        if (_fansGone) return; // (set only once Restore() has finished: a hung attempt leaves the exit handlers a retry)
+        try
+        {
+            var t = new Thread(() => { try { _fans.Restore(); } catch { } }) { IsBackground = true, Name = "fans-back" };
+            t.Start();
+            if (t.Join(4000)) _fansGone = true;
+        }
+        catch { }
+    }
+
     void TelemetryLoop()
     {
+        // the background regulator stands by while this core has the fans (waits a moment for it to let go)
+        if (Program.Elevated && _acer.Ok) Regulator.ClaimFans();
+        _fans.StartupCheck(); // fans left fixed by a killed earlier run go back to the firmware before the slow sensor start-up
         _cpu = new Cpu(); // LibreHardwareMonitor init can take a moment; keep it off the connect path
         int tick = 0;
         while (_run)
@@ -110,8 +150,7 @@ public sealed class Hub
                 int? gpuT = (int?)g?.GetType().GetProperty("temp")?.GetValue(g);
                 gpuT ??= _acer.Ok ? _acer.Sensor(0x0A) : null;
 
-                _fans.Tick(cpuT, gpuT);
-                _overheat.Tick(cpuT, gpuT);
+                if (!_fanCheck) { _fans.Tick(cpuT, gpuT, cpuRpm, gpuRpm); _overheat.Tick(cpuT, gpuT); }
 
                 Program.Event("telemetry", new
                 {
@@ -157,13 +196,19 @@ public sealed class Hub
 
             // ----- power / presets / fans / overheat -----
             case "power.get": return _power.Get();
-            case "power.set": return new { result = _power.Set(A.S(a, "key"), a), state = _power.Get() };
+            case "power.set":
+                {
+                    var res = _power.Set(A.S(a, "key"), a);
+                    if (A.S(a, "key") == "acerProfile") _fans.Reassert(); // a profile switch can hand the fans to the firmware
+                    return new { result = res, state = _power.Get() };
+                }
             case "preset.apply":
                 {
                     if (!Power.Presets.TryGetValue(A.S(a, "name") ?? "", out var p)) throw new Exception("unknown preset");
                     var steps = _power.ApplyPreset(p);
                     var c = FanController.Curves[p.Curve];
                     _fans.Configure(p.FanMode, c.cpu, c.gpu);
+                    _fans.Reassert(); // the preset just switched the thermal profile
                     steps.Add(new { step = "Fans → " + (p.FanMode == "auto" ? "firmware auto" : p.Curve + " curve"), ok = _acer.Ok && Program.Elevated, msg = _acer.Ok ? "ok" : _acer.Error });
                     return new { steps, fans = _fans.State(), power = _power.Get() };
                 }
@@ -172,11 +217,20 @@ public sealed class Hub
                 return _fans.State();
             case "overheat.set":
                 _overheat.Enabled = A.B(a, "enabled", _overheat.Enabled);
-                _overheat.CpuLimit = Math.Clamp(A.I(a, "cpu", _overheat.CpuLimit), 60, 100);
-                _overheat.GpuLimit = Math.Clamp(A.I(a, "gpu", _overheat.GpuLimit), 60, 97);
+                _overheat.CpuLimit = Math.Clamp(A.I(a, "cpu", _overheat.CpuLimit), 60, Overheat.MaxCpuLimit); // never above 97: the hard 98 net sits over it
+                _overheat.GpuLimit = Math.Clamp(A.I(a, "gpu", _overheat.GpuLimit), 60, Overheat.MaxGpuLimit); // never above 94
                 _overheat.MaxFans = A.B(a, "maxFans", _overheat.MaxFans);
                 _overheat.ThrottlePower = A.B(a, "throttle", _overheat.ThrottlePower);
                 return _overheat.State();
+            case "fans.health": // FANS > HYPERCORE > RUN CHECK NOW (result also saved in Program Files\HYPERSPACE Core\fan-health.json)
+                {
+                    if (!Program.Elevated) throw new Exception("needs admin");
+                    if (!_acer.Ok) throw new Exception("can't reach the Acer fan controls: " + _acer.Error);
+                    if (_overheat.Active || _overheat.Critical) throw new Exception("not while the overheat safety net is on");
+                    _fanCheck = true;
+                    try { return await Task.Run(() => FanHealth.Run(_acer, TaskSetup.SafeDir, () => _run ? null : "HYPERSPACE is closing", (m) => Log.W(m), true)); }
+                    finally { _fans.Applied = null; _fanCheck = false; } // the check handed the fans to the firmware: telemetry puts ours back
+                }
             case "overheat.simulate":
                 _overheat.Simulate(A.B(a, "on"));
                 return _overheat.State();
@@ -277,6 +331,9 @@ public sealed class Hub
             // ----- silent admin: a scheduled task that starts this core elevated without a UAC prompt -----
             case "task.install": return TaskSetup.Install(A.S(a, "conn"), A.S(a, "app"));
             case "task.remove": return TaskSetup.Remove();
+            case "regulator.check": return Regulator.Check();
+            case "regulator.install": return Regulator.Install(A.S(a, "app"));
+            case "regulator.remove": return Regulator.Remove();
 
             // ----- camera hard kill (disable/enable the device) without a separate prompt -----
             case "cam.hard":

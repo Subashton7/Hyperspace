@@ -1,6 +1,9 @@
 // AFTERBURNER: live readouts, telemetry trace, presets, tuning, fan-curve node editor, overheat protocol, VRAM, core.
 (() => {
-  const view = $('#view-afterburner');
+  // HARDWARE now lives inside OPERATIONS (#view-nexus): its panels sit in #ab-zone, the deep ones in drawers that open from a button bar
+  const view = $('#ab-zone');
+  const abOn = () => HS.view === 'nexus' && !document.hidden;
+  const shown = (sel) => { const el = $(sel); return !!el && el.offsetParent !== null; }; // false while its drawer is closed
   let status = null; // core "status" payload (limits, presets, curves)
   let power = null;
 
@@ -25,7 +28,8 @@
     { k: 'gpuClock', label: 'GPU MHz', color: '#c6ff00', min: 0, max: 2100, on: true },
     { k: 'cpuPower', label: 'CPU W', color: '#69f0ae', min: 0, max: 90, on: false },
     { k: 'gpuPower', label: 'GPU W', color: '#64ffda', min: 0, max: 95, on: false },
-    { k: 'cpuFan', label: 'FAN RPM', color: '#ffc400', min: 0, max: 6500, on: false },
+    { k: 'cpuFan', label: 'CPU FAN', unit: 'rpm CPU', color: '#ffc400', min: 0, max: 8000, on: false },
+    { k: 'gpuFan', label: 'GPU FAN', unit: 'rpm GPU', color: '#ff8a3d', min: 0, max: 8000, on: false },
   ];
   const trace = Object.fromEntries(SERIES.map((s) => [s.k, []]));
   const TRACE_LEN = 150;
@@ -65,7 +69,7 @@
       ctx.strokeStyle = s.color; ctx.globalAlpha = 0.25; ctx.lineWidth = 5 * dpr; ctx.stroke();
       ctx.globalAlpha = 1; ctx.lineWidth = 1.5 * dpr; ctx.stroke();
       const last = d[d.length - 1];
-      if (last != null) labels.push({ y: y(last), text: `${Math.round(last)} ${s.label.split(' ')[1]}`, color: s.color });
+      if (last != null) labels.push({ y: y(last), text: `${Math.round(last)} ${s.unit || s.label.split(' ')[1]}`, color: s.color });
     }
     // right-edge value tags, nudged apart so they don't overlap
     labels.sort((a, b) => a.y - b.y);
@@ -79,23 +83,24 @@
     const g = t.gpu || {};
     const vals = {
       cpuTemp: t.cpu?.temp, gpuTemp: t.gpuTemp, cpuClock: t.cpu?.clock, gpuClock: g.clock,
-      cpuPower: t.cpu?.power, gpuPower: g.power, cpuFan: t.cpu?.fanRpm,
+      cpuPower: t.cpu?.power, gpuPower: g.power, cpuFan: t.cpu?.fanRpm, gpuFan: t.gpuFanRpm,
     };
     for (const s of SERIES) { trace[s.k].push(vals[s.k] ?? null); if (trace[s.k].length > TRACE_LEN) trace[s.k].shift(); }
-    if (HS.view !== 'afterburner') return;
+    if (t.fans) fanLive = t; // kept fresh everywhere: SETTINGS > HARDWARE mirrors WHO'S IN CONTROL
+    if (!abOn()) return;
     const cpuLim = status?.overheat?.cpuLimit ?? 95, gpuLim = status?.overheat?.gpuLimit ?? 87;
     setTile('cpuClock', t.cpu?.clock, 0, (t.cpu?.clock / 4500) * 100);
     setTile('cpuTemp', t.cpu?.temp, 0, t.cpu?.temp, cpuLim - 10, cpuLim);
     setTile('cpuPower', t.cpu?.power, 1, (t.cpu?.power / 95) * 100);
     setTile('cpuVolt', t.cpu?.voltage, 3, (t.cpu?.voltage / 1.5) * 100);
-    setTile('cpuFan', t.cpu?.fanRpm, 0, (t.cpu?.fanRpm / 6500) * 100);
+    setTile('cpuFan', t.cpu?.fanRpm, 0, (t.cpu?.fanRpm / 7900) * 100);
     setTile('cpuUtil', t.cpu?.util, 0, t.cpu?.util);
     setTile('gpuClock', g.clock, 0, (g.clock / 2100) * 100);
     setTile('gpuMem', g.memClock, 0, (g.memClock / 6001) * 100);
     setTile('gpuTemp', t.gpuTemp, 0, t.gpuTemp, gpuLim - 10, gpuLim);
     setTile('gpuPower', g.power, 1, (g.power / (g.powerLimit || 80)) * 100);
     setTile('gpuVolt', g.voltage, 3, (g.voltage / 1.1) * 100);
-    setTile('gpuFan', t.gpuFanRpm, 0, (t.gpuFanRpm / 6500) * 100);
+    setTile('gpuFan', t.gpuFanRpm, 0, (t.gpuFanRpm / 7900) * 100);
     const notes = [];
     if (g.throttle?.length) notes.push(`GPU limited by: ${g.throttle.join(', ')}`);
     if (g.pstate != null) notes.push(`P-state P${g.pstate}`);
@@ -104,7 +109,7 @@
     $('#ab-throttle').textContent = notes.join(' · ');
     if (t.acerProfile) markSeg('acerProfile', t.acerProfile);
     drawTrace();
-    if (t.fans) { fanLive = t; drawFans(); }
+    if (t.fans) drawFans();
   });
 
   // ---------------- presets ----------------
@@ -267,12 +272,13 @@
       }
     });
     const applied = fanLive?.fans;
-    const pct = applied ? (fanTab === 'cpu' ? applied.cpuPct : applied.gpuPct) : -1;
+    const both = applied && applied.cpuPct >= 0 && applied.gpuPct >= 0
+      ? ` · CPU fan ${applied.cpuPct}% (${fanLive?.cpu?.fanRpm ?? '--'} rpm) · GPU fan ${applied.gpuPct}% (${fanLive?.gpuFanRpm ?? '--'} rpm)` : '';
     $('#fan-note').textContent = fanMode === 'curve'
-      ? `CURVE ACTIVE${applied?.overridden ? ' · OVERRIDDEN BY OVERHEAT (MAX)' : ''}${pct >= 0 ? ` · ${fanTab.toUpperCase()} fan at ${pct}% (~${fanRpm(fanTab, pct)} rpm)` : ''}${applied?.error ? ` · ${applied.error}` : ''} · 0% = Acer's idle speed`
+      ? `CURVE ACTIVE${applied?.overridden ? ' · OVERRIDDEN BY OVERHEAT (MAX)' : ''}${both}${applied?.error ? ` · ${applied.error}` : ''} · 0% = Acer's idle speed`
       : fanMode === 'max' ? 'FANS PINNED AT MAX' : 'FIRMWARE AUTO · switch to CURVE to drive the fans from this graph';
   }
-  setInterval(() => { if (HS.view === 'afterburner') drawFans(); }, 120); // node pulse
+  setInterval(() => { if (!document.hidden && abOn() && shown('#fan-graph')) drawFans(); }, 120); // node pulse
 
   function nodeAt(e) {
     const g = geom();
@@ -345,7 +351,7 @@
     if (drag || !c.fans?.cpu) return;
     curves = { cpu: c.fans.cpu, gpu: c.fans.gpu || curves.gpu };
     if (c.fans.mode) { fanMode = c.fans.mode; $$('#fan-mode button').forEach((x) => x.classList.toggle('on', x.dataset.v === fanMode)); }
-    if (HS.view === 'afterburner') drawFans();
+    if (abOn() && shown('#fan-graph')) drawFans();
   });
   $('#fan-tab').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -408,7 +414,7 @@
     { id: 'b-boost', name: 'GAMING BOOST', sub: 'cool curve +25%, turbo profile', get: () => fpBase('aggressive') && { cpu: clamp100(fpBase('aggressive').cpu, 25), gpu: clamp100(fpBase('aggressive').gpu, 25), profile: 'turbo' } },
   ];
   const fpEsc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const fpHost = $('.ab-cool');
+  const fpHost = $('.ab-fans'); // OPERATIONS > HARDWARE > FAN CURVES drawer (fan presets drive the curves)
   const fpBox = document.createElement('div');
   fpBox.className = 'fp-box';
   fpBox.innerHTML = '<div class="fp-head"><b>FAN PRESETS</b><span id="fp-active" class="fp-active"></span><button class="chip mini" id="fp-revert" disabled title="Put the fans and thermal profile back how they were before the last preset">REVERT</button><button class="chip mini" id="fp-save" title="Save the current curves as your own preset">SAVE CURRENT</button></div><div class="fp-list" id="fp-list"></div><div class="fp-note dim">Right-click one of your own presets to rename or delete it. Presets only use the fan curve and thermal profile controls above.</div>';
@@ -493,28 +499,99 @@
     ], mine.name);
   });
 
+  // CURVE GRAPH button: opens / closes the FAN CURVES drawer (OPERATIONS > HARDWARE bar)
+  const advLabel = () => { $('#cool-adv').textContent = window.hsOpsDrawer?.('curves') ? 'CURVE GRAPH ▾' : 'CURVE GRAPH ▸'; };
   $('#cool-adv').addEventListener('click', () => {
-    const adv = $('.ab-fans');
-    adv.classList.toggle('hidden');
-    $('#cool-adv').textContent = adv.classList.contains('hidden') ? 'CURVE GRAPH ▸' : 'CURVE GRAPH ▾';
-    if (!adv.classList.contains('hidden')) { drawFans(); adv.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+    const open = !window.hsOpsDrawer?.('curves');
+    window.hsOpsDrawer?.('curves', open, open);
+    advLabel();
   });
-  // manual: each slider makes that fan's curve a flat line at the chosen speed
+  document.addEventListener('hs-drawer', (e) => { if (e.detail.name === 'curves') advLabel(); });
+  setTimeout(advLabel, 0);
+  // manual: each slider makes that fan's curve a flat line at the chosen speed. LINK moves both together.
   let manT;
+  const linkRow = document.createElement('label');
+  linkRow.className = 'check cool-link';
+  linkRow.title = 'Move both fans together';
+  linkRow.innerHTML = '<input type="checkbox" id="cool-link" /> LINK BOTH FANS';
+  $('.cool-manual .cool-mhead')?.after(linkRow);
+  try { $('#cool-link').checked = localStorage.getItem('cool-link') === '1'; } catch {}
+  $('#cool-link').addEventListener('change', (e) => { try { localStorage.setItem('cool-link', e.target.checked ? '1' : '0'); } catch {} });
+  const linked = () => $('#cool-link').checked;
   for (const [id, fan, lbl] of [['#cool-mc', 'cpu', '#cool-mcv'], ['#cool-mg', 'gpu', '#cool-mgv']]) {
-    $(id).addEventListener('input', (e) => { $(lbl).textContent = `${e.target.value}%`; });
+    const otherId = fan === 'cpu' ? '#cool-mg' : '#cool-mc', otherLbl = fan === 'cpu' ? '#cool-mgv' : '#cool-mcv';
+    $(id).addEventListener('input', (e) => {
+      $(lbl).textContent = `${e.target.value}%`;
+      if (linked()) { $(otherId).value = e.target.value; $(otherLbl).textContent = `${e.target.value}%`; }
+    });
     $(id).addEventListener('change', (e) => {
       if (!HS.core.elevated) return HS.askAdmin('Fan control');
       const v = +e.target.value;
+      if (linked()) $(otherId).value = v;
       curves = { ...curves, [fan]: [[40, v], [95, v]] };
       const other = fan === 'cpu' ? 'gpu' : 'cpu';
-      if (flat(curves[other]) == null) curves[other] = [[40, +$(fan === 'cpu' ? '#cool-mg' : '#cool-mc').value], [95, +$(fan === 'cpu' ? '#cool-mg' : '#cool-mc').value]];
+      if (linked() || flat(curves[other]) == null) curves[other] = [[40, +$(otherId).value], [95, +$(otherId).value]];
       fanMode = 'curve';
-      clearTimeout(manT); manT = setTimeout(async () => { await pushFans(); markCool(); toast(`${fan.toUpperCase()} FAN SET TO ${v}%`); }, 150);
+      HS.saveConfig({ fanActive: null }); // a hand-set speed is not a preset
+      clearTimeout(manT); manT = setTimeout(async () => { await pushFans(); markCool(); toast(linked() ? `BOTH FANS SET TO ${v}%` : `${fan.toUpperCase()} FAN SET TO ${v}%`); }, 150);
     });
   }
+
+  // ---------------- WHO'S IN CONTROL: one plain line, always on screen ----------------
+  // Answers "what is driving my fans right now?": you (a hand-set speed), a HYPERSPACE curve, the overheat safety net,
+  // the background regulator (HYPERSPACE closed or without admin) or the laptop's own control (NitroSense / BIOS).
+  let regLast = null;
+  const hm = (ms) => new Date(ms).toTimeString().slice(0, 5);
+  const curveName = (c, g) => {
+    for (const [k, n] of [['quiet', 'QUIET'], ['balanced', 'BALANCED'], ['aggressive', 'COOL']]) if (status?.curves?.[k] && same(status.curves[k].cpu, c) && same(status.curves[k].gpu, g)) return `${n} curve`;
+    const a = HS.config.fanActive;
+    if (a && same(a.cpu, c) && same(a.gpu, g)) return `${a.name} preset`;
+    return 'your own curve';
+  };
+  function fanWho() {
+    const t = fanLive, f = t?.fans, online = HS.core.state === 'online', admin = online && HS.core.elevated;
+    const rpm = t ? `now: CPU fan ${t.cpu?.fanRpm ?? '--'} rpm · GPU fan ${t.gpuFanRpm ?? '--'} rpm` : '';
+    if (!admin) {
+      const r = regLast;
+      if (r?.running && r.state === 'regulating') {
+        const pc = r.cpuPct >= 0 && r.gpuPct >= 0 ? ` · CPU ${r.cpuPct}% · GPU ${r.gpuPct}%` : '';
+        return { k: 'reg', who: `BACKGROUND REGULATOR${r.hot ? ' · OVERHEAT: FANS MAX' : r.fans === 'auto' ? ' · handed to the laptop' : ` · your saved setting${pc}`}`, sub: `HYPERSPACE's core ${online ? 'has no admin' : HS.core.state === 'starting' ? 'is still starting' : 'is offline'}, so the background task runs the fans with your saved setting. ${rpm}` };
+      }
+      return { k: 'laptop', who: 'LAPTOP AUTO (NitroSense / BIOS)', sub: online ? 'HYPERSPACE runs without admin, so it can\'t drive the fans: RESTART AS ADMIN under HYPERCORE.' : HS.core.state === 'starting' ? 'HYPERSPACE\'s core is still starting: the laptop has the fans until it is up.' : 'HYPERSPACE\'s core is offline.' };
+    }
+    if (!f) return { k: 'wait', who: 'checking…', sub: '' };
+    const back = f.resetAt && Date.now() - f.resetAt < 30 * 60e3 ? ` · Acer's own control took them back at ${hm(f.resetAt)}${f.resets > 1 ? ` (${f.resets}× since HYPERSPACE opened)` : ''}: HYPERSPACE put your setting back` : '';
+    const later = !regLast ? '' : regLast.enabled ? ' · when HYPERSPACE closes, the background regulator keeps this same setting' : ' · when HYPERSPACE closes, the laptop takes over (background regulator is off)';
+    if (f.overridden) return { k: 'safety', who: 'OVERHEAT SAFETY NET · FANS MAX', sub: `too hot (CPU ${t.cpu?.temp ?? '--'}°C · GPU ${t.gpuTemp ?? '--'}°C): your setting comes back once it has been cool for 20 s. ${rpm}` };
+    if (f.mode === 'auto') return { k: 'laptop', who: 'LAPTOP AUTO (NitroSense / BIOS)', sub: `you picked AUTO: the laptop decides the speed. ${rpm}` };
+    if (f.mode === 'max') return { k: 'you', who: 'YOU · BOTH FANS PINNED AT MAX', sub: `${rpm}${back}` };
+    if (f.applied !== 'curve') return { k: 'laptop', who: f.applied === 'auto' ? 'LAPTOP AUTO (no temperatures)' : 'putting your setting back…', sub: f.applied === 'auto' ? 'HYPERSPACE can\'t read the temperatures, so the laptop drives the fans until it can' : rpm };
+    const fc = flat(f.cpuCurve), fg = flat(f.gpuCurve);
+    const who = fc != null && fg != null ? `YOU · CUSTOM CPU ${fc}% · GPU ${fg}%` : `HYPERSPACE · ${curveName(f.cpuCurve, f.gpuCurve).toUpperCase()}`;
+    const boost = f.cpuBoost || f.gpuBoost ? ` · heat safety floor is running the ${f.cpuBoost && f.gpuBoost ? 'CPU and GPU fans' : f.cpuBoost ? 'CPU fan' : 'GPU fan'} faster than your setting (above 88°C)` : '';
+    const cap = f.cap != null ? ` · night quiet hours cap ${f.cap}%` : '';
+    return { k: fc != null && fg != null ? 'you' : 'hs', who, sub: `${rpm}${f.cpuPct >= 0 ? ` (asked: CPU ${f.cpuPct}% · GPU ${f.gpuPct}%)` : ''}${boost}${cap}${back}${later}` };
+  }
+  window.hsFanWho = fanWho;
+  const whoBox = document.createElement('div');
+  whoBox.className = 'fan-who';
+  whoBox.title = 'What is driving the fans right now';
+  whoBox.innerHTML = '<em>WHO\'S IN CONTROL</em><b id="fan-who"></b><span id="fan-who-sub"></span>';
+  $('.ab-cool.acer-only .panel-head')?.after(whoBox);
+  function renderWho() {
+    const w = fanWho();
+    whoBox.dataset.k = w.k;
+    $('#fan-who').textContent = w.who; $('#fan-who-sub').textContent = w.sub;
+    document.dispatchEvent(new CustomEvent('hs-fanwho', { detail: w }));
+  }
+  // without the admin core, ask the background regulator what it is doing (every 20 s while a fan page is open)
+  setInterval(() => {
+    if (hs.remote || (HS.view !== 'nexus' && HS.view !== 'settings')) return;
+    if (!(HS.core.state === 'online' && HS.core.elevated)) call('regGet').then((r) => { regLast = r; renderWho(); }).catch(() => {});
+    else renderWho();
+  }, 20000);
   hs.on('telemetry', (t) => {
-    if (HS.view !== 'afterburner') return;
+    if (!abOn()) return;
     const ct = t.cpu?.temp, gt = t.gpuTemp;
     // how hard each fan is working, out of its top speed (~7,900 rpm measured on this laptop)
     for (const [rpm, bar, lbl] of [[t.cpu?.fanRpm, '#cool-cb', '#cool-cp'], [t.gpuFanRpm, '#cool-gb', '#cool-gp']]) {
@@ -522,14 +599,16 @@
       $(bar).style.width = `${pct ?? 0}%`;
       $(bar).style.background = pct >= 85 ? 'var(--red)' : pct >= 60 ? 'var(--amber)' : 'var(--g)';
       $(lbl).textContent = pct != null ? `${pct}%` : '--%';
+      $(lbl).title = rpm != null ? `${rpm} rpm = ${pct}% of the fan's top speed (~7,900 rpm). The % you set below counts up from the idle speed, so it reads lower.` : '';
     }
     const heat = (el, v, warm, hot) => { el.textContent = v != null ? `${Math.round(v)}°` : '--°'; el.classList.toggle('hot', v >= hot); el.classList.toggle('warm', v >= warm && v < hot); };
     heat($('#cool-ct'), ct, 85, 93); heat($('#cool-gt'), gt, 78, 85);
     $('#cool-cf').textContent = t.cpu?.fanRpm != null ? `${t.cpu.fanRpm} rpm` : '-- rpm';
     $('#cool-gf').textContent = t.gpuFanRpm != null ? `${t.gpuFanRpm} rpm` : '-- rpm';
     const f = t.fans;
-    $('#cool-why').textContent = f?.overridden ? 'overheat protocol has the fans on MAX' : f?.applied === 'curve' && f.cpuPct >= 0 ? `fans at ${f.cpuPct}% / ${f.gpuPct}%` : '';
+    $('#cool-why').textContent = f?.overridden ? 'overheat protocol has the fans on MAX' : f?.applied === 'curve' && f.cpuPct >= 0 ? `CPU fan ${f.cpuPct}% · GPU fan ${f.gpuPct}%` : '';
     markCool();
+    renderWho();
   });
 
   // ---------------- overheat protocol ----------------
@@ -558,7 +637,7 @@
 
   // ---------------- VRAM ----------------
   async function tickVram() {
-    if (HS.view === 'afterburner' && HS.core.state === 'online') {
+    if (abOn() && shown('#vram-list') && HS.core.state === 'online') {
       try {
         const r = await coreCall('vram');
         const g = r.gpu || {};
@@ -634,7 +713,104 @@
     catch (er) { toast(er.message, true); }
   });
   if (hs.remote) $('#ns-key').closest('label')?.classList.add('hidden');
-  else { call('keyGet').then(renderNsKey).catch(() => {}); HS.onView((v) => { if (v === 'afterburner') call('keyGet').then(renderNsKey).catch(() => {}); }); }
+  else { call('keyGet').then(renderNsKey).catch(() => {}); HS.onView((v) => { if (v === 'nexus') call('keyGet').then(renderNsKey).catch(() => {}); }); }
+
+  // Background regulator (HyperCore --regulator): fans + power keep being managed while HYPERSPACE is closed
+  function renderReg(s) {
+    regLast = s; try { renderWho(); } catch {}
+    $$('#reg-on button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'on') === !!s.enabled));
+    $$('#reg-power button').forEach((b) => b.classList.toggle('on', b.dataset.v === s.power));
+    $('#reg-power').classList.toggle('dim', !s.enabled);
+    const lvl = s.level ? ` · power: ${String(s.level).toUpperCase()}` : '';
+    $('#reg-status').textContent = !s.enabled ? 'off: when HYPERSPACE closes, the laptop\'s own firmware runs the fans'
+      : s.running && s.state === 'standby' ? '● running in the background · standing by while HYPERSPACE is open (takes over when you close it)'
+        : s.running && s.state === 'regulating' ? `● running · regulating${s.hot ? ' · OVERHEAT: fans on MAX' : ''}${lvl}${s.note ? ` · ${s.note}` : ''}`
+          : s.running && s.state === 'no-acer' ? `running, but can't reach the Acer fan controls (${s.note || 'unknown'})`
+            : s.task ? 'set up · not running right now (starts at your next sign-in, or within 5 minutes)'
+              : s.canAdmin ? 'setting up the background regulator…' : 'not set up yet: needs admin once (turn on silent admin above, or click ON: Windows asks once)';
+    if (s.running && s.night && s.state === 'regulating') $('#reg-status').textContent += ` · night quiet hours (fans max ${s.quiet?.maxPct}%)`;
+    // night quiet hours, load thresholds, weekly fan check
+    const q = s.quiet || {}, th = s.thresholds || {};
+    const pick = (id, v) => $$(`#${id} button`).forEach((b) => b.classList.toggle('on', b.dataset.v === String(v)));
+    pick('reg-quiet', q.enabled ? 'on' : 'off'); pick('reg-qfrom', q.from); pick('reg-qto', q.to); pick('reg-qmax', q.maxPct);
+    $$('.reg-q').forEach((x) => x.classList.toggle('dim', !q.enabled));
+    pick('reg-qbelow', th.quietBelow); pick('reg-pabove', th.perfAbove);
+    $$('#reg-health button').forEach((b) => { if (b.dataset.v !== 'run') b.classList.toggle('on', (b.dataset.v === 'on') === (s.healthCheck !== false)); });
+    $('#reg-pabove').classList.toggle('dim', s.power !== 'auto');
+    $('#reg-qbelow').classList.toggle('dim', s.power !== 'auto');
+    renderHealth(s.health);
+    renderRegEvents(s.events || []);
+  }
+  const when = (t) => {
+    const d = new Date(t), now = new Date();
+    const hm = d.toTimeString().slice(0, 5);
+    if (d.toDateString() === now.toDateString()) return hm;
+    return `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${hm}`;
+  };
+  function renderHealth(h) {
+    const el = $('#reg-hstatus');
+    if (!h || (!h.last && !h.stopped)) { el.textContent = 'no check yet: the first one becomes this laptop\'s baseline'; el.style.color = ''; return; }
+    const l = h.last;
+    const parts = [];
+    if (l) parts.push(`${l.status === 'warn' ? '⚠' : '✓'} ${new Date(l.t).toLocaleDateString()} · ${l.text}`);
+    if (h.stopped && (!l || h.stopped.t > l.t)) parts.push(`last try ${when(h.stopped.t)}: ${h.stopped.text}`);
+    el.textContent = parts.join(' · ');
+    el.style.color = l?.status === 'warn' ? 'var(--amber, #ffb02e)' : '';
+  }
+  // timeline: what the regulator did while HYPERSPACE was closed (newest first; 8 lines, MORE shows up to 40)
+  const EV_GLYPH = { start: '▸', stop: '■', standby: '⏸', take: '▶', power: '⚡', hot: '▲', cool: '❄', fan: '❋', quiet: '☾', health: '♥', stall: '⚠' };
+  let regEvMore = false;
+  function renderRegEvents(list) {
+    const el = $('#reg-events');
+    if (!list.length) { el.innerHTML = ''; return; }
+    const rows = list.slice().reverse().slice(0, regEvMore ? 40 : 8);
+    el.innerHTML = '<div style="letter-spacing:2px;margin-top:4px">WHILE CLOSED · TIMELINE</div>' + rows.map((e) => {
+      const temps = e.c != null || e.g != null ? ` <span style="opacity:.6">${e.c ?? '--'}/${e.g ?? '--'}°C</span>` : '';
+      const red = e.k === 'hot' || e.k === 'stall' || (e.k === 'health' && /dust|wear/.test(e.v));
+      return `<div style="display:flex;gap:8px${red ? ';color:var(--red, #ff2d55)' : ''}"><span style="min-width:62px;opacity:.75">${esc(when(e.t))}</span><span style="width:14px;text-align:center">${EV_GLYPH[e.k] || '·'}</span><span>${esc(e.v)}${temps}</span></div>`;
+    }).join('') + (list.length > 8 ? `<a href="#" id="reg-ev-more" style="color:inherit;opacity:.8">${regEvMore ? 'LESS' : `MORE (${Math.min(40, list.length)})`}</a>` : '');
+  }
+  $('#reg-events').addEventListener('click', (e) => { if (e.target.id !== 'reg-ev-more') return; e.preventDefault(); regEvMore = !regEvMore; loadReg(); });
+  const regPatch = async (patch, msg) => { try { renderReg(await call('regSet', patch)); if (msg) toast(msg); } catch (er) { toast(er.message, true); } };
+  const segClick = (id, fn) => $(`#${id}`).addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) fn(b.dataset.v, b); });
+  segClick('reg-quiet', (v) => regPatch({ quiet: { enabled: v === 'on' } }, v === 'on' ? 'NIGHT QUIET HOURS ON' : 'NIGHT QUIET HOURS OFF'));
+  segClick('reg-qfrom', (v) => regPatch({ quiet: { from: v } }, `QUIET FROM ${v}`));
+  segClick('reg-qto', (v) => regPatch({ quiet: { to: v } }, `QUIET UNTIL ${v}`));
+  segClick('reg-qmax', (v) => regPatch({ quiet: { maxPct: +v } }, `NIGHT FANS MAX ${v}%`));
+  segClick('reg-qbelow', (v) => regPatch({ thresholds: { quietBelow: +v } }, `QUIET UNDER ${v}% CPU`));
+  segClick('reg-pabove', (v) => regPatch({ thresholds: { perfAbove: +v } }, `PERFORMANCE FROM ${v}% CPU`));
+  segClick('reg-health', async (v, b) => {
+    if (v !== 'run') return regPatch({ healthCheck: v === 'on' }, v === 'on' ? 'WEEKLY FAN CHECK ON' : 'WEEKLY FAN CHECK OFF');
+    if (b.disabled) return;
+    b.disabled = true;
+    $('#reg-hstatus').textContent = 'checking: fans at 30, 60 and 100% for a few seconds each (about 20 s)…';
+    try {
+      const r = await call('regHealthRun');
+      renderReg(r.status);
+      toast(r.result?.status === 'warn' ? 'FAN CHECK: POSSIBLE DUST / FAN WEAR' : r.result?.status === 'stopped' || r.result?.status === 'error' ? `FAN CHECK: ${String(r.result.text || '').toUpperCase()}` : 'FAN CHECK DONE', r.result?.status !== 'ok' && r.result?.status !== 'baseline');
+    } catch (er) { toast(er.message, true); loadReg(); }
+    finally { b.disabled = false; }
+  });
+  const loadReg = () => call('regGet').then(renderReg).catch(() => {});
+  $('#reg-on').addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const enabled = b.dataset.v === 'on';
+    $('#reg-status').textContent = enabled ? 'starting the background regulator…' : 'switching it off…';
+    try { renderReg(await call('regSet', { enabled })); toast(enabled ? 'BACKGROUND REGULATOR ON' : 'BACKGROUND REGULATOR OFF · FIRMWARE RUNS THE FANS WHEN CLOSED'); }
+    catch (er) { toast(er.message, true); }
+  });
+  $('#reg-power').addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    try { renderReg(await call('regSet', { power: b.dataset.v })); toast(`BACKGROUND POWER: ${b.textContent}`); }
+    catch (er) { toast(er.message, true); }
+  });
+  if (hs.remote) {
+    $('#reg-on').closest('.tune')?.querySelectorAll('#reg-on, #reg-power, #reg-status, #reg-events, #reg-quiet, .reg-q, #reg-qbelow, #reg-pabove, #reg-health, #reg-hstatus').forEach((x) => x.classList.add('hidden'));
+    ['reg-quiet', 'reg-qbelow', 'reg-health'].forEach((id) => $(`#${id}`).previousElementSibling?.classList.add('hidden'));
+  }
+  else { loadReg(); HS.onView((v) => { if (v === 'nexus') loadReg(); }); hs.on('core', (s) => { if (s.state === 'online') setTimeout(loadReg, 12000); }); }
 
   $('#core-task').addEventListener('click', async () => {
     const s = await call('coreStatus');
@@ -663,8 +839,9 @@
     } catch { /* core not up yet; the 'core' event retries */ }
   }
   hs.on('core', (s) => { if (s.state === 'online') setTimeout(loadStatus, 300); else renderCorePanel(); });
-  HS.onView((v) => { if (v === 'afterburner') { loadStatus(); setTimeout(() => { drawTrace(); drawFans(); }, 50); } });
-  window.addEventListener('resize', () => { if (HS.view === 'afterburner') { drawTrace(); drawFans(); } });
+  HS.onView((v) => { if (v === 'nexus') { loadStatus(); setTimeout(() => { drawTrace(); drawFans(); }, 50); } });
+  window.addEventListener('resize', () => { if (abOn()) { drawTrace(); drawFans(); } });
+  document.addEventListener('hs-drawer', (e) => { if (e.detail.open && abOn()) setTimeout(() => { drawTrace(); drawFans(); }, 30); });
   call('coreStatus').then((s) => { if (s.state === 'online') loadStatus(); }).catch(() => {}); // core may beat the page
   tickVram();
 })();

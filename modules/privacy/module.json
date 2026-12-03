@@ -1,0 +1,12 @@
+{
+  "id": "privacy",
+  "label": "PRIVACY & NETWORK",
+  "version": "0.0.0",
+  "needsCore": ">=1.0.0",
+  "status": "planned",
+  "tabs": [],
+  "settings": [],
+  "dock": [],
+  "phone": [],
+  "claudeTools": []
+}

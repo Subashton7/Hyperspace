@@ -5,3 +5,12 @@
 .wn-box ul { margin: 0 0 14px; padding: 0; list-style: none; }
 .wn-box li { padding: 4px 0 4px 18px; position: relative; line-height: 1.4; }
 .wn-box li::before { content: '▸'; position: absolute; left: 0; color: var(--g); }
+.wn-chip { margin-right: 6px; color: var(--g); border-color: var(--panel-edge); }
+.wn-slides { min-height: 250px; display: flex; flex-direction: column; }
+.wn-slide { flex: 1; }
+.wn-slide h3 { margin: 0 0 10px; font-family: Orbitron, sans-serif; font-size: 13px; letter-spacing: .14em; color: var(--g-hot); }
+.wn-dots { display: flex; gap: 6px; justify-content: center; margin: 6px 0 12px; }
+.wn-dots i { width: 8px; height: 8px; border: 1px solid var(--g); border-radius: 50%; cursor: pointer; }
+.wn-dots i.on { background: var(--g); box-shadow: 0 0 8px var(--g); }
+.wn-nav { display: flex; gap: 8px; align-items: center; }
+.wn-nav .wn-sp { flex: 1; }

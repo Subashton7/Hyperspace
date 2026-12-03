@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="../node_modules/@fontsource/orbitron/500.css" />
   <link rel="stylesheet" href="../node_modules/@fontsource/orbitron/800.css" />
   <link rel="stylesheet" href="phone.css" />
+  <link rel="stylesheet" href="phone-budget.css" />
   <link rel="stylesheet" href="purple.css" />
 </head>
 <body>
@@ -24,10 +25,20 @@
     <span class="logo">◬</span><b>HYPERSPACE</b>
     <div class="mode" id="mode"><button data-m="laptop">⌨ LAPTOP</button><button data-m="phone">▣ PHONE</button></div>
     <span class="pill vpn" id="top-vpn">VPN …</span>
+    <button class="pill box hidden" id="top-box" title="changes saved on this phone, waiting for the laptop"></button>
     <i class="link" id="top-link" title="link to the laptop"></i>
+    <button class="stat amber" id="top-stat" title="tap for details"><i></i><span>laptop: checking…</span></button>
   </header>
 
   <main>
+    <div class="card away hidden" id="lost">
+      <div class="h">⌨ LAPTOP NOT ANSWERING <button class="x" id="lost-x" aria-label="make smaller">✕</button></div>
+      <div class="lost-t" id="lost-seen"></div>
+      <div class="lost-t" id="lost-why"></div>
+      <div class="lost-t lost-do" id="lost-do"></div>
+      <div class="lost-t dim">What you write here is kept on this phone and sent when the laptop is back.</div>
+      <div class="btns big"><button id="lost-go">⟳ RECONNECT</button></div>
+    </div>
     <!-- MOBILE MODE setup (shown until this phone has the secure, offline-capable app) -->
     <div class="card setup hidden" id="setup"></div>
 
@@ -38,7 +49,6 @@
 
     <!-- HOME: the laptop at a glance -->
     <section class="page" data-page="home">
-      <div class="card away hidden" id="away"><div class="h">⌨ LAPTOP NOT FOUND</div><div class="sub">Open HYPERSPACE on the laptop and join the same Wi-Fi: its stats and controls come back here on their own. Your offline music and the VJ keep working.</div></div>
       <div class="grid" id="home"></div>
     </section>
 
@@ -66,17 +76,203 @@
       <div class="hint">Tap the visuals for the next one, hold for the next colour. Without the mic it pulses to the BPM of what's playing on this phone.</div>
     </section>
 
+    <!-- NOTES: your everyday notes on the laptop (never the journal), read, edit, new pages + a quick note -->
+    <section class="page" data-page="notes">
+      <div class="card">
+        <div class="h">✎ QUICK NOTE <em>adds to "Phone notes"</em></div>
+        <textarea id="qn" class="pn-in" rows="3" maxlength="5000" placeholder="type a note…"></textarea>
+        <div class="btns"><button id="qn-add">ADD NOTE</button></div>
+      </div>
+      <div class="m-bar pn-add"><input id="nq" type="search" placeholder="search your notes" autocomplete="off" /><button id="n-new">+ NEW PAGE</button></div>
+      <div class="hint" id="n-count">loading your notes…</div>
+      <div id="n-list"></div>
+    </section>
+
+    <!-- LISTS: the full TO-DO, kept on the phone (phone-mobile.js) -->
+    <section class="page" data-page="lists">
+      <div class="card">
+        <div class="h">☀ DAILY <em id="l-day"></em></div>
+        <div id="l-daily"></div>
+        <div class="m-bar pn-add"><input id="l-dnew" maxlength="120" placeholder="add a daily habit…" autocomplete="off" /><button id="l-dadd">ADD</button></div>
+      </div>
+      <div class="card">
+        <div class="h">☐ TO-DO <em id="l-n"></em></div>
+        <div class="m-bar pn-add"><input id="l-new" maxlength="300" placeholder="add a to-do…" autocomplete="off" /><button id="l-add">ADD</button></div>
+        <div class="td-opts"><select id="l-cat" title="category"></select><button id="l-star" class="td-starb" title="priority">☆</button>
+          <button class="td-chip" data-q="today">Today</button><button class="td-chip" data-q="tomorrow">Tomorrow</button><button class="td-chip" data-q="week">Next week</button>
+          <input type="datetime-local" id="l-due" title="due date and time" /><button id="l-due-x" class="td-chip hidden" title="no due date">✕</button></div>
+        <div class="td-chips" id="l-chips"></div>
+        <div id="l-tasks"></div>
+        <button class="td-more hidden" id="l-remind">⏰ TURN ON REMINDERS (notifications)</button>
+      </div>
+      <div class="hint" id="l-msg"></div>
+    </section>
+    <div class="sheet pn-sheet hidden" id="td-sheet">
+      <div class="h">✎ TO-DO <em>saved on the phone, synced later</em></div>
+      <input id="td-e-text" class="pn-title" maxlength="300" />
+      <div class="td-task-only td-erow"><select id="td-e-cat"></select><label><input type="checkbox" id="td-e-star" /> ★ priority</label></div>
+      <label class="td-task-only td-erow">⏰ due <input type="datetime-local" id="td-e-due" /></label>
+      <textarea id="td-e-note" class="pn-in td-task-only" rows="4" maxlength="2000" placeholder="note for this to-do…"></textarea>
+      <div class="hint td-daily-only" id="td-e-days"></div>
+      <div class="btns pn-ebar"><button id="td-e-save">SAVE</button><button id="td-e-del" class="bad">DELETE</button><button id="td-e-close">CLOSE</button></div>
+    </div>
+
+    <!-- LIFE: the evening check-in into journal.csv (phone-mobile.js) -->
+    <section class="page" data-page="life">
+      <div class="card">
+        <div class="h">✦ LIFE CHECK-IN <em>only what you fill in is saved</em></div>
+        <label class="lf-row"><b>DAY</b><input type="date" id="lf-date" /></label>
+        <label class="lf-row"><b>SLEEP</b><input type="number" id="lf-sleep" inputmode="decimal" step="0.25" min="0" max="24" placeholder="hours last night" /></label>
+        <div class="lf-row"><b>ENERGY</b><div class="lf-scale" data-scale="energy"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+        <div class="lf-row"><b>MOOD</b><div class="lf-scale" data-scale="mood"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+        <div class="lf-row"><b>FOCUS</b><div class="lf-scale" data-scale="focus"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
+        <div class="lf-row lf-top"><b>HABITS</b><div class="td-chips" id="lf-habits"></div></div>
+        <label class="lf-row"><b>SPEND $</b><input type="number" id="lf-spend" inputmode="decimal" step="0.01" min="0" placeholder="spent today" /></label>
+        <label class="lf-row"><b>CREATIVE</b><input type="number" id="lf-creative" inputmode="numeric" step="1" min="0" max="1440" placeholder="minutes" /></label>
+        <label class="lf-row"><b>NOTES</b><input id="lf-notes" maxlength="500" placeholder="one line, anything notable" /></label>
+        <div class="hint">1 drained … 5 great. Tap a number again to leave it blank (not recorded).</div>
+        <div class="btns"><button id="lf-save">SAVE CHECK-IN</button></div>
+      </div>
+      <div class="card"><div class="h">◷ LAST 7 DAYS</div><div id="lf-recent"></div></div>
+      <div class="hint" id="lf-msg"></div>
+    </section>
+
+    <!-- CLAUDE: your own API key, straight to Anthropic, laptop not needed (phone-mobile.js) -->
+    <section class="page" data-page="claude">
+      <div class="card hidden" id="cl-setup">
+        <div class="h">✧ CLAUDE KEY <em>kept only on this phone</em></div>
+        <p class="hint">Paste your own Anthropic API key (console.anthropic.com › API keys). It goes straight from this phone to Anthropic, never through the laptop. FORGET on the laptop removes it. Best: a key made just for the phone, with a spending limit. Phone lost? Delete the key at console.anthropic.com straight away.</p>
+        <input id="cl-key" class="pn-title" type="password" autocomplete="off" placeholder="sk-ant-…" />
+        <div class="hint" id="cl-keyst"></div>
+        <label class="lf-row"><b>MODEL</b><select id="cl-model"></select></label>
+        <div class="btns"><button id="cl-keysave">SAVE KEY</button><button id="cl-forget" class="bad">REMOVE KEY</button></div>
+      </div>
+      <div id="cl-chat" class="hidden">
+        <div class="m-bar"><span class="grow hint">✧ CLAUDE · your NOTES, LISTS, LIFE, VAULT</span><button id="cl-gear" class="td-chip">⚙</button><button id="cl-new" class="td-chip">NEW CHAT</button></div>
+        <div id="cl-log"></div>
+        <div class="m-bar pn-add cl-bar"><textarea id="cl-in" class="pn-in" rows="2" placeholder="ask Claude…"></textarea><button id="cl-send">SEND</button></div>
+      </div>
+    </section>
+
+    <!-- FILES: Music, Documents, Downloads, Pictures on the laptop: browse, search, open, save, upload (phone-files.js) -->
+    <section class="page" data-page="files">
+      <div class="m-bar pn-add"><input id="fx-q" type="search" placeholder="search every folder…" autocomplete="off" /><button id="fx-up">⇧ UPLOAD</button></div>
+      <input type="file" id="fx-pick" multiple class="hidden" />
+      <input type="file" id="fx-ph-pick" accept="image/*,video/*" multiple class="hidden" />
+      <div class="hint fx-crumb" id="fx-crumb"></div>
+      <!-- PHOTO BACKUP: iPhone photos into Pictures / iPhone Backup (on the main FILES screen) -->
+      <div class="card fx-photo" id="fx-photo">
+        <div class="h">▲ PHOTO BACKUP <em id="fx-ph-sum"></em></div>
+        <div class="fx-ph-st" id="fx-ph-st"></div>
+        <div class="fx-ph-bar hidden" id="fx-ph-bar"><i></i></div>
+        <div class="fx-acts"><button class="hot" id="fx-ph-go">▲ BACK UP PHOTOS</button><button id="fx-ph-auto">⚡ AUTO BACKUP</button></div>
+      </div>
+      <div id="fx-body"></div>
+    </section>
+    <div class="sheet fx-sheet hidden" id="fx-sheet">
+      <div class="h"><span id="fx-s-kind">FILE</span> <button class="x" id="fx-s-x">✕</button></div>
+      <div class="fx-prev" id="fx-prev"></div>
+      <div class="fx-name" id="fx-s-name"></div>
+      <div class="fx-meta" id="fx-s-meta"></div>
+      <div class="fx-acts"><button class="hot" id="fx-open">▶ OPEN</button><button id="fx-save">⇩ SAVE TO PHONE</button><button id="fx-share">⇪ SHARE</button><button id="fx-pin">★ PIN</button><button id="fx-conv" class="hidden">⚙ CONVERT</button><button id="fx-pickone" class="hidden">＋ PICK</button><button id="fx-ren" class="hidden">✎ RENAME</button><button id="fx-mv" class="hidden">⇄ MOVE / COPY</button><button id="fx-edit" class="hidden">≡ EDIT TEXT</button><button id="fx-unzip" class="hidden">⇲ UNZIP</button><button id="fx-del" class="hidden fm-danger">✕ DELETE</button></div>
+    </div>
+
+    <!-- PHOTO BACKUP: setting up the iPhone Shortcut that backs up by itself when the phone starts charging -->
+    <div class="sheet fx-sheet hidden" id="fx-auto">
+      <div class="h">⚡ AUTO BACKUP WHEN CHARGING <button class="x" id="fx-auto-x">✕</button></div>
+      <div id="fx-auto-b"></div>
+    </div>
+
+    <!-- FILE MANAGEMENT (phone-manage.js): SELECT mode's action bar, the RENAME / NEW FOLDER / MOVE-COPY sheet, the text
+         editor, and the UNDO bar after a delete. The laptop does the work; nothing is deleted for good from the phone -->
+    <div class="fm-bar hidden" id="fm-bar">
+      <div class="fm-bh"><b id="fm-count">0 PICKED</b><button id="fm-all">ALL</button><button id="fm-done" aria-label="leave SELECT">✕ DONE</button></div>
+      <div class="fm-acts"><button id="fm-del" class="fm-danger">✕ DELETE</button><button id="fm-mv">⇢ MOVE</button><button id="fm-cp">⧉ COPY</button><button id="fm-ren">✎ RENAME</button><button id="fm-zip">▦ ZIP</button></div>
+    </div>
+    <div class="sheet fx-sheet hidden" id="fm-sheet">
+      <div class="h"><span id="fm-title">FILES</span> <button class="x" id="fm-x">✕</button></div>
+      <div id="fm-b"></div>
+    </div>
+    <div class="sheet pn-sheet hidden" id="fm-edit">
+      <div class="h"><span id="fm-e-st">≡ EDIT</span> <button class="x" id="fm-e-x">✕</button></div>
+      <div class="fx-name" id="fm-e-name"></div>
+      <textarea id="fm-text" class="pn-body" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      <div class="fm-e-note" id="fm-e-note"></div>
+      <div class="btns pn-ebar"><button id="fm-e-save">SAVE ON LAPTOP</button></div>
+    </div>
+    <div class="fm-undo hidden" id="fm-undo"><span id="fm-undo-t"></span><button id="fm-undo-b">↺ UNDO</button></div>
+
+    <!-- JOBS: the laptop does the work (phone-power.js): CLIPBOARD, DOWNLOAD ON LAPTOP, CONVERT & SHRINK, the jobs list -->
+    <section class="page" data-page="jobs">
+      <div class="card away hidden" id="pw-away"><div class="h">⌨ LAPTOP NOT CONNECTED</div><div class="sub fx-wrap">JOBS run on the laptop: open HYPERSPACE there, on home Wi-Fi or Tailscale. The list below is from when it was last here.</div></div>
+      <!-- ONE-TAP: buttons made on the laptop (SETTINGS > GENERAL); the phone only sends which one -->
+      <div class="card" id="pw-btns-card">
+        <div class="h">⚡ ONE-TAP <em id="pw-btn-st"></em></div>
+        <div id="pw-btns" class="pw-btns"></div>
+      </div>
+      <div class="card">
+        <div class="h">⇄ CLIPBOARD <em id="pw-clip-st"></em></div>
+        <div class="sub fx-wrap">The laptop shows a notice each time the phone reads or changes its clipboard.</div>
+        <textarea id="pw-clip" class="pn-in" rows="3" maxlength="100000" placeholder="text or a link…" autocomplete="off"></textarea>
+        <div class="fx-acts pw-acts"><button id="pw-send">⇢ SEND TO LAPTOP</button><button id="pw-open">↗ OPEN ON LAPTOP</button><button id="pw-get">⇠ GET LAPTOP'S</button><button id="pw-copy">⧉ COPY HERE</button></div>
+      </div>
+      <div class="card">
+        <div class="h">⇩ DOWNLOAD ON LAPTOP</div>
+        <div class="m-bar pn-add pw-dl"><input id="pw-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="paste a link to a file…" /><button id="pw-dl">SAVE</button></div>
+        <div class="sub fx-wrap">Saves into Downloads on the laptop. Links to files only, not web pages. Never opened by itself; anything that isn't a plain file type (programs, installers) gets .txt added.</div>
+      </div>
+      <div class="card">
+        <div class="h">⚙ CONVERT &amp; SHRINK <em id="pw-ff"></em></div>
+        <div class="sub fx-wrap">Open a video or a picture in FILES and tap ⚙ CONVERT. For one PDF (or many pictures at once), tap ＋ PICK on each, or ＋ PICK ALL in a folder.</div>
+        <div id="pw-picked"></div>
+        <div class="fx-acts pw-acts"><button id="pw-files">▦ OPEN FILES</button><button id="pw-pick-clear" class="hidden">✕ CLEAR PICKED</button></div>
+      </div>
+      <div class="h fx-h pw-jh">◷ JOBS <em><button id="pw-clear" class="td-chip">CLEAR FINISHED</button></em></div>
+      <div id="pw-jobs"><div class="hint">nothing yet: jobs you start show here, with progress</div></div>
+    </section>
+    <!-- CONVERT one file (from its card in FILES) -->
+    <div class="sheet fx-sheet hidden" id="pw-sheet">
+      <div class="h">⚙ CONVERT <button class="x" id="pw-s-x">✕</button></div>
+      <div class="fx-name" id="pw-s-name"></div>
+      <div id="pw-s-body"></div>
+    </div>
+
+    <!-- MORE: GIG RADAR, VAULT, EXPERTS: read-only copies on the phone (phone-mobile.js) -->
+    <section class="page" data-page="more">
+      <div class="m-bar rd-seg" id="rd-seg"><button data-rd="gig">GIG RADAR</button><button data-rd="vault">VAULT</button><button data-rd="experts">EXPERTS</button></div>
+      <div class="m-bar pn-add"><input id="rd-q" type="search" placeholder="search…" autocomplete="off" /><button id="rd-sync">⟳</button></div>
+      <div class="hint" id="rd-st"></div>
+      <div id="rd-list"></div>
+    </section>
+    <div class="sheet pn-sheet hidden" id="rd-sheet">
+      <div class="h" id="rd-t"></div>
+      <div class="rd-b" id="rd-b"></div>
+      <div class="btns pn-ebar"><button id="rd-close">CLOSE</button></div>
+    </div>
+
+    <!-- INBOX: files sent from any trusted laptop (phone-send.js) -->
+    <section class="page" data-page="inbox">
+      <div class="m-bar rd-seg" id="ib-seg"><button data-ib="files">FILES</button><button data-ib="laptops">LAPTOPS</button><button id="ib-sync">⟳</button></div>
+      <div class="hint" id="ib-st"></div>
+      <div id="ib-list"></div>
+    </section>
+
     <!-- CONTROL: the laptop's switches -->
     <section class="page" data-page="control">
+      <div class="card">
+        <div class="h">▶ NOW ON THE LAPTOP <em id="wm-st"></em></div>
+        <div class="trk" id="wm"></div>
+        <div class="btns big wm-btns"><button data-wm="prev">⏮</button><button data-wm="toggle">⏯</button><button data-wm="next">⏭</button></div>
+      </div>
       <div class="card">
         <div class="h">♫ VOLUME <em id="vol-v"></em></div>
         <input type="range" id="vol" min="0" max="100" />
         <div class="btns"><button id="vol-mute">MUTE</button></div>
       </div>
       <div class="card">
-        <div class="h">▶ WINDOWS MEDIA <em>Spotify, YouTube, any player</em></div>
-        <div class="trk" id="wm"></div>
-        <div class="btns big"><button data-wm="prev">⏮</button><button data-wm="toggle">⏯</button><button data-wm="next">⏭</button></div>
+        <div class="h">☕ STAY REACHABLE <em id="awake-st"></em></div>
+        <div class="sub">Stops the laptop dozing off while it is plugged in, so this phone can still reach it later.</div>
+        <div class="btns"><button id="awake-go">…</button></div>
       </div>
       <div class="card">
         <div class="h">⟁ SHIELD</div>
@@ -90,24 +286,94 @@
         <div class="h">❋ FANS <em id="fan-rpm"></em></div>
         <div class="btns"><button data-fan="auto">AUTO</button><button data-fan="curve">MY CURVE</button><button data-fan="max">MAX</button></div>
       </div>
+      <div class="card" id="reg-card">
+        <div class="h">⟳ WHEN CLOSED <em id="reg-lvl"></em></div>
+        <div class="sub" id="reg-st">…</div>
+        <div class="btns"><button id="reg-pwr">POWER BY LOAD</button></div>
+      </div>
     </section>
   </main>
 
-  <!-- the player: what's playing, on the phone or the laptop -->
+  <!-- the MINI PLAYER: what's playing, on the phone or the laptop. Drag it up (or tap it) for NOW PLAYING -->
   <div class="player hidden" id="player">
+    <div class="p-grab" aria-hidden="true"></div>
     <div class="p-prog" id="p-prog"><i></i></div>
     <div class="p-row">
       <i class="p-art" id="p-art"></i>
       <div class="p-names"><b id="p-title"></b><span id="p-sub"></span></div>
-      <button id="p-prev">⏮</button><button id="p-play" class="play">▶</button><button id="p-next">⏭</button>
+      <button id="p-prev" aria-label="previous">⏮</button><button id="p-play" class="play" aria-label="play or pause">▶</button><button id="p-next" aria-label="next">⏭</button>
     </div>
   </div>
+
+  <!-- NOW PLAYING: the full-screen player. Drag down (or ⌄) to close, swipe the cover for next / previous -->
+  <div class="np" id="np" aria-hidden="true">
+    <div class="np-top" id="np-top">
+      <div class="np-grab"></div>
+      <div class="np-head"><button id="np-x" aria-label="close"><i class="np-chev"></i></button><span id="np-where">NOW PLAYING</span><button id="np-qb" aria-label="up next">☰</button></div>
+    </div>
+    <div class="np-mid">
+      <div class="np-stage" id="np-stage">
+        <svg class="np-geo" viewBox="-50 -50 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="0.35">
+          <circle r="47"/><circle r="16"/><circle cx="16" r="16"/><circle cx="-16" r="16"/><circle cx="8" cy="13.86" r="16"/><circle cx="-8" cy="13.86" r="16"/><circle cx="8" cy="-13.86" r="16"/><circle cx="-8" cy="-13.86" r="16"/>
+          <path d="M0-44L38.1 22-38.1 22Z M0 44L38.1-22-38.1-22Z"/></g></svg>
+        <div class="np-art" id="np-art"><span>✺</span></div>
+      </div>
+      <div class="np-q hidden" id="np-q"><div class="np-qh">UP NEXT <em id="np-qn"></em></div><div class="np-ql" id="np-ql"></div></div>
+    </div>
+    <div class="np-bot">
+      <div class="np-names"><b id="np-title"></b><span id="np-artist"></span><div class="np-chips" id="np-chips"></div></div>
+      <div class="np-seek" id="np-seek"><div class="np-track"><i id="np-fill"></i><b id="np-knob"></b></div></div>
+      <div class="np-times"><span id="np-pos">0:00</span><span id="np-left">-0:00</span></div>
+      <div class="np-ctl">
+        <button id="np-shuf" aria-label="shuffle">⤮</button>
+        <button id="np-prev" aria-label="previous">⏮</button>
+        <button id="np-play" class="play" aria-label="play or pause">▶</button>
+        <button id="np-next" aria-label="next">⏭</button>
+        <button id="np-rep" aria-label="repeat">↻</button>
+      </div>
+      <div class="np-vol" id="np-volrow"><span>🔈</span><input id="np-vol" type="range" min="0" max="100" step="1" aria-label="volume" /><span>🔊</span></div>
+      <div class="np-hint hidden" id="np-volhint">volume: use the phone's side buttons</div>
+    </div>
+  </div>
+  <!-- iPhone haptics: tapping an iOS 18 "switch" checkbox gives a tiny tap (navigator.vibrate doesn't exist there) -->
+  <label class="haptic" id="haptic-l" aria-hidden="true"><input type="checkbox" switch tabindex="-1" /></label>
 
   <!-- SAVE TO FILES: the download link(s), tapped by hand so the browser lets them through -->
   <div class="sheet hidden" id="save-sheet"><div class="h">⇩ SAVE TO FILES <button class="x" id="save-x">✕</button></div><div id="save-body"></div></div>
 
+  <!-- SET PREP: stars, tags and a note for the track playing (phone-prep.js); saved into CRATE on the laptop -->
+  <div class="sheet hidden" id="prep-sheet">
+    <div class="h">✎ SET PREP <button class="x" id="pp-x">✕</button></div>
+    <div class="pp-name" id="pp-name"></div>
+    <div class="pp-stars" id="pp-stars"></div>
+    <div class="h pp-sh">TAGS</div>
+    <div class="pp-tags" id="pp-tags"></div>
+    <div class="m-bar pn-add" style="margin-top:8px"><input id="pp-new" maxlength="24" placeholder="new tag…" autocomplete="off" autocapitalize="off" /><button id="pp-add">＋ TAG</button></div>
+    <div class="h pp-sh">NOTE</div>
+    <textarea id="pp-note" class="pn-in" rows="3" maxlength="2000" placeholder="mix out at the second drop…"></textarea>
+    <div class="pp-st-line" id="pp-st"></div>
+  </div>
+
+  <!-- NOTES: one note, editable (saves to the laptop's NOTES) -->
+  <div class="sheet pn-sheet hidden" id="note-sheet">
+    <div class="h" id="note-h"><span id="note-st">✎ NOTE</span> <span class="pn-jump"><button id="note-top" aria-label="top of the page">▲ TOP</button><button id="note-end" aria-label="bottom of the page">▼ END</button></span> <button class="x" id="note-x">✕</button></div>
+    <input id="note-t" class="pn-title" maxlength="200" placeholder="title" autocomplete="off" />
+    <textarea id="note-body" class="pn-body" spellcheck="true" placeholder="write here…"></textarea>
+    <div class="btns pn-ebar"><button id="note-save">SAVE</button></div>
+  </div>
+
   <!-- MOBILE MODE setup guide, one step per screen -->
   <div class="wiz hidden" id="wiz"></div>
+
+  <!-- MORE: every tab that isn't on the bar (tap MORE or swipe up on the bar; Back or a tap outside closes it) -->
+  <div class="more-drawer hidden" id="more-drawer" role="dialog" aria-label="more tabs">
+    <div class="more-panel">
+      <div class="h">☰ MORE <button class="x" id="more-x" aria-label="close">✕</button></div>
+      <div class="more-grid" id="more-grid"></div>
+    </div>
+  </div>
+  <!-- pull down at the top of a page to sync it (phone-thumb.js) -->
+  <div class="ptr" id="ptr" aria-live="polite"><i></i><span></span></div>
 
   <nav class="tabs" id="tabs"></nav>
   <div id="toast"></div>
@@ -117,6 +383,16 @@
   <script src="vj-themes.js"></script>
   <script src="phone-vj.js"></script>
   <script src="accent.js"></script>
+  <script src="phone-outbox.js"></script>
+  <script src="todo-ops.js"></script>
   <script src="phone.js"></script>
+  <script src="phone-mobile.js"></script>
+  <script src="phone-files.js"></script>
+  <script src="phone-manage.js"></script>
+  <script src="phone-budget.js"></script>
+  <script src="phone-power.js"></script>
+  <script src="phone-prep.js"></script>
+  <script src="phone-send.js"></script>
+  <script src="phone-thumb.js"></script>
 </body>
 </html>

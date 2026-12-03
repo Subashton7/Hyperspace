@@ -6,6 +6,7 @@
 //   'hs-nav-hidden' / 'hs-nav-shown' / 'hs-gaming-tab' (sidebar tiles, applied here).
 // API: window.hsWelcome = { open(opts), apply(answers, opts) }.
 (() => {
+  if (window.hs && hs.liteBoot) return; // LITE launch: this part stays off to save memory (see LOOKS LEVEL in src/main.js)
   'use strict';
   if (window.hs && hs.remote) return;
   const qs = new URLSearchParams(location.search);
@@ -35,7 +36,7 @@
         const v = b.dataset.view;
         if (v === 'settings' || v === 'nexus' || v === 'software') return;
         if (hide.includes(v)) b.classList.add('hidden');
-        else if (show.includes(v)) b.classList.remove('hidden');
+        else if (show.includes(v) && v !== 'games') b.classList.remove('hidden');
       });
     } catch {}
   }
@@ -80,9 +81,8 @@
     T('tiles', () => {
       let hide = [], show = [];
       if (a.uses.length) hide = Object.keys(TILE_USE).filter((v) => !TILE_USE[v].some((u) => a.uses.includes(u)));
-      if (a.uses.includes('gaming')) show = ['games'];
-      ls.set('hs-nav-hidden', JSON.stringify(hide)); ls.set('hs-nav-shown', JSON.stringify(show)); ls.set('hs-gaming-tab', a.uses.includes('gaming') ? '1' : '0');
-      document.querySelectorAll('.side > .nav').forEach((b) => { if (hide.includes(b.dataset.view)) b.classList.add('hidden'); else if (TILE_USE[b.dataset.view]) b.classList.remove('hidden'); if (b.dataset.view === 'games') b.classList.toggle('hidden', !show.length); });
+            ls.set('hs-nav-hidden', JSON.stringify(hide)); ls.set('hs-nav-shown', JSON.stringify(show)); ls.set('hs-gaming-tab', a.uses.includes('gaming') ? '1' : '0');
+      document.querySelectorAll('.side > .nav').forEach((b) => { if (hide.includes(b.dataset.view)) b.classList.add('hidden'); else if (TILE_USE[b.dataset.view]) b.classList.remove('hidden'); if (b.dataset.view === 'games') b.classList.add('hidden'); });
       applyTiles();
     });
     T('start', () => { const f = a.uses.find((u) => START[u]); if (f) ls.set('view', START[f]); });
@@ -130,12 +130,12 @@
   };
   const OPT = {
     vibe: [['serious', '▣', 'SERIOUS', 'Clean and to the point. No jokes.'], ['balanced', '◈', 'BALANCED', 'A little personality, mostly business.'], ['playful', '✦', 'PLAYFUL', 'Matrix flavour, jokes and sparkle.']],
-    uses: [['system', '⎔', 'SYSTEM & TEMPS', 'Stats, fans, power and cleanup'], ['music', '♫', 'MUSIC & DJING', 'Library, player and DJ tools'], ['visuals', '◬', 'VISUALS / VJ', 'Visuals that dance to music'], ['notes', '✎', 'NOTES & JOURNAL', 'Encrypted notebook and diary'], ['todo', '☑', 'TO-DO', 'Lists with categories and dates'], ['gaming', '◉', 'GAMING', 'Shows the games hub in the menu'], ['privacy', '⛨', 'PRIVACY TOOLS', 'Mic and camera shields']],
+    uses: [['system', '⎔', 'SYSTEM & TEMPS', 'Stats, fans, power and cleanup'], ['music', '♫', 'MUSIC & DJING', 'Library, player and DJ tools'], ['visuals', '◬', 'VISUALS / VJ', 'Visuals that dance to music'], ['notes', '✎', 'NOTES & JOURNAL', 'Encrypted notebook and diary'], ['todo', '☑', 'LISTS', 'Lists with categories and dates'], ['gaming', '◉', 'GAMING', 'Shows the games hub in the menu'], ['privacy', '⛨', 'PRIVACY TOOLS', 'Mic and camera shields']],
     anim: [['minimal', '○', 'MINIMAL', 'Calm and quick. Almost no movement, no intro.'], ['nice', '◐', 'NICE', 'Smooth touches, nothing loud.'], ['full', '●', 'FULL SHOW', 'Click bursts, big effects and the full intro.']],
     sound: [['silent', '∅', 'SILENT', 'Startup animation without sound'], ['sound', '♪', 'WITH SOUND', 'A short synthesized chord at startup']],
     help: [['no', '✕', 'NO', 'Stay quiet. No tips, no heat alerts.'], ['few', '◔', 'A FEW', 'Only important things like overheating.'], ['yes', '✓', 'YES', 'Tips, nudges and heat warnings.']],
     dock: [['off', '▭', 'NO THANKS', 'Keep the screen clear'], ['on', '▮', 'YES, SHOW IT', 'Opens at the edge of your screen']],
-    dockmods: [['notes', '✎', 'QUICK NOTE', 'Jot things without opening the app'], ['todo', '☑', 'TO-DO', 'Your list at a glance'], ['stats', '▤', 'STATS', 'Temperatures, CPU, GPU and RAM']],
+    dockmods: [['notes', '✎', 'QUICK NOTE', 'Jot things without opening the app'], ['todo', '☑', 'LISTS', 'Your list at a glance'], ['stats', '▤', 'STATS', 'Temperatures, CPU, GPU and RAM']],
     surprises: [['hide', '∅', 'HIDE THEM', 'Switch hidden extras off'], ['find', '?', 'LET ME FIND THEM', 'Say nothing. Surprise me.'], ['tell', 'i', 'TELL ME ABOUT THEM', 'Show the secrets list in Settings'], ['meet', '☺', 'MEET THE WHITE RABBIT', 'Wake the helper now. Optional.']],
   };
   const T2 = { serious: { find: 'DEFAULT', tell: 'SHOW THE LIST' }, playful: {} }; // reserved for wording tweaks

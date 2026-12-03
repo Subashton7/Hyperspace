@@ -1,0 +1,34 @@
+{
+  "id": "fun",
+  "label": "FUN",
+  "version": "1.0.0",
+  "needsCore": ">=0.33.0",
+  "status": "moved",
+  "description": "The White Rabbit (mascot, burrow, Ctrl+Space assistant, wardrobe), typed easter eggs + Settings > SECRETS, fan-curve eggs, the hacker terminal (Ctrl+6+7), click effects and action animations.",
+  "tabs": [],
+  "css": [
+    "rabbit.css",
+    "eggs.css",
+    "eggs-settings.css",
+    "clickfx.css",
+    "actionfx.css",
+    "twr-settings.css",
+    "hacker.css"
+  ],
+  "js": [
+    "rabbit.js",
+    "eggs.js",
+    "fan-eggs.js",
+    "clickfx.js",
+    "actionfx.js",
+    "hacker.js"
+  ],
+  "settings": [
+    "twr-settings.js",
+    "eggs-settings.js",
+    "settings.js"
+  ],
+  "dock": [],
+  "phone": [],
+  "claudeTools": []
+}

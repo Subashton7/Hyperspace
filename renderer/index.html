@@ -4,30 +4,30 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#000400" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: hsmedia: https://*.sndcdn.com; media-src 'self' hsmedia:; connect-src 'self' hsmedia:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: hsmedia: https://*.sndcdn.com; media-src 'self' hsmedia:; connect-src 'self' hsmedia:; frame-src http://127.0.0.1:8795 http://127.0.0.1:8796 http://127.0.0.1:8797 http://127.0.0.1:8805 http://127.0.0.1:8810" /><!-- frame-src: only the private MARKETS (8795), LIFE (8796) REEL EDITOR (8797), VIDEO BENCH (8805) and X-RAY (8810) addons' local servers (personal/) -->
   <title>HYPERSPACE</title>
   <link rel="stylesheet" href="../node_modules/@fontsource/share-tech-mono/index.css" />
   <link rel="stylesheet" href="../node_modules/@fontsource/orbitron/500.css" />
   <link rel="stylesheet" href="../node_modules/@fontsource/orbitron/800.css" />
+  <link rel="stylesheet" href="fonts/fonts.css" />
+  <script src="fontpick.js"></script>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="modules.css" />
   <link rel="stylesheet" href="crate.css" />
 <link rel="stylesheet" href="notes.css" />
 <link rel="stylesheet" href="bujo.css" />
+<link rel="stylesheet" href="claude.css" />
+<link rel="stylesheet" href="claude-prompter.css" />
 <link rel="stylesheet" href="todo.css" />
-<link rel="stylesheet" href="games.css" />
-<link rel="stylesheet" href="gamehub.css" />
   <link rel="stylesheet" href="hardware.css" />
+  <link rel="stylesheet" href="deepscan.css" />
+  <link rel="stylesheet" href="route-map.css" />
 <link rel="stylesheet" href="purple.css" />
-<link rel="stylesheet" href="rabbit.css" />
-<link rel="stylesheet" href="eggs.css" />
-<link rel="stylesheet" href="eggs-settings.css" />
-<link rel="stylesheet" href="clickfx.css" />
-<link rel="stylesheet" href="actionfx.css" />
-<link rel="stylesheet" href="twr-settings.css" />
-<link rel="stylesheet" href="hacker.css" />
+<link rel="stylesheet" href="sigil.css" />
 <link rel="stylesheet" href="whatsnew.css" />
 <link rel="stylesheet" href="welcome.css" />
+<link rel="stylesheet" href="layout.css" />
+<link rel="stylesheet" href="pixelfx.css" />
 </head>
 <body data-fx="high" class="booting">
   <div id="intro">
@@ -50,6 +50,7 @@
 
   <header class="titlebar">
     <div class="brand">
+      <img class="brand-logo" src="icons/subashton-logo-hd.png" width="46" height="46" alt="SUBASHTON" draggable="false" />
       <svg class="brand-sigil" viewBox="-50 -50 100 100" aria-hidden="true">
         <g fill="none" stroke="currentColor" stroke-width="2.2">
           <circle r="16"/><circle cx="16" r="16"/><circle cx="-16" r="16"/>
@@ -70,7 +71,7 @@
       <button id="widgets-btn" class="chip" title="Add, move and remove widget cards on any page">⊞ WIDGETS</button>
       <button id="link-btn" class="chip" title="Control HYPERSPACE from your phone">⌬ LINK</button>
       <button id="fx-btn" class="chip" title="Background effects: HIGH (everything) → LOW (rain only) → OFF">FX: HIGH</button>
-      <button id="lite-btn" class="chip" title="Lite mode">LITE: AUTO</button>
+      <button id="lite-btn" class="chip" title="Looks level">LOOKS: AUTO</button>
       <button id="find-btn" class="chip" title="Find any page or feature (Ctrl+F)">⌕ FIND</button>
       <button class="wbtn" data-win="min" title="Minimize">—</button>
       <button class="wbtn" data-win="max" title="Maximize">▢</button>
@@ -81,13 +82,13 @@
   <div class="tabstrip" id="tabstrip"></div>
 
   <nav class="side">
-    <button class="nav active" data-view="nexus" title="OPERATIONS: live stats, mic & camera shields, RAM cleanup">
+    <button class="nav active" data-view="nexus" title="OPERATIONS: live stats, temps and fans, mic & camera shields, cooling, power modes, USB">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><polygon points="0,-10 8.7,-5 8.7,5 0,10 -8.7,5 -8.7,-5"/><polygon points="0,-10 8.7,5 -8.7,5"/><polygon points="0,10 8.7,-5 -8.7,-5"/><circle r="2.2"/></g></svg>
       <span>OPERATIONS</span>
     </button>
-    <button class="nav" data-view="afterburner" title="FANS: cooling, temperatures, power modes">
+    <button class="nav hidden" data-view="afterburner" title="HARDWARE now lives inside OPERATIONS (this hidden button just redirects)">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><path d="M0,-10 C6,-4 7,2 0,10 C-7,2 -6,-4 0,-10Z"/><path d="M0,-3 C3,0 3,4 0,7 C-3,4 -3,0 0,-3Z"/><circle r="10.5" stroke-dasharray="2 3"/></g></svg>
-      <span>FANS</span>
+      <span>HARDWARE</span>
     </button>
     <button class="nav hidden" data-view="vj" title="VJ now lives in CRATE > VJ (visuals that dance to your music)">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.1"><circle r="4"/><circle cx="4" r="4"/><circle cx="-4" r="4"/><circle cx="2" cy="3.46" r="4"/><circle cx="-2" cy="3.46" r="4"/><circle cx="2" cy="-3.46" r="4"/><circle cx="-2" cy="-3.46" r="4"/><circle r="10"/></g></svg>
@@ -96,10 +97,6 @@
     <button class="nav" data-view="crate" title="MUSIC: library, player/DJ and VJ in one place">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle r="10"/><circle r="6.2"/><circle r="2.2"/><path d="M0,-10 A10,10 0 0 1 10,0" stroke-width="2.2"/><path d="M-6.2,0 A6.2,6.2 0 0 1 0,-6.2" stroke-width="1.8"/></g></svg>
       <span>MUSIC</span>
-    </button>
-    <button class="nav" data-view="gamehub" title="GAMING: your games, game mode, playtime, performance overlay, controller tester">
-      <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M-6,-5 H6 C10,-5 11,3 9,6 C7.5,8 5,6 4,3 H-4 C-5,6 -7.5,8 -9,6 C-11,3 -10,-5 -6,-5Z"/><path d="M-6,-1.5 V1.5 M-7.5,0 H-4.5"/><circle cx="5" cy="-1" r="1" fill="currentColor"/><circle cx="7" cy="1.2" r="1" fill="currentColor"/></g></svg>
-      <span>GAMING</span>
     </button>
     <button class="nav moved hidden" data-view="router" title="FILE ROUTER: auto-sorts new downloads into folders">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M-10,0 H-3 M-3,0 C2,0 2,-7 9,-7 M-3,0 C2,0 2,7 9,7 M-3,0 H9"/><path d="M6,-9.5 L9,-7 L6,-4.5 M6,4.5 L9,7 L6,9.5 M6,-2.5 L9,0 L6,2.5"/></g></svg>
@@ -113,13 +110,13 @@
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><path d="M-7,-10 H5 L8,-7 V10 H-7 Z"/><path d="M-4,-5 H4 M-4,-1 H4 M-4,3 H1"/><circle cx="5" cy="6" r="2.4"/><path d="M5,3.6 V2.5"/></g></svg>
       <span>NOTES</span>
     </button>
-    <button class="nav" data-view="todo" title="TO-DO: your personal list, in categories">
-      <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><polygon points="0,-10 8.7,-5 8.7,5 0,10 -8.7,5 -8.7,-5"/><path d="M-4,0 L-1,3 L5,-4" stroke-width="1.6"/></g></svg>
-      <span>TO-DO</span>
+    <button class="nav" data-view="claude" title="CLAUDE: chat with Claude (API, your Console credit) or run Claude Code in your project folders">
+      <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M0,-10 L1.6,-3.2 L8.5,-6.5 L4.2,-1 L10,0 L4.2,1 L8.5,6.5 L1.6,3.2 L0,10 L-1.6,3.2 L-8.5,6.5 L-4.2,1 L-10,0 L-4.2,-1 L-8.5,-6.5 L-1.6,-3.2Z"/><circle r="1.4" fill="currentColor"/></g></svg>
+      <span>CLAUDE</span>
     </button>
-    <button class="nav hidden" data-view="games" title="GAMES (opened from Settings)">
-      <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><rect x="-9" y="-7" width="11" height="15" rx="1.5" transform="rotate(-12)"/><rect x="-2" y="-8" width="11" height="15" rx="1.5" transform="rotate(10)"/><path d="M3.5,-2 l2,3 -2,3 -2,-3z"/></g></svg>
-      <span>GAMES</span>
+    <button class="nav" data-view="todo" title="LISTS: your lists in categories, plus daily repeating items">
+      <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><polygon points="0,-10 8.7,-5 8.7,5 0,10 -8.7,5 -8.7,-5"/><path d="M-4,0 L-1,3 L5,-4" stroke-width="1.6"/></g></svg>
+      <span>LISTS</span>
     </button>
     <button class="nav sealed hidden" data-view="software" title="Software (coming)">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><rect x="-8" y="-8" width="16" height="16" transform="rotate(45)"/><rect x="-8" y="-8" width="16" height="16"/><circle r="3"/></g></svg>
@@ -128,10 +125,6 @@
     <button class="nav moved hidden" data-view="hardware" title="HARDWARE: every USB port, hub and device, with power and speed">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle r="9"/><circle r="5"/><path d="M0,-12V-5M0,5V12M-12,0H-5M5,0H12"/></g></svg>
       <span>HARDWARE</span>
-    </button>
-    <button class="nav" data-view="ai" title="AI: the experts, and room for future AI tools">
-      <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><rect x="-6" y="-6" width="12" height="12" rx="2"/><path d="M-3,-1 L0,-4 L3,-1 M-3,3 H3"/><path d="M-3,-9.5 V-6 M3,-9.5 V-6 M-3,6 V9.5 M3,6 V9.5 M-9.5,-3 H-6 M-9.5,3 H-6 M6,-3 H9.5 M6,3 H9.5"/></g></svg>
-      <span>AI</span>
     </button>
     <button class="nav" data-view="settings" title="Settings: background artifacts, startup, keys, CRATE">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle r="3.4"/><path d="M0,-10.5V-7M0,7V10.5M-10.5,0H-7M7,0H10.5M-7.4,-7.4L-5,-5M5,5L7.4,7.4M-7.4,7.4L-5,5M5,-5L7.4,-7.4"/><circle r="7" stroke-dasharray="2.2 2"/></g></svg>
@@ -143,6 +136,36 @@
   <main>
     <!-- ============ NEXUS ============ -->
     <section class="view scroll active" id="view-nexus">
+      <!-- RIGHT NOW: one plain sentence, big live tiles (last 60 s) and what's using the computer, grouped by app (renderer/opsinfo.js) -->
+      <section class="ops-now" id="ops-now">
+        <div class="on-head">
+          <span class="on-pill" id="on-pill">…</span>
+          <div class="on-text">
+            <div class="on-line" id="on-line">Reading your computer…</div>
+            <div class="on-sub" id="on-sub">&nbsp;</div>
+          </div>
+          <button class="on-free" id="on-free" title="Ask Windows to hand back memory that apps are holding but not using. Nothing gets closed."><b id="ofr-label">⟲ FREE UP RAM</b><span id="ofr-sub">&nbsp;</span></button>
+          <button class="on-shield" id="on-shield" title="Mic and camera: SEALED means blocked · click for the shield">MIC -- · CAM --</button>
+        </div>
+        <div class="on-tiles" id="on-tiles">
+          <button class="ont" data-k="cpu" title="How busy the processor is · click for the plain-English details"><span class="ont-top"><em>CPU</em><span class="ont-word" id="ont-cpu-word">&nbsp;</span></span><b class="ont-big" id="ont-cpu">--</b><span class="ont-sub" id="ont-cpu-sub">&nbsp;</span><canvas class="ont-spark" id="ont-cpu-spark"></canvas></button>
+          <button class="ont" data-k="ram" title="How full the memory (RAM) is · click for the plain-English details"><span class="ont-top"><em>MEMORY</em><span class="ont-word" id="ont-ram-word">&nbsp;</span></span><b class="ont-big" id="ont-ram">--</b><span class="ont-sub" id="ont-ram-sub">&nbsp;</span><canvas class="ont-spark" id="ont-ram-spark"></canvas></button>
+          <button class="ont" data-k="gpu" title="How busy the graphics chip is · click for clocks and watts"><span class="ont-top"><em>GPU</em><span class="ont-word" id="ont-gpu-word">&nbsp;</span></span><b class="ont-big" id="ont-gpu">--</b><span class="ont-sub" id="ont-gpu-sub">&nbsp;</span><canvas class="ont-spark" id="ont-gpu-spark"></canvas></button>
+          <button class="ont" data-k="disk" title="How much of the time the drive is busy reading or writing · click for the live graphs"><span class="ont-top"><em>DISK</em><span class="ont-word" id="ont-disk-word">&nbsp;</span></span><b class="ont-big" id="ont-disk">--</b><span class="ont-sub" id="ont-disk-sub">&nbsp;</span><canvas class="ont-spark" id="ont-disk-spark"></canvas></button>
+          <button class="ont" data-k="net" title="Download and upload right now · click for Wi-Fi, ping and more"><span class="ont-top"><em>NETWORK</em><span class="ont-word" id="ont-net-word">&nbsp;</span></span><b class="ont-big" id="ont-net">--</b><span class="ont-sub" id="ont-net-sub">&nbsp;</span><canvas class="ont-spark" id="ont-net-spark"></canvas></button>
+          <button class="ont" data-k="temp" title="Processor and graphics temperatures · click for the temperature history"><span class="ont-top"><em>TEMPS</em><span class="ont-word" id="ont-temp-word">&nbsp;</span></span><b class="ont-big" id="ont-temp">--</b><span class="ont-sub" id="ont-temp-sub">&nbsp;</span><canvas class="ont-spark" id="ont-temp-spark"></canvas></button>
+          <button class="ont" data-k="pwr" title="Battery and power mode · click for USB &amp; POWER"><span class="ont-top"><em>POWER</em><span class="ont-word" id="ont-pwr-word">&nbsp;</span></span><b class="ont-big" id="ont-pwr">--</b><span class="ont-sub" id="ont-pwr-sub">&nbsp;</span><canvas class="ont-spark" id="ont-pwr-spark"></canvas></button>
+        </div>
+        <div class="panel ops-apps" id="panel-ops-apps">
+          <div class="panel-head"><span class="glyph">⌬</span> WHAT'S USING IT <span class="hint" title="Every process of the same app added together, like Task Manager's Processes tab">apps, grouped like Task Manager · hover a row for ✕ close</span>
+            <div class="seg small" id="ops-apps-sort" title="Sort by"><button data-v="cpu" class="on">CPU</button><button data-v="mem">RAM</button><button data-v="gpu">GPU</button></div>
+          </div>
+          <div class="ops-apps-list" id="ops-apps-list"><div class="dim" style="padding:12px 14px">reading…</div></div>
+          <button class="oa-more" id="ops-apps-more">SHOW MORE APPS ▾</button>
+          <div class="oa-grip" id="ops-apps-grip" title="Drag up or down to make this list smaller or bigger · double-click to reset"></div>
+        </div>
+      </section>
+      <div class="ops-morehead" id="ops-morehead"><span class="glyph">▾</span> MORE <em>mic &amp; camera shield · live graphs · every single process · hardware controls</em></div>
       <div class="nexus-grid">
         <div class="panel shield">
           <div class="panel-head"><span class="glyph">⟁</span> SENSORY SHIELD <span class="hint" title="Ctrl+Alt+Shift+M toggles mic · Ctrl+Alt+Shift+C toggles camera">C+A+S · M / C</span></div>
@@ -186,7 +209,7 @@
             <button class="chip mini right" id="radar-btn" title="Switch disk/network between line graphs and radar">MODE: GRAPH</button>
           </div>
           <div class="vital" data-k="cpu"><div class="v-top"><span>CPU</span><b id="v-cpu">--</b></div><canvas class="spark"></canvas><div class="v-sub" id="v-cpu-sub">&nbsp;</div></div>
-          <div class="vital" data-k="mem"><div class="v-top"><span>MEMORY <button class="vac-btn" id="vac-btn">⟲ VACUUM</button></span><b id="v-mem">--</b></div><canvas class="spark"></canvas><div class="v-sub" id="v-mem-sub">&nbsp;</div></div>
+          <div class="vital" data-k="mem"><div class="v-top"><span>MEMORY <button class="vac-btn" id="vac-btn">⟲ FREE UP RAM</button></span><b id="v-mem">--</b></div><canvas class="spark"></canvas><div class="v-sub" id="v-mem-sub">&nbsp;</div></div>
           <div class="vital" data-k="gpu"><div class="v-top"><span>GPU 3D</span><b id="v-gpu">--</b></div><canvas class="spark"></canvas><div class="v-sub" id="v-gpu-sub">&nbsp;</div></div>
           <div class="vital" data-k="disk"><div class="v-top"><span>DISK</span><b id="v-disk">--</b></div><canvas class="spark"></canvas><div class="v-sub" id="v-disk-sub">&nbsp;</div></div>
           <div class="vital" data-k="net"><div class="v-top"><span>NETWORK</span><b id="v-net">--</b></div><canvas class="spark"></canvas><div class="v-sub" id="v-net-sub">&nbsp;</div></div>
@@ -223,46 +246,11 @@
           </div>
         </div>
       </div>
-    </section>
 
-    <!-- ============ AFTERBURNER ============ -->
-    <section class="view scroll" id="view-afterburner">
-      <div class="ab-grid">
-        <div class="panel ab-read">
-          <div class="panel-head"><span class="glyph">◈</span> READOUTS <span class="hint" id="ab-core-badge">core offline</span></div>
-          <div class="tiles">
-            <div class="tile-group" id="ab-cpu-name">CPU</div>
-            <div class="tile" data-t="cpuClock"><span>CLOCK</span><b>--</b><i>MHz</i></div>
-            <div class="tile" data-t="cpuTemp"><span>TEMP</span><b>--</b><i>°C</i></div>
-            <div class="tile" data-t="cpuPower"><span>POWER</span><b>--</b><i>W</i></div>
-            <div class="tile" data-t="cpuVolt"><span>VOLTAGE</span><b>--</b><i>V</i></div>
-            <div class="tile" data-t="cpuFan"><span>FAN</span><b>--</b><i>RPM</i></div>
-            <div class="tile" data-t="cpuUtil"><span>LOAD</span><b>--</b><i>%</i></div>
-            <div class="tile-group" id="ab-gpu-name">GPU</div>
-            <div class="tile" data-t="gpuClock"><span>CORE</span><b>--</b><i>MHz</i></div>
-            <div class="tile" data-t="gpuMem"><span>MEMORY</span><b>--</b><i>MHz</i></div>
-            <div class="tile" data-t="gpuTemp"><span>TEMP</span><b>--</b><i>°C</i></div>
-            <div class="tile" data-t="gpuPower"><span>POWER</span><b>--</b><i>W</i></div>
-            <div class="tile" data-t="gpuVolt"><span>VOLTAGE</span><b>--</b><i>V</i></div>
-            <div class="tile" data-t="gpuFan"><span>FAN</span><b>--</b><i>RPM</i></div>
-          </div>
-          <div class="ab-note" id="ab-throttle">&nbsp;</div>
-        </div>
-
-        <div class="panel ab-graph">
-          <div class="panel-head"><span class="glyph">⟿</span> TELEMETRY TRACE <div class="series" id="ab-series"></div></div>
-          <div class="canvas-box trace-box"><canvas id="ab-graph"></canvas></div>
-        </div>
-
-        <div class="panel ab-thermal">
-          <div class="panel-head"><span class="glyph">♨</span> THERMAL HISTORY <span class="hint" id="th-span">—</span>
-            <div class="series" id="th-series"></div>
-            <div class="seg small" id="th-range"><button data-v="5m">5 MIN</button><button data-v="30m">30 MIN</button><button data-v="2h">2 H</button><button data-v="6h">6 H</button><button data-v="12h">12 H</button></div>
-          </div>
-          <div class="canvas-box th-box"><canvas id="th-graph"></canvas></div>
-          <div class="th-stats" id="th-stats"></div>
-        </div>
-
+      <!-- HARDWARE (was its own tab): quick controls always on screen, the rest opens from the button bar -->
+      <div class="ops-deck" id="ab-zone">
+        <div class="od-title"><span class="glyph">✧</span> HARDWARE <span class="hint">quick controls here · the buttons open the deep panels</span></div>
+        <div class="od-quick">
         <div class="panel ab-modes">
           <div class="panel-head"><span class="glyph">✦</span> MODES</div>
           <div class="presets">
@@ -272,25 +260,6 @@
           </div>
           <div class="preset-desc" id="preset-desc">hover a mode to see exactly what it changes</div>
         </div>
-
-        <div class="panel ab-tune">
-          <div class="panel-head"><span class="glyph">⚙</span> TUNING</div>
-          <div class="tune">
-            <label>WINDOWS POWER MODE</label>
-            <div class="seg" data-key="overlay"><button data-v="efficiency">EFFICIENCY</button><button data-v="balanced">BALANCED</button><button data-v="performance">PERFORMANCE</button></div>
-            <label class="acer-only">ACER THERMAL PROFILE</label>
-            <div class="seg acer-only" data-key="acerProfile"><button data-v="eco">ECO</button><button data-v="quiet">QUIET</button><button data-v="balanced">BAL</button><button data-v="performance">PERF</button><button data-v="turbo">TURBO</button></div>
-            <label>CPU MAX STATE <b id="tv-cpuMax">--</b> <em class="dim">below 50% everything gets slow</em></label>
-            <input type="range" class="slider" id="t-cpuMax" min="30" max="100" step="1" />
-            <label>CPU TURBO BOOST</label>
-            <div class="seg" data-key="boost"><button data-v="0">OFF</button><button data-v="1">ON</button><button data-v="2">AGGRESSIVE</button><button data-v="3">EFFICIENT</button></div>
-            <label>GPU CORE CLOCK CAP <b id="tv-gpuMax">--</b> <button class="chip mini" id="t-gpuReset">UNLOCK</button></label>
-            <input type="range" class="slider" id="t-gpuMax" min="300" max="2100" step="15" />
-            <label>GPU MEMORY CLOCK CAP <b id="tv-memMax">--</b> <button class="chip mini" id="t-memReset">UNLOCK</button></label>
-            <input type="range" class="slider" id="t-memMax" min="405" max="6001" step="50" />
-          </div>
-        </div>
-
         <div class="panel ab-cool no-acer-only">
           <div class="panel-head"><span class="glyph">❋</span> COOLING</div>
           <p class="dim" style="padding:14px">Fan control works on Acer Nitro and Predator laptops. On this PC the fans stay with Windows and the maker's own app, and HYPERSPACE still shows temperatures and load.</p>
@@ -320,7 +289,74 @@
             <label>GPU FAN <b id="cool-mgv">--%</b></label><input type="range" class="slider" id="cool-mg" min="0" max="100" step="5" />
           </div>
         </div>
-
+        </div>
+        <div class="od-bar" id="od-bar">
+        <button class="od-btn" data-drawer="readouts" aria-expanded="false"><span class="glyph">◈</span><b>READOUTS</b><em>clocks · watts · volts · trace</em></button>
+        <button class="od-btn" data-drawer="thermal" aria-expanded="false"><span class="glyph">♨</span><b>THERMALS</b><em>temperature history</em></button>
+        <button class="od-btn" data-drawer="tuning" aria-expanded="false"><span class="glyph">⚙</span><b>TUNING</b><em>power mode · boost · clock caps</em></button>
+        <button class="od-btn acer-only" data-drawer="curves" aria-expanded="false"><span class="glyph">❋</span><b>FAN CURVES</b><em>draw your own</em></button>
+        <button class="od-btn" data-drawer="heat" aria-expanded="false"><span class="glyph">☢</span><b>OVERHEAT</b><em>alarm + safety net</em></button>
+        <button class="od-btn" data-drawer="vram" aria-expanded="false"><span class="glyph">▣</span><b>VRAM</b><em>graphics memory hogs</em></button>
+        <button class="od-btn" data-drawer="core" aria-expanded="false"><span class="glyph">⌘</span><b>HYPERCORE</b><em>helper · regulator · startup</em></button>
+        <button class="od-btn" data-drawer="details" aria-expanded="false"><span class="glyph">◎</span><b>PLAIN ENGLISH</b><em>RAM · CPU · network, explained</em></button>
+        <button class="od-btn od-usb" data-go="hardware"><span class="glyph">⏚</span><b>USB &amp; POWER</b><em>ports · battery · devices</em></button>
+        </div>
+        <div class="ops-drawer od-two" data-drawer="readouts" hidden>
+        <div class="panel ab-read">
+          <div class="panel-head"><span class="glyph">◈</span> READOUTS <span class="hint" id="ab-core-badge">core offline</span></div>
+          <div class="tiles">
+            <div class="tile-group" id="ab-cpu-name">CPU</div>
+            <div class="tile" data-t="cpuClock"><span>CLOCK</span><b>--</b><i>MHz</i></div>
+            <div class="tile" data-t="cpuTemp"><span>TEMP</span><b>--</b><i>°C</i></div>
+            <div class="tile" data-t="cpuPower"><span>POWER</span><b>--</b><i>W</i></div>
+            <div class="tile" data-t="cpuVolt"><span>VOLTAGE</span><b>--</b><i>V</i></div>
+            <div class="tile" data-t="cpuFan"><span>FAN</span><b>--</b><i>RPM</i></div>
+            <div class="tile" data-t="cpuUtil"><span>LOAD</span><b>--</b><i>%</i></div>
+            <div class="tile-group" id="ab-gpu-name">GPU</div>
+            <div class="tile" data-t="gpuClock"><span>CORE</span><b>--</b><i>MHz</i></div>
+            <div class="tile" data-t="gpuMem"><span>MEMORY</span><b>--</b><i>MHz</i></div>
+            <div class="tile" data-t="gpuTemp"><span>TEMP</span><b>--</b><i>°C</i></div>
+            <div class="tile" data-t="gpuPower"><span>POWER</span><b>--</b><i>W</i></div>
+            <div class="tile" data-t="gpuVolt"><span>VOLTAGE</span><b>--</b><i>V</i></div>
+            <div class="tile" data-t="gpuFan"><span>FAN</span><b>--</b><i>RPM</i></div>
+          </div>
+          <div class="ab-note" id="ab-throttle">&nbsp;</div>
+        </div>
+        <div class="panel ab-graph">
+          <div class="panel-head"><span class="glyph">⟿</span> TELEMETRY TRACE <div class="series" id="ab-series"></div></div>
+          <div class="canvas-box trace-box"><canvas id="ab-graph"></canvas></div>
+        </div>
+        </div>
+        <div class="ops-drawer" data-drawer="thermal" hidden>
+        <div class="panel ab-thermal">
+          <div class="panel-head"><span class="glyph">♨</span> THERMAL HISTORY <span class="hint" id="th-span">—</span>
+            <div class="series" id="th-series"></div>
+            <div class="seg small" id="th-range"><button data-v="5m">5 MIN</button><button data-v="30m">30 MIN</button><button data-v="2h">2 H</button><button data-v="6h">6 H</button><button data-v="12h">12 H</button></div>
+          </div>
+          <div class="canvas-box th-box"><canvas id="th-graph"></canvas></div>
+          <div class="th-stats" id="th-stats"></div>
+        </div>
+        </div>
+        <div class="ops-drawer" data-drawer="tuning" hidden>
+        <div class="panel ab-tune">
+          <div class="panel-head"><span class="glyph">⚙</span> TUNING</div>
+          <div class="tune">
+            <label>WINDOWS POWER MODE</label>
+            <div class="seg" data-key="overlay"><button data-v="efficiency">EFFICIENCY</button><button data-v="balanced">BALANCED</button><button data-v="performance">PERFORMANCE</button></div>
+            <label class="acer-only">ACER THERMAL PROFILE</label>
+            <div class="seg acer-only" data-key="acerProfile"><button data-v="eco">ECO</button><button data-v="quiet">QUIET</button><button data-v="balanced">BAL</button><button data-v="performance">PERF</button><button data-v="turbo">TURBO</button></div>
+            <label>CPU MAX STATE <b id="tv-cpuMax">--</b> <em class="dim">below 50% everything gets slow</em></label>
+            <input type="range" class="slider" id="t-cpuMax" min="30" max="100" step="1" />
+            <label>CPU TURBO BOOST</label>
+            <div class="seg" data-key="boost"><button data-v="0">OFF</button><button data-v="1">ON</button><button data-v="2">AGGRESSIVE</button><button data-v="3">EFFICIENT</button></div>
+            <label>GPU CORE CLOCK CAP <b id="tv-gpuMax">--</b> <button class="chip mini" id="t-gpuReset">UNLOCK</button></label>
+            <input type="range" class="slider" id="t-gpuMax" min="300" max="2100" step="15" />
+            <label>GPU MEMORY CLOCK CAP <b id="tv-memMax">--</b> <button class="chip mini" id="t-memReset">UNLOCK</button></label>
+            <input type="range" class="slider" id="t-memMax" min="405" max="6001" step="50" />
+          </div>
+        </div>
+        </div>
+        <div class="ops-drawer acer-only" data-drawer="curves" hidden>
         <div class="panel ab-fans acer-only">
           <div class="panel-head"><span class="glyph">❋</span> FAN CURVES <span class="hint">advanced</span>
             <div class="seg small right" id="fan-mode"><button data-v="auto">AUTO</button><button data-v="curve">CURVE</button><button data-v="max">MAX</button></div>
@@ -332,7 +368,8 @@
           <div class="canvas-box fan-box"><canvas id="fan-graph"></canvas></div>
           <div class="ab-note" id="fan-note">drag the glowing nodes · curve applies when mode = CURVE</div>
         </div>
-
+        </div>
+        <div class="ops-drawer" data-drawer="heat" hidden>
         <div class="panel ab-heat">
           <div class="panel-head"><span class="glyph">☢</span> OVERHEAT PROTOCOL <label class="switch right"><input type="checkbox" id="oh-enabled" /><span></span></label></div>
           <div class="tune">
@@ -345,13 +382,15 @@
             <button class="act" id="oh-sim">SIMULATE ALARM</button>
           </div>
         </div>
-
+        </div>
+        <div class="ops-drawer" data-drawer="vram" hidden>
         <div class="panel ab-vram">
           <div class="panel-head"><span class="glyph">▣</span> VRAM HOGS <span class="hint" id="vram-total">—</span></div>
           <div class="vram-meter"><i id="vram-fill"></i></div>
           <div class="vram-list" id="vram-list"></div>
         </div>
-
+        </div>
+        <div class="ops-drawer" data-drawer="core" hidden>
         <div class="panel ab-core">
           <div class="panel-head"><span class="glyph">⌘</span> HYPERCORE</div>
           <div class="core-rows" id="core-rows"></div>
@@ -360,7 +399,22 @@
             <div class="seg small" id="render-gpu"><button data-v="integrated">INTEGRATED · BATTERY</button><button data-v="nvidia">GRAPHICS CARD · SMOOTH</button><button data-v="safe">NO GPU · SAFE</button></div>
             <label>STARTUP ANIMATION</label>
             <div class="seg small" id="intro-mode"><button data-v="full">FULL</button><button data-v="silent">SILENT</button><button data-v="off">OFF</button><button data-v="replay">▶ REPLAY</button></div>
-            <label class="acer-only">NITROSENSE KEY <em>the key above the numpad</em></label>
+            <label class="acer-only">KEEP REGULATING WHEN HYPERSPACE IS CLOSED <em>fan curve, power by load, overheat safety net</em></label>
+            <div class="seg small acer-only" id="reg-on"><button data-v="off">OFF · LAPTOP DECIDES</button><button data-v="on">ON · KEEP REGULATING</button></div>
+            <div class="seg small acer-only" id="reg-power" title="What the background regulator does with the power mode"><button data-v="auto" title="Quiet when idle, balanced normally, performance under heavy load or a full-screen game (never on battery)">POWER BY LOAD</button><button data-v="preset" title="Put back the preset you picked above (Acer profile + Windows power mode) and leave it">MY PRESET</button><button data-v="off" title="Only the fans and the overheat safety net">FANS ONLY</button></div>
+            <div class="dim tiny acer-only" id="reg-status"></div>
+            <div class="dim tiny acer-only" id="reg-events" title="What the background regulator did while HYPERSPACE was closed (newest first)"></div>
+            <label class="acer-only">NIGHT QUIET HOURS <em title="Caps the fan curve at night; the warm minimums (25% from 75°C, 50% from 85°C) and the overheat safety net still win">safety still wins</em></label>
+            <div class="seg small acer-only" id="reg-quiet"><button data-v="off">OFF</button><button data-v="on">ON · QUIET NIGHTS</button></div>
+            <div class="seg small acer-only reg-q" id="reg-qfrom" title="Quiet hours start"><button data-v="21:00">FROM 21:00</button><button data-v="22:00">22:00</button><button data-v="23:00">23:00</button><button data-v="00:00">00:00</button></div>
+            <div class="seg small acer-only reg-q" id="reg-qto" title="Quiet hours end"><button data-v="06:00">UNTIL 06:00</button><button data-v="07:00">07:00</button><button data-v="08:00">08:00</button><button data-v="09:00">09:00</button></div>
+            <div class="seg small acer-only reg-q" id="reg-qmax" title="Highest fan speed the curve may ask for at night"><button data-v="25">FANS MAX 25%</button><button data-v="35">35%</button><button data-v="50">50%</button></div>
+            <label class="acer-only">LOAD THRESHOLDS <em>CPU use</em></label>
+            <div class="seg small acer-only" id="reg-qbelow" title="Quiet when the 2-minute average CPU use is under this"><button data-v="4">QUIET UNDER 4%</button><button data-v="8">8%</button><button data-v="15">15%</button><button data-v="25">25%</button></div>
+            <div class="seg small acer-only" id="reg-pabove" title="Performance when the 30-second average CPU use reaches this (or a full-screen game runs)"><button data-v="40">PERFORMANCE FROM 40%</button><button data-v="55">55%</button><button data-v="70">70%</button><button data-v="85">85%</button></div>
+            <label class="acer-only">FAN HEALTH <em title="Fan RPM at fixed speeds compared with the first check: a big drop hints at dust or a worn fan">dust / wear</em></label>
+            <div class="seg small acer-only" id="reg-health"><button data-v="on" title="About once a week, while idle, cool and on AC (never at night): about 20 s of fixed fan speeds">WEEKLY CHECK ON</button><button data-v="off">OFF</button><button data-v="run" title="About 20 s: fans at 30, 60 and 100%, then back to normal">▶ RUN CHECK NOW</button></div>
+            <div class="dim tiny acer-only" id="reg-hstatus"></div>
             <div class="seg small acer-only" id="ns-key"><button data-v="off">OPENS NITROSENSE</button><button data-v="key">OPENS HYPERSPACE</button></div>
             <div class="dim tiny acer-only" id="ns-status"></div>
           </div>
@@ -369,8 +423,48 @@
             <button class="act" id="core-task">SKIP ADMIN PROMPT</button>
           </div>
         </div>
+        </div>
+        <div class="ops-drawer" data-drawer="details" hidden>
+      <!-- OPERATIONS details: plain-English RAM / CPU and network (renderer/opsinfo.js) -->
+      <div class="ops-more" id="ops-more">
+        <div class="panel ops-sys" id="panel-ops-sys">
+          <div class="panel-head"><span class="glyph">◎</span> MEMORY &amp; PROCESSOR <span class="hint">hover anything for what it means</span></div>
+          <div class="ops-pair">
+            <div class="ops-meter" id="ops-ram">
+              <div class="om-top"><span class="om-label">RAM</span><b class="om-big" id="ops-ram-pct">--%</b><span class="om-word" id="ops-ram-word"></span></div>
+              <div class="om-line" id="ops-ram-line">&nbsp;</div>
+              <div class="om-bar" title="Green: in use by apps and Windows. Dark: free, ready for anything you open."><i id="ops-ram-bar"></i></div>
+              <canvas class="om-spark" id="ops-ram-spark" title="RAM use over the last few minutes"></canvas>
+              <div class="om-facts" id="ops-ram-facts"></div>
+              <label class="om-warn" title="A small warning pops up on every screen when RAM gets this full (it won't take over your keyboard, and repeats at most every 15 minutes)">
+                <input type="checkbox" id="ops-ram-warn" /> warn me on every screen above
+                <select id="ops-ram-th"><option>75</option><option>80</option><option>85</option><option>90</option><option>95</option></select>%
+              </label>
+            </div>
+            <div class="ops-meter" id="ops-cpu">
+              <div class="om-top"><span class="om-label">CPU</span><b class="om-big" id="ops-cpu-pct">--%</b><span class="om-word" id="ops-cpu-word"></span></div>
+              <div class="om-line" id="ops-cpu-line">&nbsp;</div>
+              <div class="om-bar" title="How busy the processor is, averaged over all its cores"><i id="ops-cpu-bar"></i></div>
+              <canvas class="om-spark" id="ops-cpu-spark" title="CPU use over the last few minutes"></canvas>
+              <div class="om-facts" id="ops-cpu-facts"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel ops-net" id="panel-ops-net">
+          <div class="panel-head"><span class="glyph">⟟</span> NETWORK <span class="hint" id="ops-net-type">—</span></div>
+          <div class="on-speeds">
+            <div title="How fast data is coming in right now (downloads, streaming, web pages)"><em>DOWNLOAD</em><b id="ops-net-rx">--</b></div>
+            <div title="How fast data is going out right now (uploads, video calls, backups)"><em>UPLOAD</em><b id="ops-net-tx">--</b></div>
+          </div>
+          <canvas class="om-spark" id="ops-net-spark" title="Download (green) and upload (amber) over the last few minutes"></canvas>
+          <div class="om-facts" id="ops-net-facts"></div>
+        </div>
+      </div>
+        </div>
       </div>
     </section>
+    <!-- HARDWARE (afterburner) now lives inside OPERATIONS; showView('afterburner') lands there (app.js) -->
 
     <!-- VJ lives inside CRATE now (CRATE > VJ); this empty view just keeps old links working -->
     <section class="view" id="view-vj"></section>
@@ -380,16 +474,17 @@
       <div class="cr-sections" id="cr-sections">
         <div class="cr-sectiles" id="cr-secseg" role="tablist">
           <button class="cr-stile" data-sec="lib" data-s="lib" title="Alt+1"><i>♫</i><b>LIBRARY</b><span>your tracks and playlists</span></button>
-          <button class="cr-stile" data-sec="dj" data-s="dj" title="Alt+2"><i>◉◉</i><b>PLAYER / DJ</b><span>decks, cues, mixing</span></button>
+          <button class="cr-stile" data-sec="dj" data-s="dj" id="cr-djtile" title="Open the DJ PERFORMANCE decks (Alt+2): 2-4 decks, mixer and KEYBOARD CONTROL"><i>◉◉</i><b>DJ PERFORMANCE</b><span>decks · mixer · keyboard control</span><em class="cr-new">NEW</em></button>
           <button class="cr-stile" data-sec="vj" data-s="vj" title="Alt+3"><i>✺</i><b>VJ</b><span>visuals that dance to your music</span></button>
           <button class="cr-stile" data-sec="deck" data-s="deck" title="Alt+4"><i>◈</i><b>DECK</b><span>volume, now playing, speakers, screens</span></button>
+          <button class="cr-stile" data-sec="photo" data-s="photo" title="Alt+5: box a part of a picture, auto-correct it, add effects"><i>❂</i><b>PHOTO FX</b><span>box it · auto look · effects</span></button>
         </div>
         <button class="chip cr-fillbtn hidden" id="cr-fill" title="Give the VJ most of the screen, with a small music player in a corner (Esc to come back)">▣ VJ FULL</button>
       </div>
-      <div class="cr-coach hidden" id="cr-coach"><span><b>NEW:</b> four sections live here. <b class="c1">LIBRARY</b> is your tracks, <b class="c2">PLAYER / DJ</b> adds decks and mixing, <b class="c3">VJ</b> makes visuals dance to the music, <b>DECK</b> is volume, speakers and screens. Switch with the big tiles or Alt+1 / 2 / 3 / 4.</span><button class="chip mini" id="cr-coach-x">GOT IT</button></div>
+      <div class="cr-coach hidden" id="cr-coach"><span><b>NEW:</b> five sections live here. <b class="c1">LIBRARY</b> is your tracks, <b class="c2">DJ PERFORMANCE</b> adds decks, mixing and keyboard control, <b class="c3">VJ</b> makes visuals dance to the music, <b>DECK</b> is volume, speakers and screens, <b>PHOTO FX</b> puts a box round part of a picture and gives it an auto look plus effects. Switch with the big tiles or Alt+1 to 5.</span><button class="chip mini" id="cr-coach-x">GOT IT</button></div>
       <div class="crate">
         <aside class="panel cr-side">
-          <div class="panel-head"><span class="glyph">◎</span> CRATE <span class="hint" id="cr-src">loading…</span><button class="chip mini right" id="cr-get" title="Get a free track from a SoundCloud link">⇩ GET</button><button class="chip mini" id="cr-refresh" title="Re-read the rekordbox library">⟳</button><button class="chip mini" id="cr-settings" title="CRATE settings: SoundCloud lookups, transitions, keys">⚙</button></div>
+          <div class="panel-head"><span class="glyph">◎</span> CRATE <span class="hint" id="cr-src">loading…</span><button class="chip mini right cr-addbtn" id="cr-add" title="Add music: a folder, a free SoundCloud track, or rescan">＋ ADD MUSIC</button><button class="chip mini" id="cr-refresh" title="Re-read the rekordbox library">⟳</button><button class="chip mini" id="cr-settings" title="CRATE settings: SoundCloud lookups, transitions, keys">⚙</button></div>
           <div class="cr-nav" id="cr-nav"></div>
         </aside>
         <div class="panel cr-main">
@@ -399,10 +494,10 @@
               <div class="cr-kicker" id="cr-kicker">LIBRARY</div>
               <h2 id="cr-title">ALL TRACKS</h2>
               <div class="cr-meta" id="cr-meta">—</div>
-              <div class="cr-actions"><button class="cr-bigplay" id="cr-playall" title="Play this list">▶</button><button class="chip" id="cr-shuffleall">⤮ SHUFFLE</button></div>
+              <div class="cr-actions"><button class="cr-bigplay" id="cr-playall" title="Play this list">▶</button><button class="chip" id="cr-shuffleall">⤮ SHUFFLE</button><button class="chip cr-djcta" id="cr-djcta" title="Open the DJ PERFORMANCE decks">◉◉ DJ PERFORMANCE</button></div>
             </div>
             <div class="cr-tools">
-              <div class="seg cr-modes" id="cr-modes"><button data-mode="player" class="on">▶ PLAYER</button><button data-mode="dj">◉◉ DJ DECKS</button></div>
+              <div class="seg cr-modes" id="cr-modes"><button data-mode="player" class="on">▶ PLAYER</button><button data-mode="dj">◉◉ DJ PERFORMANCE</button></div>
               <input id="cr-search" class="rt-input" placeholder="search… try  bpm:140  key:8A  genre:dubstep  ★3" spellcheck="false" />
               <div class="cr-toolrow">
                 <div class="seg small" id="cr-keyfmt" title="How keys are shown"><button data-v="camelot">CAMELOT</button><button data-v="musical">MUSICAL</button></div>
@@ -427,6 +522,7 @@
         </aside>
         <div class="panel cr-dj hidden" id="cr-dj"></div>
         <div class="cr-deckwrap" id="cr-deckwrap"></div>
+        <div class="cr-photowrap" id="cr-photowrap"></div>
         <div class="vj-wrap" id="cr-vjwrap">
           <div class="vj-stage" id="vj-stage">
             <canvas id="vj-canvas"></canvas>
@@ -437,7 +533,8 @@
               <div class="vj-src" id="vj-src">listening…</div>
               <div class="vj-spout hidden" id="vj-spout">◉ SPOUT LIVE</div>
             </div>
-            <button class="chip vj-fs" id="vj-fs" title="Output fullscreen (F)">⛶ FULLSCREEN</button>
+            <button class="chip vj-blank" id="vj-blank" title="Reset to a blank black screen: every layer and effect off. Pick any theme to start again">◇ BLANK</button>
+            <button class="chip vj-fs" id="vj-fs"title="Output fullscreen (F)">⛶ FULLSCREEN</button>
             <button class="chip vj-fill" id="vj-fill" title="Give the VJ most of the screen, with a small music player in a corner (Esc to come back)">▣ VJ FULL</button>
           </div>
           <div class="panel vj-ctrl">
@@ -595,12 +692,13 @@
     <section class="view scroll" id="view-settings">
       <div class="set-wrap">
         <div class="set-tabs" id="set-tabs">
-          <button data-st="display" class="on">DISPLAY</button><button data-st="general">GENERAL</button><button data-st="crate">CRATE</button><button data-st="dock">SIDE DOCK</button><button data-st="about">ABOUT</button>
+          <button data-st="display" class="on">DISPLAY</button><button data-st="general">GENERAL</button><button data-st="crate">CRATE</button><button data-st="dock">SIDE DOCK</button><button data-st="hardware">HARDWARE</button><button data-st="about">ABOUT</button>
         </div>
         <div class="set-page" data-page="display" id="set-display"></div>
         <div class="set-page hidden" data-page="general" id="set-general"></div>
         <div class="set-page hidden" data-page="crate" id="set-crate"></div>
         <div class="set-page hidden" data-page="dock" id="set-dock"></div>
+        <div class="set-page hidden" data-page="hardware" id="set-hardware"></div>
         <div class="set-page hidden" data-page="about" id="set-about"></div>
       </div>
     </section>
@@ -608,13 +706,13 @@
     <!-- ============ NOTES (encrypted notebook + journal) ============ -->
     <section class="view" id="view-notes"></section>
 
-    <!-- ============ TO-DO + quests ============ -->
+    <!-- ============ CLAUDE (Claude Code inside HYPERSPACE) ============ -->
+    <section class="view" id="view-claude"><div id="cl-experts" hidden><div id="ai-experts"></div></div></section>
+
+    <!-- ============ LISTS + quests ============ -->
     <section class="view" id="view-todo"></section>
 
-    <!-- ============ GAMES ============ -->
-    <section class="view" id="view-games"></section>
-    <section class="view" id="view-gamehub"></section>
-
+    <!-- GAMING + CASINO pages: made by modules/gaming (renderer/addons.js) -->
     <!-- ============ SEALED DIMENSIONS ============ -->
     <section class="view" id="view-software">
       <div class="sealed-view"><canvas class="sealed-canvas"></canvas>
@@ -622,22 +720,6 @@
     </section>
     <section class="view" id="view-hardware"></section>
 
-    <!-- ============ AI ============ -->
-    <section class="view scroll" id="view-ai">
-      <div class="ai-wrap">
-        <div class="ai-head"><div class="kicker">AI</div><h2 class="glitch" data-text="AI WORKBENCH">AI WORKBENCH</h2></div>
-        <div id="ai-experts"></div>
-        <div class="ai-soon">
-          <div class="ai-soon-h">COMING SOON</div>
-          <div class="ai-cards" id="ai-cards">
-            <div class="panel ai-card"><div class="panel-head"><span class="glyph">◈</span> ASK ABOUT MY PC</div><p class="dim tiny">Plain-language answers about temperatures, fans, ports and what is eating your RAM.</p></div>
-            <div class="panel ai-card"><div class="panel-head"><span class="glyph">◈</span> SMART PLAYLISTS</div><p class="dim tiny">Describe a mood and get a crate built from your library.</p></div>
-            <div class="panel ai-card"><div class="panel-head"><span class="glyph">◈</span> NOTE HELPER</div><p class="dim tiny">Summaries and search that understand your notes. Stays on this laptop.</p></div>
-            <div class="panel ai-card"><div class="panel-head"><span class="glyph">◈</span> VISUAL DIRECTOR</div><p class="dim tiny">Suggest VJ looks that match the track.</p></div>
-          </div>
-        </div>
-      </div>
-    </section>
   </main>
 
   <footer class="statusbar">
@@ -657,38 +739,23 @@
 
   <!-- phone link -->
   <div id="link-modal" class="modal hidden">
-    <div class="panel modal-box">
+    <div class="panel modal-box wide">
       <div class="panel-head"><span class="glyph">⌬</span> PHONE LINK <button class="wbtn close right" id="link-close" aria-label="Close" title="Close">✕</button></div>
       <div class="link-body">
-        <label class="check big"><input type="checkbox" id="link-enabled" /> serve HYPERSPACE to my phone on this Wi-Fi</label>
-        <div class="link-qr"><img id="link-qr" alt="" /><div id="link-off" class="dim">link is off</div></div>
-        <div id="link-sec" class="link-sec"></div>
-        <div id="link-urls" class="link-urls"></div>
-        <div class="link-actions"><button class="act" id="link-regen">NEW PAIRING KEY</button></div>
-        <p class="dim tiny">Scan with your phone camera. The pairing key is inside the QR code and only ever travels encrypted; anyone without it is refused, and 10 wrong tries lock that device out for 15 minutes. Only devices on your own Wi-Fi get an answer, and only on networks you've trusted. A new key unpairs every phone.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- CRATE ⇩ GET: free SoundCloud track → folder → rekordbox -->
-  <div id="get-modal" class="modal hidden">
-    <div class="panel modal-box wide">
-      <div class="panel-head"><span class="glyph">⇩</span> GET A TRACK <span class="hint">SoundCloud link → klickaud.org → your folder → rekordbox</span><button class="wbtn close right" id="get-close" aria-label="Close" title="Close">✕</button></div>
-      <div class="get-row"><input id="get-url" class="rt-input" placeholder="paste a soundcloud.com track link" spellcheck="false" /><button class="act" id="get-look">LOOK UP</button></div>
-      <div id="get-card" class="get-card hidden"></div>
-      <div id="get-dest" class="get-dest hidden">
-        <label class="dim tiny">SAVE TO</label>
-        <div class="get-row">
-          <select id="get-folder"></select>
-          <input id="get-new" class="rt-input hidden" placeholder="new folder name (made in Music)" spellcheck="false" />
-          <button class="chip mini" id="get-browse" title="Pick any folder">BROWSE…</button>
+        <div id="link-status" class="link-status hidden" role="status" aria-live="polite"></div>
+        <label class="check big"><input type="checkbox" id="link-enabled" /> serve HYPERSPACE to my phone</label>
+        <div class="link-card">
+          <div class="link-qr"><img id="link-qr" alt="code to scan with your iPhone camera" /><div id="link-qr-wait" class="qr-wait hidden"><i></i><span>MAKING THE CODE…</span></div><div id="link-off" class="dim">link is off</div></div>
+          <div id="link-how" class="link-how"></div>
         </div>
-        <div class="dim tiny" id="get-pl"></div>
-        <button class="act big" id="get-go">⇩ GET IT</button>
-        <div class="dim tiny">A klickaud window opens with your link filled in: press <b>Convert</b>, then <b>Download</b>. HYPERSPACE catches the file, adds the cover and clean tags, and puts it in rekordbox the next time rekordbox is closed.</div>
+        <div id="link-sec" class="link-sec"></div>
+        <details class="link-more"><summary>MORE · HOME WI-FI CODE, FIREWALL, ADDRESSES</summary>
+          <div id="link-away" class="link-away"></div>
+          <div id="link-urls" class="link-urls"></div>
+        </details>
+        <div class="link-actions"><button class="act" id="link-regen">NEW PAIRING KEY</button></div>
+        <p class="dim tiny">Scan with your phone camera. The pairing key is inside the QR code and only ever travels encrypted; anyone without it is refused, and 10 wrong tries lock that device out for 15 minutes. Only devices on your own Wi-Fi (or your own Tailscale devices) get an answer, and only on networks you've trusted. A new key unpairs every phone.</p>
       </div>
-      <div class="get-jobs-head"><span class="dim tiny">DOWNLOADS</span><span class="dim tiny" id="get-queue"></span></div>
-      <div id="get-jobs"></div>
     </div>
   </div>
 
@@ -726,40 +793,46 @@
   <script src="fx.js"></script>
   <script src="welcome.js"></script>
   <script src="app.js"></script>
+  <script src="opsinfo.js"></script>
   <script src="afterburner.js"></script>
+  <script src="deepscan.js"></script>
   <script src="thermal.js"></script>
   <script src="vj-themes.js"></script>
-  <script src="vj.js"></script>
   <script src="deck.js"></script>
   <script src="router.js"></script>
-  <script src="crate-engine.js"></script>
-  <script src="crate.js"></script>
-  <script src="crate-vj.js"></script>
-  <script src="crate-dj.js"></script>
+  <script src="modbase.js"></script>
+  <script src="music-shell.js"></script>
   <script src="widgets.js"></script>
   <script src="settings.js"></script>
-<script src="twr-settings.js"></script>
+  <script src="pixelfx.js"></script>
 <script src="ctxmenu.js"></script>
 <script src="spell.js"></script>
 <script src="bujo.js"></script>
+<script src="claude-tools.js"></script>
+<script src="claude-tools-computer.js"></script>
+<script src="claude-tools-media.js"></script>
+<script src="claude-tools-lists.js"></script>
+<script src="claude-tools-files.js"></script>
+<script src="claude-tools-data.js"></script>
+<script src="claude-tools-ui.js"></script>
+<script src="claude.js"></script>
+<script src="claude-settings.js"></script>
+<script src="claude-prompter.js"></script>
+<script src="notes-budget.js"></script>
 <script src="notes.js"></script>
 <script src="todo.js"></script>
-<script src="games.js"></script>
-<script src="gamehub.js"></script>
   <script src="hardware.js"></script>
 <script src="addons.js"></script>
 <script src="sidebar.js"></script>
 <script src="navfx.js"></script>
-<script src="rabbit.js"></script>
-<script src="eggs.js"></script>
-<script src="eggs-settings.js"></script>
-<script src="clickfx.js"></script>
-<script src="actionfx.js"></script>
-<script src="hacker.js"></script>
 <script src="backup.js"></script>
+<script src="phone-buttons-card.js"></script>
 <script src="whatsnew.js"></script>
 <script src="find.js"></script>
   <script src="tabs.js"></script>
+<script src="usage.js"></script>
+<script src="layout.js"></script>
+<script src="route-map.js"></script>
 </body>
 </html>
 

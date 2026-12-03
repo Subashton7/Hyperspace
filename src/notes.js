@@ -85,14 +85,24 @@ class NotesVault extends EventEmitter {
       if (this.key && this.autoLockMin && Date.now() - this.lastUse > this.autoLockMin * 60e3) this.lock('idle');
     }, 30e3);
     this.syncTimer = setInterval(() => this.syncAll().catch(() => {}), 3 * 60e3);
-    // the SSD arriving starts a sync straight away
+    // the SSD arriving starts a sync straight away. The check runs off the main thread with a short timeout
+    // (a sleeping USB stick or a dead network drive used to freeze the app), and when no window is showing
+    // (main.js sets this.windowShown) it only looks every 5 minutes instead of every 20 seconds.
     this.present = new Set();
-    this.watchTimer = setInterval(() => {
-      for (const m of this.mirrors) {
-        const here = this.reachable(m);
-        if (here && !this.present.has(m)) { this.present.add(m); this.syncOne(m).catch(() => {}); }
-        if (!here) this.present.delete(m);
-      }
+    this.here = new Map(); // mirror folder -> last known "the drive is there"
+    this.windowShown = () => true;
+    this.lastWatch = 0; this.watching = false;
+    this.watchTimer = setInterval(async () => {
+      if (this.watching) return;
+      if (!this.windowShown() && Date.now() - this.lastWatch < 5 * 60e3) return;
+      this.watching = true; this.lastWatch = Date.now();
+      try {
+        for (const m of [...this.mirrors]) {
+          const here = await this.reachableAsync(m);
+          if (here && !this.present.has(m)) { this.present.add(m); this.syncOne(m).catch(() => {}); }
+          if (!here) this.present.delete(m);
+        }
+      } catch {} finally { this.watching = false; }
     }, 20e3);
   }
 
@@ -116,6 +126,17 @@ class NotesVault extends EventEmitter {
   exists() { return fs.existsSync(this.vaultFile()); }
   // the drive (or server share) is there; the folder itself gets created on the first copy
   reachable(dir) { try { return fs.existsSync(path.parse(path.resolve(dir)).root); } catch { return false; } }
+  // same question without blocking the main thread; no answer within 2 s counts as "not there"
+  // (the answer is remembered in this.here, which syncState() reads, so the state broadcasts never touch the drive)
+  reachableAsync(dir) {
+    let root; try { root = path.parse(path.resolve(dir)).root; } catch { return Promise.resolve(false); }
+    return Promise.race([fsp.access(root).then(() => true, () => false), new Promise((r) => setTimeout(() => r(false), 2000))]).then((r) => {
+      const prev = this.here.get(dir);
+      this.here.set(dir, r);
+      if (prev !== undefined && prev !== r) this.emit('sync', this.syncState()); // plugged in / pulled out: tell the screen
+      return r;
+    });
+  }
 
   // ---------------- password + recovery key ----------------
   async create(password) {
@@ -126,6 +147,7 @@ class NotesVault extends EventEmitter {
     meta.pw = await this.wrap(vaultKey, password, KDF);
     meta.rec = await this.wrap(vaultKey, cleanRecovery(recovery), RECOVERY_KDF);
     meta.nk = b64(seal(vaultKey, notesKey, 'notes-key'));
+    meta.nkc = b64(seal(notesKey, Buffer.from('ok'), 'notes-key-check'));
     await this.writeMeta(meta);
     this.key = vaultKey; this.nkey = notesKey;
     this.saveLocalKey();
@@ -161,6 +183,7 @@ class NotesVault extends EventEmitter {
       if (!this.nkey && this.localKeyFile && this.unprotect && fs.existsSync(this.localKeyFile)) { try { this.nkey = this.unprotect(fs.readFileSync(this.localKeyFile)); } catch {} }
       await this.split(meta);
     }
+    try { await this.addKeyCheck(this.readMeta()); } catch {}
     this.saveLocalKey();
     this.touch();
     // Fast path: the everyday notes are already in memory (only the journal pages were dropped when it locked),
@@ -173,17 +196,38 @@ class NotesVault extends EventEmitter {
   // Two laptop copies of the notes key: Electron's safeStorage, and Windows DPAPI through HyperCore. safeStorage's
   // own key was replaced in the Electron 44 upgrade and its old copy became unreadable; the DPAPI copy is tied to
   // the Windows account only, so an app update can't break it. Whichever opens refreshes the other.
+  // Each laptop copy is CHECKED before it is used: a copy holding some other vault's key (a test run once wrote its
+  // throwaway key over the real one) used to "open" NOTES with every page unreadable, so the only way back in was the
+  // password. Now a wrong copy is skipped and the other copy is tried.
   async openNotes() {
     if (this.nkey) return true;
     let k = null;
+    const fits = (c) => c && c.length === 32 && this.keyFits(c);
     if (this.localKeyFile && this.unprotect && fs.existsSync(this.localKeyFile)) { try { k = this.unprotect(fs.readFileSync(this.localKeyFile)); } catch {} }
-    if (!k && this.dpapi?.has()) { try { k = this.dpapi.load(); } catch {} }
-    if (!k || k.length !== 32) return false;
+    if (!fits(k)) { k = null; if (this.dpapi?.has()) { try { k = this.dpapi.load(); } catch {} } }
+    if (!fits(k)) return false;
+    this._savedTag = null; // a copy may have been wrong: write both again with the key that works
     this.nkey = k;
     try { await this.load(); } catch { this.nkey = null; return false; }
     this.saveLocalKey();
     this.emit('change', { open: true });
     return true;
+  }
+  // Does this key belong to THIS vault? vault.json carries a small check sealed with the notes key (added on the first
+  // journal unlock); an older vault without it is checked against its page files instead (any one page that opens).
+  keyFits(k) {
+    let meta = null; try { meta = this.readMeta(); } catch {}
+    if (meta?.nkc) { try { return open(k, unb64(meta.nkc), 'notes-key-check').toString() === 'ok'; } catch { return false; } }
+    const dir = path.join(this.dir, 'notes');
+    let files = []; try { files = fs.readdirSync(dir).filter((x) => x.endsWith('.hsn')); } catch {}
+    if (!files.length) return true; // nothing to check against yet
+    for (const f of files) { try { open(k, fs.readFileSync(path.join(dir, f)), f.slice(0, -4)); return true; } catch {} }
+    return false; // not one page opens with it (or every page is a journal page: then the password is asked once)
+  }
+  async addKeyCheck(meta) {
+    if (!this.nkey || meta.nkc) return;
+    meta.nkc = b64(seal(this.nkey, Buffer.from('ok'), 'notes-key-check'));
+    await this.writeMeta(meta);
   }
   saveLocalKey() {
     if (!this.nkey) return;
@@ -282,17 +326,18 @@ class NotesVault extends EventEmitter {
     this.unreadable = bad; this.lockedJournal = locked;
     if (this.nkey) this._loadedNk = true;
   }
-  list() {
-    this.touch();
-    return [...this.notes.values()].map(({ id: i, title, notebook, section, created, updated, deleted, journal, body, blobs }) =>
-      ({ id: i, title, notebook, section, created, updated, deleted: !!deleted, journal: !!journal, dated: isDateTitle(title), size: (body || '').length, preview: (body || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\(hs-blob:[^)]*\)/g, '📎 $1').replace(/[#*>`~_\[\]()|-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140), pics: (blobs || []).length, todos: ((body || '').match(/^\s*([-*]|\d+\.)\s\[ \]/gm) || []).length }));
+  // opts.touch === false: the phone link reads without counting as laptop activity (it must not keep the journal unlocked)
+  list(opts) {
+    if (!opts || opts.touch !== false) this.touch();
+    return [...this.notes.values()].map(({ id: i, title, notebook, section, created, updated, deleted, journal, body, blobs, project }) =>
+      ({ id: i, title, notebook, section, created, updated, project: project || '', deleted: !!deleted, journal: !!journal, dated: isDateTitle(title), size: (body || '').length, preview: (body || '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\(hs-blob:[^)]*\)/g, '📎 $1').replace(/[#*>`~_\[\]()|-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140), pics: (blobs || []).length, todos: ((body || '').match(/^\s*([-*]|\d+\.)\s\[ \]/gm) || []).length }));
   }
-  get(i) { this.touch(); return this.notes.get(i) || null; }
-  async save(n) {
+  get(i, opts) { if (!opts || opts.touch !== false) this.touch(); return this.notes.get(i) || null; }
+  async save(n, opts) {
     if (!this.nkey) throw new Error('NOTES is locked');
     if (n.id && !ID_RE.test(n.id)) throw new Error('bad note id');
     for (const b of n.blobs || []) if (!ID_RE.test(b)) throw new Error('bad picture id');
-    this.touch();
+    if (!opts || opts.touch !== false) this.touch();
     const now = new Date().toISOString();
     const prev = n.id ? this.notes.get(n.id) : null;
     const note = { ...(prev || {}), ...n, id: n.id || id(), updated: n.keepDates && n.updated ? n.updated : now };
@@ -345,6 +390,59 @@ class NotesVault extends EventEmitter {
     this.notes.delete(i);
     return true;
   }
+  // ---------------- merging two pages / two notebooks ----------------
+  // Nothing is erased: every page about to change is first copied (still encrypted) to merge-backups/<time>/, and a
+  // version is put in its HISTORY, so the way back is always there.
+  async backupPages(ids) {
+    const stamp = Date.now(), dir = path.join(this.dir, 'merge-backups', String(stamp));
+    await fsp.mkdir(dir, { recursive: true });
+    for (const i of ids) {
+      const file = path.join(this.dir, 'notes', `${i}.hsn`), hd = path.join(this.dir, 'history', i);
+      await fsp.copyFile(file, path.join(dir, `${i}.hsn`)); // no backup = no merge
+      await fsp.mkdir(hd, { recursive: true });
+      await fsp.copyFile(file, path.join(hd, `${stamp}.hsn`));
+    }
+    return dir;
+  }
+  // one merge at a time
+  queue(fn) { const run = (this._merging || Promise.resolve()).then(fn, fn); this._merging = run.catch(() => {}); return run; }
+  mergePages(fromId, intoId) {
+    return this.queue(async () => {
+      if (!this.nkey) throw new Error('NOTES is locked');
+      const from = this.notes.get(fromId), into = this.notes.get(intoId);
+      if (!from || !into || fromId === intoId || from.deleted || into.deleted) throw new Error('pick two different pages');
+      if (!!from.journal !== !!into.journal) throw new Error('a journal page can only be merged with another journal page');
+      if (from.journal && !this.key) throw new Error('unlock the journal first');
+      await this.backupPages([fromId, intoId]);
+      const where = [from.notebook || 'Notes', from.section].filter(Boolean).join(' › ');
+      const head = `### Merged in: ${from.title || 'Untitled'} (${where})`;
+      const top = String(into.body || '').replace(/\s+$/, '');
+      const body = `${top ? `${top}\n\n---\n\n` : ''}${head}\n\n${String(from.body || '')}`;
+      const blobs = [...new Set([...(into.blobs || []), ...(from.blobs || [])])];
+      const created = [into.created, from.created].filter(Boolean).sort()[0];
+      // the page that stays is written first: if anything stops half way, both pages are still there
+      const saved = await this.save({ ...into, body, blobs, created, project: into.project || from.project || '' });
+      await this.save({ ...from, deleted: true });
+      return { id: saved.id };
+    });
+  }
+  mergeNotebooks(fromName, intoName) {
+    return this.queue(async () => {
+      if (!this.nkey) throw new Error('NOTES is locked');
+      const a = String(fromName || ''), b = String(intoName || '').trim();
+      if (!a || !b || a === b) throw new Error('pick two different notebooks');
+      // locked journal pages are not loaded, so they would stay behind under the old name
+      if (!this.key && this.lockedJournal) throw new Error('unlock the journal first');
+      if (isPrivate(a, '') !== isPrivate(b, '')) throw new Error('a password notebook and an everyday one cannot be merged');
+      const pages = [...this.notes.values()].filter((n) => (n.notebook || 'Notes') === a);
+      if (!pages.length) throw new Error('that notebook has no pages');
+      // checked before anything moves, so a merge never stops half done
+      if (!this.key && pages.some((n) => n.journal || isPrivate(b, n.section))) throw new Error('unlock the journal first');
+      await this.backupPages(pages.map((n) => n.id));
+      for (const n of pages) await this.save({ ...n, notebook: b, keepDates: true, updated: n.updated });
+      return { moved: pages.filter((n) => !n.deleted).length, ids: pages.map((n) => n.id) };
+    });
+  }
   async putBlob(buf, mime, journal = false) {
     const key = journal ? this.key : this.nkey;
     if (!key) throw new Error('locked');
@@ -374,7 +472,7 @@ class NotesVault extends EventEmitter {
   // Newest file wins in both directions; the loser of a clash is kept in history. Copying never needs the key.
   async syncOne(m) {
     const st = this.sync[m] = { ...(this.sync[m] || {}), running: true };
-    if (!this.reachable(m)) { Object.assign(st, { running: false, ok: false, error: 'not plugged in / not reachable' }); return st; }
+    if (!(await this.reachableAsync(m))) { Object.assign(st, { running: false, ok: false, error: 'not plugged in / not reachable' }); return st; }
     let copied = 0, pulled = 0;
     try {
       await fsp.mkdir(m, { recursive: true });
@@ -417,7 +515,10 @@ class NotesVault extends EventEmitter {
   }
   async syncAll() { for (const m of this.mirrors) await this.syncOne(m); this.dirty = false; return this.syncState(); }
   syncState() {
-    return this.mirrors.map((m) => ({ dir: m, here: this.reachable(m), ...(this.sync[m] || {}) }));
+    return this.mirrors.map((m) => {
+      if (!this.here.has(m)) { this.here.set(m, false); this.reachableAsync(m).catch(() => {}); } // first look: ask in the background
+      return { dir: m, here: this.here.get(m), ...(this.sync[m] || {}) };
+    });
   }
   stop() { clearInterval(this.timer); clearInterval(this.syncTimer); clearInterval(this.watchTimer); this.lock('closing'); }
 }
@@ -440,4 +541,4 @@ function isDateTitle(title) {
 }
 function isPrivate(notebook, section) { return /diary|password/i.test(notebook || '') || /journal|diary|password/i.test(section || ''); }
 
-module.exports = { NotesVault, isPrivate };
+module.exports = { NotesVault, isPrivate, isDateTitle };

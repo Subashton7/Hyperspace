@@ -115,3 +115,138 @@
 .hw-htab td { padding: 5px 8px; border-top: 1px solid rgba(0, 255, 110, .1); color: #b8ffd0; }
 .hw-htab tr.now td { color: #eafff0; }
 .hw-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--g); box-shadow: 0 0 8px var(--g); }
+
+/* ============ OPERATIONS + HARDWARE merged (index.html #view-nexus, renderer/opsinfo.js) ============ */
+/* RIGHT NOW: the top of OPERATIONS answers "how is my computer running?" at a glance.
+   Readability first: big numbers, high contrast, one colour per state (green fine, amber busy, red hot/full). */
+.ops-now { display: flex; flex-direction: column; gap: 12px; }
+.on-head {
+  display: flex; align-items: center; gap: 16px; padding: 12px 18px;
+  background: linear-gradient(90deg, rgba(0, 40, 16, .75), rgba(0, 14, 6, .55)); border: 1px solid var(--panel-edge);
+  clip-path: polygon(0 10px, 10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+}
+.on-pill {
+  flex: 0 0 auto; min-width: 120px; padding: 8px 14px; text-align: center; font: 800 18px var(--display); letter-spacing: 3px;
+  color: #001a08; background: var(--g); box-shadow: 0 0 18px rgba(0, 255, 110, .55);
+}
+.on-pill.warm { background: var(--amber); box-shadow: 0 0 18px rgba(255, 196, 0, .55); }
+.on-pill.hot { background: var(--red); color: #fff; box-shadow: 0 0 18px rgba(255, 45, 85, .6); animation: busy 1.2s linear infinite; }
+.on-text { flex: 1; min-width: 0; }
+.on-line { font: 500 22px/1.25 var(--mono); letter-spacing: .5px; color: #eafff0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-shadow: 0 0 8px rgba(0, 255, 110, .35); }
+.on-line.warm { color: #fff1bf; } .on-line.hot { color: #ffd0da; }
+.on-sub { margin-top: 3px; font: 12px var(--mono); letter-spacing: .5px; color: #7fd8a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.on-shield { flex: 0 0 auto; padding: 6px 12px; font: 11px var(--mono); letter-spacing: 1.5px; color: #7fd8a0; background: none; border: 1px solid rgba(0, 255, 110, .25); cursor: pointer; }
+.on-shield:hover { border-color: var(--g); color: var(--g-hot); }
+.on-shield.open { color: #fff1bf; border-color: rgba(255, 196, 0, .6); }
+
+.on-tiles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+.ont {
+  position: relative; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px 0; text-align: left; cursor: pointer;
+  color: var(--g-hot); background: linear-gradient(180deg, rgba(0, 40, 16, .6), rgba(0, 12, 5, .8)); border: 1px solid var(--panel-edge);
+  border-top: 3px solid var(--g); overflow: hidden; transition: border-color .15s, background .15s;
+}
+.ont:hover { border-color: var(--g); background: linear-gradient(180deg, rgba(0, 60, 24, .65), rgba(0, 16, 7, .85)); }
+.ont-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.ont-top em { font: normal 500 11px var(--display); letter-spacing: 2.5px; color: #8fe8b0; }
+.ont-word { font: 800 11px var(--display); letter-spacing: 1.5px; color: var(--g); white-space: nowrap; }
+.ont-big { margin-top: 2px; font: 800 30px/1.1 var(--display); letter-spacing: .5px; color: #f2fff6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 10px rgba(0, 255, 110, .45); }
+.ont-big small { font: 500 13px var(--mono); letter-spacing: .5px; color: #9fd8b4; text-shadow: none; }
+.ont-big span.warm { color: #ffe27a; } .ont-big span.hot { color: #ff8099; }
+.ont[data-k="temp"] .ont-big { font-size: 26px; } .ont[data-k="temp"] .ont-big small { margin-left: 1px; font-size: 11px; }
+.ont-sub { min-height: 2.5em; font: 11.5px/1.25 var(--mono); color: #9fd8b4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.ont-spark { display: block; width: calc(100% + 24px); height: 34px; margin: 6px -12px 0; }
+.ont.warm { border-top-color: var(--amber); } .ont.warm .ont-word { color: var(--amber); } .ont.warm .ont-big { color: #fff1bf; text-shadow: 0 0 10px rgba(255, 196, 0, .45); }
+.ont.hot { border-top-color: var(--red); border-color: rgba(255, 45, 85, .6); } .ont.hot .ont-word { color: #ff5c7a; animation: busy 1.2s linear infinite; } .ont.hot .ont-big { color: #ffd0da; text-shadow: 0 0 10px rgba(255, 45, 85, .5); }
+.ont.na { border-top-color: var(--g-dim); } .ont.na .ont-word { color: var(--g-soft); } .ont.na .ont-big { color: var(--g-soft); text-shadow: none; }
+/* the big FREE UP RAM button in the headline row (app.js runVacuum) */
+.on-free {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 250px; padding: 9px 20px; cursor: pointer;
+  background: var(--g, #00ff6e); border: 1px solid var(--g, #00ff6e); box-shadow: 0 0 16px rgba(0, 255, 110, .45); color: #001a08;
+}
+.on-free b { font: 800 17px var(--display); letter-spacing: 2.5px; white-space: nowrap; }
+.on-free span { font: 11px var(--mono); white-space: nowrap; }
+.on-free:hover { filter: brightness(1.15); }
+.on-free[data-state="busy"] { cursor: progress; animation: busy 1.2s linear infinite; }
+.on-free[data-state="bad"] { background: #2a0a10; border-color: var(--red); box-shadow: none; color: #ffd0d8; }
+@media (max-width: 1350px) { .on-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .on-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .on-head { flex-wrap: wrap; } }
+
+/* WHAT'S USING IT: apps grouped like Task Manager's Processes tab, bigger rows than the old TOP APPS */
+.ops-now .ops-apps .panel-head .hint { margin-left: auto; }
+.ops-now .ops-apps-list { padding: 2px 0 4px; }
+.ops-now .ops-apps-list .oa-row { grid-template-columns: minmax(0, 1fr) 96px 104px 84px 26px; gap: 14px; padding: 6px 18px; font-size: 14px; }
+.ops-now .ops-apps-list .oa-row:nth-child(odd):not(.head) { background: rgba(0, 255, 110, .025); }
+.ops-now .ops-apps-list .oa-row:not(.head):hover { background: rgba(0, 255, 110, .07); }
+.ops-now .ops-apps-list .oa-row.oa-confirm { grid-template-columns: minmax(0, 1fr) auto; }
+.ops-now .oa-row.head { font-size: 10px; padding-top: 6px; padding-bottom: 4px; color: #7fd8a0; border-bottom: 1px solid rgba(0, 255, 110, .1); }
+.ops-now .oa-row.head small { margin-left: 8px; color: var(--g-soft); letter-spacing: 1px; }
+.ops-now .oa-row.head button.oa-v { font: inherit; letter-spacing: 2px; color: #7fd8a0; background: none; border: 0; cursor: pointer; }
+.ops-now .oa-row.head button.oa-v:hover, .ops-now .oa-row.head button.oa-v.sel { color: var(--g); }
+.ops-now .oa-name { color: #f2fff6; }
+.ops-now .oa-v { color: #b8f5cc; }
+.ops-now .oa-v.sel { color: #f2fff6; }
+.ops-now .oa-v.warm { color: #ffe27a; } .ops-now .oa-v.hot { color: #ff8099; }
+/* Task Manager-style heat: the busier the app, the stronger the cell's tint (--h 0..1, set per cell) */
+.ops-now .oa-row:not(.head) .oa-v { padding: 2px 8px; background: rgba(0, 255, 110, calc(var(--h, 0) * .28)); }
+.ops-now .oa-row:not(.head) .oa-v.warm { background: rgba(255, 196, 0, calc(.08 + var(--h, 0) * .2)); }
+.ops-now .oa-row:not(.head) .oa-v.hot { background: rgba(255, 45, 85, calc(.1 + var(--h, 0) * .22)); }
+.ops-now .oa-row.head .oa-v { padding: 0 8px; }
+.ops-now .oa-v i { display: none; }
+.ops-now .oa-x { width: 26px; height: 22px; font-size: 13px; opacity: .35; }
+.ops-now .oa-row:hover .oa-x { opacity: 1; }
+.oa-more { align-self: center; margin: 0 0 8px; padding: 3px 14px; font: 10px var(--mono); letter-spacing: 2px; color: #7fd8a0; background: none; border: 1px solid rgba(0, 255, 110, .2); cursor: pointer; }
+.oa-more:hover { color: var(--g); border-color: var(--g); }
+.oa-more[hidden] { display: none; }
+
+/* everything older lives under MORE, a plain divider so the page reads top-down */
+.ops-morehead { display: flex; align-items: baseline; gap: 10px; padding: 10px 4px 0; border-top: 1px solid rgba(0, 255, 110, .18); font: 500 12px var(--display); letter-spacing: 3px; color: var(--g-hot); }
+.ops-morehead .glyph { color: var(--g); }
+.ops-morehead em { font: normal 11px var(--mono); letter-spacing: 1px; color: var(--g-soft); }
+/* the plain-English drawer now holds two panels (the app list moved up to RIGHT NOW) */
+.ops-drawer .ops-more { grid-template-columns: minmax(420px, 1.6fr) minmax(260px, 1fr); }
+@media (max-width: 1100px) { .ops-drawer .ops-more { grid-template-columns: minmax(0, 1fr); } }
+/* a panel jumped to from a tile flashes once */
+.og-ping { animation: ogPing .9s ease-out 1; }
+@keyframes ogPing { 0% { box-shadow: 0 0 0 0 rgba(0, 255, 110, .7), inset 0 0 40px rgba(0, 255, 110, .25); } 100% { box-shadow: 0 0 0 14px rgba(0, 255, 110, 0), inset 0 0 30px rgba(0, 255, 110, .05); } }
+
+/* the live grid (under MORE) */
+#view-nexus.active > .nexus-grid { height: max(560px, calc(100vh - 250px)); }
+
+/* HARDWARE deck: quick controls on screen, deep panels behind the button bar */
+.ops-deck { display: flex; flex-direction: column; gap: 12px; }
+.ops-deck .panel { grid-area: auto; } /* the old HARDWARE grid's named areas don't exist here */
+.od-title { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 0 4px 6px; border-bottom: 1px solid rgba(0, 255, 110, .18);
+  font: normal 800 13px var(--display); letter-spacing: 5px; color: var(--g-hot); text-shadow: 0 0 8px rgba(0, 255, 110, .6); }
+.od-title .glyph { color: var(--g); }
+.od-title .hint { margin-left: auto; font: 10px var(--mono); letter-spacing: 1px; color: var(--g-dim); text-shadow: none; }
+.od-quick { display: grid; gap: 12px; grid-template-columns: 300px minmax(0, 1fr); align-items: start; }
+.od-quick .ab-modes .presets { padding-bottom: 4px; }
+.od-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.od-btn {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: baseline; min-width: 165px; flex: 1 1 165px;
+  padding: 7px 12px; text-align: left; cursor: pointer; color: var(--g-mid); background: rgba(0, 16, 6, .6); border: 1px solid var(--panel-edge);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px)); transition: border-color .15s, background .15s, color .15s;
+}
+.od-btn .glyph { grid-row: 1 / 3; align-self: center; font-size: 16px; color: var(--g); transition: transform .3s; }
+.od-btn b { font: normal 800 11px var(--display); letter-spacing: 2px; color: #d8ffe6; white-space: nowrap; }
+.od-btn b::after { content: ' ▸'; color: var(--g-dim); }
+.od-btn em { font: normal 10px var(--mono); color: var(--g-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.od-btn:hover { border-color: var(--g); color: var(--g-hot); }
+.od-btn.on { border-color: var(--g); background: rgba(0, 255, 110, .13); box-shadow: inset 0 0 0 1px rgba(0, 255, 110, .5), 0 0 12px rgba(0, 255, 110, .18); }
+.od-btn.on b::after { content: ' ▾'; color: var(--g); }
+.od-btn.on .glyph { transform: rotate(60deg); text-shadow: 0 0 8px var(--g); }
+.od-btn.od-usb b::after { content: ' ↓'; }
+.ops-drawer { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.ops-drawer[hidden] { display: none; }
+.ops-drawer.od-two { grid-template-columns: 320px minmax(0, 1fr); }
+.ops-drawer .ab-graph { min-height: 300px; }
+.ops-drawer .ab-fans { min-height: 360px; }
+.ops-drawer > .ops-more { margin-top: 0; }
+.ops-drawer.od-in { animation: odIn .28s ease-out 1; }
+@keyframes odIn { from { opacity: 0; transform: translateY(-6px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@media (max-width: 1100px) { .od-quick, .ops-drawer.od-two { grid-template-columns: minmax(0, 1fr); } }
+
+/* WHAT'S USING IT: drag the bar to size the list */
+.oa-grip { height: 14px; cursor: ns-resize; touch-action: none; background: linear-gradient(rgba(0, 255, 110, .5), rgba(0, 255, 110, .5)) center / 64px 3px no-repeat; border-top: 1px solid rgba(0, 255, 110, .12); }
+.oa-grip:hover { background-color: rgba(0, 255, 110, .08); }
+.ops-apps.sized .ops-apps-list { overflow-y: auto; }

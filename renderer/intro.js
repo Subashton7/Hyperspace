@@ -3,6 +3,13 @@
 //   falling glyphs -> ignition + bloom -> title decode -> warp into the UI.
 // Sound is synthesized with Web Audio (no files). Mode: full | silent | off (localStorage 'intro').
 (() => {
+  if (window.hs && hs.liteBoot) { // LITE launch: no intro, straight in
+    // take the black intro cover down too: without this LITE opened to a black screen (2026-11-23)
+    document.body.classList.remove('booting');
+    document.getElementById('intro')?.classList.add('gone');
+    window.INTRO = { mode: 'off', running: false, setMode() {}, replay() {}, skipNow() {} };
+    return;
+  }
   const TAU = Math.PI * 2;
   const root = document.getElementById('intro');
   const cv = root.querySelector('canvas');
@@ -23,7 +30,12 @@
   const easeIn = (x) => x * x * x;
 
   let mode = 'full';
-  try { mode = localStorage.getItem('intro') || 'full'; } catch {}
+  // 2026-11-22: the intro is OFF by default now, and switched off once on existing installs.
+  // Settings > STARTUP ANIMATION (FULL / SILENT / OFF) turns it back on, and that choice sticks.
+  try {
+    if (localStorage.getItem('intro-off-1122') !== '1') { localStorage.setItem('intro', 'off'); localStorage.setItem('intro-off-1122', '1'); }
+    mode = localStorage.getItem('intro') || 'off';
+  } catch { mode = 'off'; }
   if (window.hs && window.hs.remote && mode === 'full') mode = 'silent'; // phones: silent by default
   if (/[?&]intro=silent/.test(location.search) && mode === 'full') mode = 'silent'; // test captures
 
@@ -554,8 +566,10 @@
 
   window.INTRO = {
     get mode() { return mode; },
+    get running() { return running; },
     setMode(m) { mode = m; try { localStorage.setItem('intro', m); } catch {} },
     replay() { if (running) finish(true); setTimeout(play, 50); },
+    skipNow() { if (running) finish(true); else root.classList.add('gone'); },
   };
 
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

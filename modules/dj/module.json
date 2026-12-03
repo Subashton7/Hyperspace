@@ -1,0 +1,15 @@
+{
+  "id": "dj",
+  "label": "DJ",
+  "version": "1.0.0",
+  "needsCore": ">=0.33.0",
+  "status": "moved",
+  "description": "DJ PERFORMANCE: 2-4 decks with beat-gridded waveforms, sync, key lock, hot cues, a 3-band mixer, AUTO DROP line-up and KEYBOARD CONTROL. Needs the music library and the MUSIC PLAYER.",
+  "needs": ["music-lib", "player"],
+  "base": ["dj.js"],
+  "tabs": [],
+  "settings": ["settings.js"],
+  "dock": [],
+  "phone": [],
+  "claudeTools": []
+}

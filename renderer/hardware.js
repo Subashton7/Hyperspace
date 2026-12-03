@@ -221,7 +221,7 @@
       const [t, n] = await Promise.all([hs.call('usbTree'), hs.call('portNames')]);
       data = t; names = n || {};
       for (const d of t.newDevices || []) {
-        toast(`NEW DEVICE · ${d.name.toUpperCase()}`);
+        toast(`NEW DEVICE · ${d.name.toUpperCase()}`, false, { view: 'hardware' });
         try { document.dispatchEvent(new CustomEvent('twr', { detail: { say: `New USB device: ${d.name}. Never seen that one before.` } })); } catch {}
       }
       if (!$('#hw-hist').classList.contains('hidden')) histLoad();
@@ -268,4 +268,6 @@
   };
   HS.viewListeners.push(sync);
   document.addEventListener('hs-sec', (e) => { if (e.detail.name === 'hardware') sync(); });
+  // this page is a section of the HARDWARE tab (sidebar.js folds it in): name the fold for what it holds
+  document.addEventListener('DOMContentLoaded', () => { const sm = $('#sec-hardware > summary'); if (sm) sm.textContent = 'USB PORTS · DEVICES · BATTERY & POWER'; });
 })();

@@ -238,13 +238,13 @@
   canvas.addEventListener('mouseleave', () => { hoverX = null; draw(); });
   sync();
 
-  const visible = () => HS.view === 'afterburner';
+  const visible = () => HS.view === 'nexus' && canvas.offsetParent !== null; // HARDWARE lives in OPERATIONS; skip while its drawer is closed
   async function loop() {
     await pull();
     if (visible()) draw();
     setTimeout(loop, visible() ? 2000 : 10000);
   }
-  HS.onView((v) => { if (v === 'afterburner') pull().then(draw); });
+  HS.onView((v) => { if (v === 'nexus') pull().then(draw); });
   new ResizeObserver(() => { if (visible()) draw(); }).observe(canvas.parentElement);
   loop();
 })();
@@ -253,7 +253,7 @@
 // line for the sustained time raises a toast and a rabbit remark (then stays quiet for the cooldown). A small LAST HOUR
 // sparkline (the hottest of the two, one point per 10 s, seeded from the saved thermal history) shows the alert marks.
 (() => {
-  const host = document.querySelector('.ab-cool');
+  const host = document.querySelector('.ab-thermal'); // OPERATIONS > HARDWARE > THERMALS drawer
   const DEF = { on: true, cpuWarn: 85, cpuHot: 92, gpuWarn: 85, gpuHot: 92, sustain: 10, cooldown: 5 };
   const cfg = () => ({ ...DEF, ...(HS.config.thermalAlerts || {}) });
   const BUCKET = 10e3, HOUR = 3600e3;
@@ -280,7 +280,7 @@
   function raise(sensor, level, temp, test = false) {
     const name = sensor === 'cpu' ? 'CPU' : 'GRAPHICS';
     const msg = test ? 'TEST ALERT · THIS IS HOW A HEAT WARNING LOOKS' : level === 'hot' ? `${name} IS HOT · ${temp}°C · FANS TO MAX OR EASE OFF THE LOAD` : `${name} RUNNING WARM · ${temp}°C`;
-    toast(msg, level !== 'warn');
+    toast(msg, level !== 'warn', { view: 'nexus', drawer: 'thermal' }); // click: OPERATIONS with the thermal history open
     try { document.dispatchEvent(new CustomEvent('twr', { detail: { say: test ? 'Test alert. If this were real, the laptop would be sweating.' : level === 'hot' ? `Operator, the ${name.toLowerCase()} is at ${temp} degrees. That is hot.` : `The ${name.toLowerCase()} is warming up: ${temp} degrees.` } })); } catch {}
     marks.push([Date.now(), test ? 'test' : level]); saveMarks(); draw();
   }
@@ -301,7 +301,7 @@
         raise(k, lvl, v);
       }
     }
-    if (HS.view === 'afterburner') draw();
+    if (HS.view === 'nexus') draw();
   });
 
   if (!host) return;
@@ -348,6 +348,6 @@
     marks = marks.filter((m) => now - m[0] < HOUR);
     for (const [t, kind] of marks) { x.fillStyle = kind === 'hot' ? '#ff3c3c' : kind === 'warn' ? '#ffc400' : '#c77dff'; x.beginPath(); x.moveTo(X(t), 2); x.lineTo(X(t) - 4, 10); x.lineTo(X(t) + 4, 10); x.fill(); x.fillRect(X(t) - 0.5, 10, 1, h - 10); }
   }
-  HS.onView((v) => { if (v === 'afterburner') setTimeout(draw, 60); });
-  window.addEventListener('resize', () => { if (HS.view === 'afterburner') draw(); });
+  HS.onView((v) => { if (v === 'nexus') setTimeout(draw, 60); });
+  window.addEventListener('resize', () => { if (HS.view === 'nexus') draw(); });
 })();

@@ -165,11 +165,15 @@
     let cols = [], w = 0, h = 0, last = 0;
     const fit = () => { w = cv.width = host.clientWidth || 800; h = cv.height = host.clientHeight || 600; cols = Array.from({ length: Math.ceil(w / 18) }, () => Math.random() * -h / 16); };
     fit(); window.addEventListener('resize', fit);
+    let raf = 0;
+    // stops asking for frames when the page is not showing or the window is hidden; the view hook / visibilitychange restart it
     const tick = (t) => {
-      requestAnimationFrame(tick);
-      if (!host.offsetParent || document.hidden || t - last < 80) return;
+      raf = 0;
+      if (!host.offsetParent || document.hidden) return;
+      if (document.body.classList.contains('lite')) { if (!cv._lite) { cv._lite = true; g.clearRect(0, 0, w, h); } raf = setTimeout(() => { raf = 0; kick(); }, 500); return; } // lite: hold still, look again soon
+      raf = requestAnimationFrame(tick);
+      if (t - last < 80) return;
       last = t;
-      if (document.body.classList.contains('lite')) { if (cv._lite) return; cv._lite = true; g.clearRect(0, 0, w, h); return; }
       cv._lite = false;
       g.fillStyle = 'rgba(0, 8, 2, 0.14)'; g.fillRect(0, 0, w, h);
       g.font = '14px monospace';
@@ -179,7 +183,10 @@
         cols[i] = y * 16 > h && Math.random() > 0.97 ? 0 : y + 1;
       });
     };
-    requestAnimationFrame(tick);
+    const kick = () => { if (!raf && host.offsetParent && !document.hidden) raf = requestAnimationFrame(tick); };
+    if (window.HS?.onView) HS.onView(() => setTimeout(kick, 30));
+    document.addEventListener('visibilitychange', kick);
+    kick();
   }
 
   window.hsBujo = { mount };

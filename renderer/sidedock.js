@@ -11,6 +11,16 @@
   const core = (cmd, args) => hs.call('core', cmd, args);
   const D = { perf: null, tele: null, vpn: null, media: null, hw: null, procs: null, vol: null, crate: null, thermal: [] };
   const len = (s) => { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  // THREADS module: every 5 s while it is in the dock and the dock can be seen (the add-on reads transcripts: not free)
+  let thAt = 0;
+  async function pollThreads(now = false) {
+    if (!now && Date.now() - thAt < 4500) return;
+    thAt = Date.now();
+    try { D.threads = await hs.call('threadsList'); }
+    catch (e) { D.threads = /no such call/i.test(String(e?.message || e)) ? { off: true } : (D.threads || { off: true }); }
+    render();
+  }
   const heat = (el, v, lim) => { el.classList.toggle('hot', v != null && v >= lim); el.classList.toggle('warm', v != null && v >= lim - 8 && v < lim); };
 
   const MODS = {
@@ -74,7 +84,10 @@
       title: 'GPU',
       mount(el) { el.innerHTML = '<div class="m-h">◈ GPU <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
       update(el) {
-        const g = D.tele?.gpu, u = g?.util ?? D.perf?.gpu;
+        // the core's sensor reading (tele.gpu.util) often stays at 0 while a game or video uses the GPU (it reads one
+        // engine on one card); perf.gpu is Windows' own busiest-engine figure across all GPUs. Show the higher one.
+        const g = D.tele?.gpu, a = Number(g?.util), b = Number(D.perf?.gpu);
+        const u = Number.isFinite(a) || Number.isFinite(b) ? Math.max(Number.isFinite(a) ? a : 0, Number.isFinite(b) ? b : 0) : null;
         $('.m-big', el).textContent = pct(u); $('.m-bar i', el).style.width = `${u || 0}%`;
         $('em', el).textContent = g ? `VRAM ${bytes(g.memUsed)}` : '';
       },
@@ -199,6 +212,39 @@
         $('.v-mute', el).classList.toggle('on', !!v.muted);
       },
     },
+    output: {
+      title: 'AUDIO OUTPUT',
+      // laptop speakers / HDMI / Bluetooth in one click. Virtual (Voicemeeter, VB-Cable) and the
+      // call-quality "Hands-Free" twin of a Bluetooth headset are left out unless they are the current output.
+      mount(el) {
+        el.innerHTML = '<div class="m-h">🔈 AUDIO OUT <em></em></div><div class="o-list"></div>';
+        $('.o-list', el).addEventListener('click', async (e) => {
+          const b = e.target.closest('button[data-id]');
+          if (!b || b.classList.contains('on')) return;
+          b.classList.add('busy');
+          try { D.outs = await core('audio.default', { id: b.dataset.id }); } catch {}
+          render();
+        });
+      },
+      update(el) {
+        const d = D.outs;
+        if (!d) return;
+        const split = (n) => { const m = n.match(/^(.*?)\s*\((.*)\)$/); return m ? [m[2], m[1]] : [n, '']; };
+        const label = (o) => {
+          const [main, sub] = split(o.name);
+          if (o.kind === 'speakers') return ['LAPTOP SPEAKERS', '▣'];
+          if (o.kind === 'display' || /hdmi|display audio/i.test(o.name)) return [`HDMI · ${sub || main}`, '▭'];
+          if (o.kind === 'bluetooth' || o.kind === 'headphones') return [main, 'ᛒ'];
+          return [main || sub, '♪'];
+        };
+        const outs = (d.outputs || []).filter((o) => o.isDefault || (o.kind !== 'virtual' && !/hands-free/i.test(o.name)));
+        const cur = outs.find((o) => o.isDefault);
+        $('em', el).textContent = cur ? '' : 'NONE';
+        const html = outs.map((o) => { const [t, ic] = label(o); return `<button data-id="${esc(o.id)}" class="${o.isDefault ? 'on' : ''}" title="${esc(o.name)}"><i>${ic}</i><span>${esc(t)}</span></button>`; }).join('') || '<div class="m-sub">no outputs found</div>';
+        const list = $('.o-list', el);
+        if (list.dataset.html !== html) { list.innerHTML = html; list.dataset.html = html; }
+      },
+    },
     battery: {
       title: 'BATTERY',
       mount(el) { el.innerHTML = '<div class="m-h">⌁ BATTERY <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
@@ -311,10 +357,10 @@
       update(el) { const now = Date.now(); if (now - (el._lt || 0) > 20000) { el._lt = now; el._label?.(); } },
     },
     todo: {
-      // TO-DO: the top 5 open items of your personal list (todo.json, same file as the TO-DO page). Tick to finish, type to add.
-      title: 'TO-DO',
+      // LISTS: the top 5 open items of your personal list (todo.json, same file as the LISTS page). Tick to finish, type to add.
+      title: 'LISTS',
       mount(el) {
-        el.innerHTML = '<div class="m-h m-link" title="Open the TO-DO page">✔ TO-DO <em class="t-n"></em></div><div class="m-list t-list"></div><input class="t-new" placeholder="add a to-do… (Enter)" spellcheck="true" /><div class="m-sub t-msg"></div>';
+        el.innerHTML = '<div class="m-h m-link" title="Open the LISTS page">✔ LISTS <em class="t-n"></em></div><div class="m-list t-list"></div><input class="t-new" placeholder="add a to-do… (Enter)" spellcheck="true" /><div class="m-sub t-msg"></div>';
         const list = $('.t-list', el), inp = $('.t-new', el);
         const fresh = async () => { const s = await hs.call('todoGet'); return s && typeof s === 'object' ? s : { tasks: [] }; };
         const refresh = async () => { try { D.todo = await fresh(); } catch {} render(); };
@@ -324,23 +370,18 @@
           try { localStorage.setItem('view', 'todo'); } catch {}
           hs.call('dockOpenView', 'todo').catch(() => {}).finally(() => hs.call('dockSummon').catch(() => {}));
         });
+        // ticks and adds go through todoDockTick / todoDockAdd: the main process changes todo.json and tells the LISTS
+        // tab to reload, so a later save there can't undo what was done here
         list.addEventListener('click', async (e) => {
           const b = e.target.closest('[data-t]');
           if (!b) return;
-          try {
-            const s = await fresh(), t = (s.tasks || []).find((x) => x.id === b.dataset.t);
-            if (t) { t.done = true; t.doneAt = Date.now(); await hs.call('todoSave', s); }
-          } catch {}
+          try { D.todo = await hs.call('todoDockTick', 'task', b.dataset.t, true); render(); } catch {}
           refresh();
         });
         const add = async () => {
           const v = inp.value.trim();
           if (!v) return;
-          try {
-            const s = await fresh(); s.tasks = s.tasks || [];
-            s.tasks.push({ id: Date.now().toString(36), text: v, done: false, at: Date.now() });
-            await hs.call('todoSave', s); inp.value = '';
-          } catch { $('.t-msg', el).textContent = 'could not save'; }
+          try { D.todo = await hs.call('todoDockAdd', v); inp.value = ''; } catch { $('.t-msg', el).textContent = 'could not save'; }
           refresh();
         };
         inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
@@ -357,6 +398,82 @@
         const html = open.slice(0, 5).map((t) => `<div class="t-row"><button data-t="${esc(t.id)}" title="Tick it off">☐</button><span title="${esc(t.text)}">${esc(t.text)}</span></div>`).join('') || '<div class="m-sub">nothing open ✓</div>';
         const l = $('.t-list', el);
         if (l._h !== html) { l._h = html; l.innerHTML = html; }
+      },
+    },
+    daily: {
+      // DAILY: today's daily items from LISTS (todo.json "daily", the same list as the DAILY box on the LISTS page).
+      // Tick / untick for today right here; the LISTS tab reloads at once (todoDockTick broadcasts todo-changed).
+      title: 'DAILY',
+      mount(el) {
+        el.innerHTML = '<div class="m-h m-link" title="Open the LISTS page">☀ DAILY <em class="d-n"></em></div><div class="m-list d-list"></div>';
+        $('.m-h', el).addEventListener('click', () => {
+          if (D.dragMoved) return;
+          try { localStorage.setItem('view', 'todo'); } catch {}
+          hs.call('dockOpenView', 'todo').catch(() => {}).finally(() => hs.call('dockSummon').catch(() => {}));
+        });
+        $('.d-list', el).addEventListener('click', async (e) => {
+          const b = e.target.closest('[data-d]');
+          if (!b || b.disabled) return;
+          b.disabled = true;
+          try { D.todo = await hs.call('todoDockTick', 'daily', b.dataset.d, b.dataset.on !== '1'); } catch {}
+          b.disabled = false; // when nothing changed (it failed) the row isn't redrawn: the button must work again
+          render();
+        });
+        if (!D.todo) hs.call('todoGet').then((t) => { D.todo = t || { tasks: [] }; render(); }).catch(() => {});
+      },
+      update(el) {
+        const l = (Array.isArray(D.todo?.daily) ? D.todo.daily : []).filter((d) => d && d.id), t = today();
+        const done = (d) => Array.isArray(d.days) && d.days.includes(t);
+        const n = l.filter(done).length;
+        $('.d-n', el).textContent = D.todo && l.length ? `${n}/${l.length} TODAY` : '';
+        $('.m-h', el).classList.toggle('all-done', !!l.length && n === l.length);
+        const html = l.map((d) => { const on = done(d); return `<div class="t-row d-row${on ? ' on' : ''}"><button data-d="${esc(d.id)}" data-on="${on ? 1 : 0}" title="${on ? 'Untick for today' : 'Tick it for today'}">${on ? '☑' : '☐'}</button><span title="${esc(d.text)}">${esc(d.text)}</span></div>`; }).join('')
+          || `<div class="m-sub">${D.todo ? 'no daily items yet · add them on the LISTS page' : 'reading…'}</div>`;
+        const box = $('.d-list', el);
+        if (box._h !== html) { box._h = html; box.innerHTML = html; }
+      },
+    },
+    threads: {
+      // THREADS: the Claude threads waiting on you (NEEDS YOU first, then YOUR TURN), from the private THREADS add-on
+      // (personal/threads). Click one to jump to it in the Claude app, same as a row on the THREADS page.
+      title: 'THREADS',
+      mount(el) {
+        el.innerHTML = '<div class="m-h m-link" title="Open THREADS">⧖ THREADS <em class="th-n"></em></div><div class="m-list th-list"></div><div class="m-sub th-msg"></div>';
+        const msg = $('.th-msg', el);
+        $('.m-h', el).addEventListener('click', () => {
+          if (D.dragMoved) return;
+          hs.call('dockOpenView', 'threads').catch(() => {}).finally(() => hs.call('dockSummon').catch(() => {}));
+        });
+        $('.th-list', el).addEventListener('click', async (e) => {
+          const r = e.target.closest('[data-th]');
+          if (!r) return;
+          clearTimeout(el._mt);
+          try {
+            const res = await hs.call('threadsOpen', r.dataset.th);
+            msg.textContent = res?.ok ? (res.opened ? 'opening it in the Claude app…' : `would open ${res.url}`) : 'not a Claude app thread · copied its resume command';
+          } catch (err) { msg.textContent = `can't open it: ${String(err?.message || err).replace(/^Error invoking remote method '[^']*': (Error: )?/, '').slice(0, 60)}`; }
+          el._mt = setTimeout(() => { msg.textContent = ''; }, 4000);
+        });
+        pollThreads(true);
+      },
+      update(el) {
+        const s = D.threads, RANK = { waiting: 0, done: 1 };
+        const box = $('.th-list', el);
+        let html;
+        if (s === undefined) html = '<div class="m-sub">reading threads…</div>';
+        else if (!s || s.off) html = '<div class="m-sub">THREADS add-on not available here</div>';
+        else {
+          const list = (s.threads || []).filter((t) => t && t.status in RANK).sort((a, b) => (RANK[a.status] - RANK[b.status]) || ((b.lastWrite || 0) - (a.lastWrite || 0)));
+          const need = list.filter((t) => t.status === 'waiting').length;
+          $('.th-n', el).textContent = list.length ? `${need ? `${need} NEED${need > 1 ? '' : 'S'} YOU` : `${list.length} YOUR TURN`}` : '';
+          $('.m-h', el).classList.toggle('pulse-warn', need > 0);
+          html = list.slice(0, 6).map((t) => {
+            const tip = t.status === 'waiting' ? (t.message || 'Waiting for your OK') : `Finished its turn ${t.lastWrite ? ago(t.lastWrite) + ' ago' : ''}`.trim();
+            return `<div class="th-row ${t.status === 'waiting' ? 'need' : 'turn'}" data-th="${esc(t.id)}" title="${esc(`${t.title || ''}\n${tip}\nClick to jump to it`)}"><i></i><span>${esc(t.title || 'Untitled thread')}</span><b>${t.status === 'waiting' ? 'NEEDS YOU' : 'YOUR TURN'}</b></div>`;
+          }).join('') || '<div class="m-sub">no thread is waiting on you ✓</div>';
+          if (list.length > 6) html += `<div class="m-sub">+${list.length - 6} more</div>`;
+        }
+        if (box._h !== html) { box._h = html; box.innerHTML = html; }
       },
     },
     vacuum: {
@@ -384,6 +501,13 @@
     },
   };
   window.SIDE_DOCK_MODULES =Object.fromEntries(Object.entries(MODS).map(([k, m]) => [k, m.title]));
+  // module cards (modules/<id>/module.json "dock"): their script calls hsDockAdd(id, { title, mount(el), update(el, data) })
+  window.hsDockAdd = (id, m) => {
+    if (MODS[id] || !m || typeof m.mount !== 'function' || !(hs.modules || []).some((x) => (x.dock || []).some((d) => d.id === id))) return;
+    MODS[id] = { title: m.title || id, mount: m.mount, update: (el) => m.update && m.update(el, D) };
+    key = ''; if (cfg) build();
+  };
+  for (const d of (hs.modules || []).flatMap((x) => x.dock || [])) { const sc = document.createElement('script'); sc.src = d.js; sc.async = false; document.body.appendChild(sc); }
 
   // ---------------- layout ----------------
   let cfg = null, key = '';
@@ -501,20 +625,29 @@
   document.querySelectorAll('.sd-layer').forEach((b) => b.addEventListener('click', async () => { cfg = await hs.call('dockLayer'); build(); }));
 
   // ---------------- drag: grab the title bar, drop on an edge, a window's corner, or anywhere ----------------
-  $('.sd-top').addEventListener('mousedown', (e) => {
-    if (e.button !== 0 || e.target.closest('button')) return;
+  // pointer capture on the title bar: the button-up still reaches us when the cursor outruns the moving window
+  const top = $('.sd-top');
+  let dragPid = null;
+  top.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button') || dragging) return;
     e.preventDefault();
-    dragging = true; build();
+    dragging = true; dragPid = e.pointerId;
+    try { top.setPointerCapture(e.pointerId); } catch {}
+    build();
     hs.call('dockDrag', 'start');
   });
   const endDrag = async () => {
     if (!dragging) return;
     dragging = false;
+    try { top.releasePointerCapture(dragPid); } catch {}
     $('.sd-drop').classList.add('hidden');
     cfg = await hs.call('dockDrag', 'end');
     open = true;
     build();
   };
+  top.addEventListener('pointerup', endDrag);
+  top.addEventListener('pointercancel', endDrag);
+  top.addEventListener('lostpointercapture', endDrag);
   window.addEventListener('mouseup', endDrag);
   window.addEventListener('blur', endDrag);
   hs.on('dock-drag', (d) => {
@@ -536,6 +669,8 @@
   hs.on('vpn', (v) => { D.vpn = v; render(); });
   hs.on('dock-config', (c) => { cfg = c; build(); });
   hs.on('dock-data', (d) => { D[d.key] = d.value; render(); });
+  // LISTS changed (the LISTS tab, the phone, or this dock): fresh to-dos and daily ticks at once
+  hs.on('todo-changed', () => { if (want('todo') || want('daily')) hs.call('todoGet').then((t) => { D.todo = t || { tasks: [] }; render(); }).catch(() => {}); });
   const want = (m) => cfg?.modules?.includes(m);
   async function poll() {
     try { if (['cpu', 'gpu', 'ram', 'net', 'disk', 'drives', 'battery', 'uptime'].some(want)) D.perf = await hs.call('perf'); } catch {}
@@ -549,8 +684,10 @@
     if (want('media')) core('media.get').then((m) => { D.media = m; }).catch(() => {});
     if (want('shield')) hs.call('hwState').then((h) => { D.hw = h; }).catch(() => {});
     if (want('apps')) hs.call('procs').then((p) => { D.procs = p; }).catch(() => {});
-    if (want('todo')) hs.call('todoGet').then((t) => { D.todo = t || { tasks: [] }; }).catch(() => {});
+    if (want('threads')) pollThreads();
+    if (want('todo') || want('daily')) hs.call('todoGet').then((t) => { D.todo = t || { tasks: [] }; }).catch(() => {});
     if (want('volume')) core('audio.getVolume').then((v) => { D.vol = v; }).catch(() => {});
+    if (want('output')) core('audio.devices').then((d) => { D.outs = d; }).catch(() => {});
   }
   setInterval(slowPoll, 3000);
   hs.on('dock-open', (v) => { if (v) { slowPoll(true); poll(); } }); // slid back out: fresh numbers straight away
@@ -562,5 +699,17 @@
     if (want('thermals')) D.thermal = await hs.call('thermalHistory', Date.now() - 1800e3).catch(() => []);
     build();
     poll();
+  })();
+  // typing t-w-r here (not in a text box) flips the White Rabbit in the main window (it listens for this storage key)
+  (() => {
+    let buf = '', last = 0;
+    document.addEventListener('keydown', (e) => {
+      try {
+        const t = e.target; if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName || '') || t?.isContentEditable) return;
+        const now = Date.now(); if (now - last > 4000) buf = ''; last = now;
+        buf = (buf + e.key.toLowerCase()).slice(-4);
+        if (/(^|[^a-z])twr$/.test(buf)) { buf = ''; localStorage.setItem('hs-twr-flip', String(now)); }
+      } catch {}
+    }, true);
   })();
 })();

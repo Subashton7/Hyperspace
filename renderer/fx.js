@@ -699,13 +699,20 @@
   // ---------------- main loop ----------------
   const lerp = (a, b, k) => a + (b - a) * k;
   let lastFrameT = 0;
-  let lastFg = 0;
+  // A timer at the target rate asks for one frame, instead of a loop that wakes on every screen refresh (144 a second
+  // on a 144 Hz laptop screen) and throws most of them away. Same look: ~24fps focused, 12 unfocused.
+  let loopT = 0, framePending = false;
+  function loop() {
+    clearTimeout(loopT);
+    // looks off: the mandala, orbs, sigils and background all hold still, so check twice a second instead
+    if (state.lite || document.hidden) { loopT = setTimeout(loop, 500); return; }
+    loopT = setTimeout(loop, focused ? 41 : 83);
+    if (!framePending) { framePending = true; requestAnimationFrame(frame); }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loop(); }); // back on screen: draw at once
   function frame(t) {
-    requestAnimationFrame(frame);
-    if (state.lite) return; // lite mode: the mandala, orbs, sigils and background all hold still
+    framePending = false;
     if (document.body.classList.contains('booting')) return; // the intro covers the screen: give it the whole frame
-    if (t - lastFg < (focused ? 41 : 83)) return; // ~24fps (12 unfocused); plenty for slow sacred motion
-    lastFg = t;
     const k = 0.11;
     state.cpuS = lerp(state.cpuS, state.cpu, k);
     state.memS = lerp(state.memS, state.mem, k);
@@ -734,7 +741,7 @@
     const navSvg = document.querySelector('.nav.active svg');
     if (navSvg) navSvg.style.transform = `rotate(${(s * 25) % 360}deg)`;
     const b = (Math.sin(s * 1.25) + 1) / 2; // 0..1 breathing
-    miniSigil.style.transform = `rotate(${45 + b * 180}deg) scale(${1 - b * 0.18})`;
+    if (miniSigil) miniSigil.style.transform = `scale(${1 - b * 0.08})`; // the SUBASHTON medallion breathes; no spin, so the name stays readable
   }
   document.querySelectorAll('.nav').forEach((n) => n.addEventListener('click', () => {
     document.querySelectorAll('.nav svg').forEach((svg) => { svg.style.transform = ''; });
@@ -743,18 +750,17 @@
   // Occasional glitch / flicker bursts.
   function burst(el, cls) {
     el.classList.remove(cls);
-    void el.offsetWidth; // restart the animation
-    el.classList.add(cls);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add(cls))); // restart the animation without forcing a layout
   }
   setInterval(() => {
-    if (state.lite) return;
+    if (state.lite || document.hidden) return;
     document.querySelectorAll('.view.active .glitch, .titlebar .glitch').forEach((g) => burst(g, 'glitching'));
   }, 3700);
 
   window.addEventListener('resize', resetRain);
   document.fonts.ready.then(resetRain);
   resetRain();
-  requestAnimationFrame(frame);
+  loop();
 
   // deep merge of the saved settings over ORIGINAL, so new options appear with their original values
   function mergeArt(saved) {
