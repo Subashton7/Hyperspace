@@ -68,7 +68,28 @@ function staticInfo() {
   })().catch(() => { staticP = null; return readStatic(); }));
 }
 
+// Linux: /etc/os-release, the firmware's DMI names and the PCI list. No helper programs except lspci (one call).
+async function readStaticLinux() {
+  const rd = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return ''; } };
+  const osr = Object.fromEntries(rd('/etc/os-release').split('\n').map((l) => l.split('=')).filter((x) => x.length > 1).map(([k, ...v]) => [k, v.join('=').replace(/^"|"$/g, '')]));
+  const manufacturer = rd('/sys/class/dmi/id/sys_vendor'), model = rd('/sys/class/dmi/id/product_name');
+  const pci = (await run('lspci', [], 5000)) || '';
+  const gpu = [...new Set(pci.split('\n').filter((l) => /VGA|3D controller|Display controller/.test(l)).map((l) => l.replace(/^.*?: /, '').replace(/\(rev .*\)$/, '').replace(/Corporation /, '').trim()))];
+  const cpus = os.cpus();
+  return {
+    cpu: (cpus[0]?.model || '').replace(/®|™|\(R\)|\(TM\)/g, '').replace(/^\d+(st|nd|rd|th)\s+Gen\s+/i, '').replace(/\s+/g, ' ').trim(),
+    cores: cpus.length,
+    os: (osr.PRETTY_NAME || `Linux ${os.release()}`) + (/kde|plasma/i.test(process.env.XDG_CURRENT_DESKTOP || '') ? ' · KDE Plasma' : ''),
+    host: os.hostname(),
+    gpu,
+    memTotal: os.totalmem(),
+    machine: `${manufacturer} ${model}`.trim(),
+    acer: /acer/i.test(manufacturer),
+  };
+}
+
 async function readStatic() {
+  if (process.platform === 'linux') return readStaticLinux();
   const [nt, bios, gpus] = await Promise.all([
     reg('HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'),
     reg('HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS'),
@@ -112,6 +133,12 @@ let batt = { at: 0, v: null, none: false };
 async function battery() {
   if (batt.none || Date.now() - batt.at < 120e3) return batt.v;
   batt.at = Date.now();
+  if (process.platform === 'linux') {
+    const b = (() => { try { return fs.readdirSync('/sys/class/power_supply').find((x) => fs.readFileSync(`/sys/class/power_supply/${x}/type`, 'utf8').trim() === 'Battery'); } catch { return null; } })();
+    if (!b) { batt.none = true; return (batt.v = null); }
+    const r = (f) => { try { return fs.readFileSync(`/sys/class/power_supply/${b}/${f}`, 'utf8').trim(); } catch { return ''; } };
+    return (batt.v = { pct: +r('capacity'), charging: r('status') === 'Charging' });
+  }
   const o = await ps('$b = Get-CimInstance Win32_Battery -Property EstimatedChargeRemaining, BatteryStatus | Select-Object -First 1; if ($b) { "$($b.EstimatedChargeRemaining) $($b.BatteryStatus)" } else { "NONE" }');
   if (o == null) return batt.v;
   if (/NONE/.test(o)) { batt.none = true; return (batt.v = null); }
@@ -122,6 +149,12 @@ async function battery() {
 // drives: fs.statfs per drive letter, in-process, no child at all
 async function drives() {
   const out = [];
+  if (process.platform === 'linux') {
+    for (const mount of ['/', '/home', ...['/media', '/mnt', '/run/media'].flatMap((d) => { try { return fs.readdirSync(d).map((x) => path.join(d, x)); } catch { return []; } })]) {
+      try { const s = await fs.promises.statfs(mount); const size = s.blocks * s.bsize; if (size > 0 && !out.some((o) => o.size === size && o.used === size - s.bfree * s.bsize)) out.push({ mount, size, used: size - s.bfree * s.bsize }); } catch {}
+    }
+    return out;
+  }
   for (let i = 67; i <= 90; i++) { // C..Z
     const mount = `${String.fromCharCode(i)}:`;
     try {

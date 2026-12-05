@@ -100,6 +100,8 @@ module.exports = function phoneContent({ files, cacheFile, notes = () => null, p
   const sizeOk = (name, size) => { const ext = path.extname(name).toLowerCase(); return CONTENT.test(name) && size > 0 && size <= (SIZE_MAX[ext] || 0); };
   const isHidden = (root, rel) => {
     const h = st.hidden.get(root); if (!h) return true; // (not checked yet: treated as hidden)
+    // Linux / Mac: a name starting with a dot is hidden (that is the whole mark there)
+    if (process.platform !== 'win32' && rel.split('/').some((x) => x.startsWith('.'))) return true;
     if (!h.size) return false;
     const ps = rel.toLowerCase().split('/'); for (let i = 1; i <= ps.length; i++) if (h.has(ps.slice(0, i).join('/'))) return true;
     return false;

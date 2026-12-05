@@ -28,3 +28,4 @@ personal/vault/TRAINING-POINTS.md
 
 # notes waiting to go into HYPERSPACE NOTES (read by the in-app Claude, never shipped)
 notes-inbox/
+__pycache__/

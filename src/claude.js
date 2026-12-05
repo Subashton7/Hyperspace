@@ -30,7 +30,8 @@ module.exports.attach = ({ local, dataDir, broadcast, dialog, getWin, env = proc
   if (!store || !Array.isArray(store.projects)) {
     store = { projects: [], binPath: '', selected: '' };
     const home = os.homedir();
-    for (const [name, p] of [['HYPERSPACE', 'C:\\dev\\hyperspace'], ['CYD WEATHER', 'C:\\dev\\cyd_weather'], ['ARDUINO', path.join(home, 'Documents', 'Arduino')]]) {
+    const dev = process.platform === 'win32' ? 'C:\\dev' : path.join(home, 'dev');
+    for (const [name, p] of [['HYPERSPACE', path.join(dev, 'hyperspace')], ['CYD WEATHER', path.join(dev, 'cyd_weather')], ['ARDUINO', path.join(home, process.platform === 'win32' ? 'Documents' : '', 'Arduino')]]) {
       try { if (fs.statSync(p).isDirectory()) store.projects.push(mkProject(name, p)); } catch {}
     }
     store.selected = store.projects[0]?.id || '';
@@ -58,6 +59,13 @@ module.exports.attach = ({ local, dataDir, broadcast, dialog, getWin, env = proc
     if (env.HS_CLAUDE_BIN && ok(env.HS_CLAUDE_BIN)) return { path: env.HS_CLAUDE_BIN, how: 'HS_CLAUDE_BIN' };
     if (store.binPath && !looksLikeCli(store.binPath)) { badSetting = store.binPath; store.binPath = ''; saveStore(); }
     if (store.binPath && ok(store.binPath)) return { path: store.binPath, how: 'your setting' };
+    if (process.platform !== 'win32') {
+      // Linux: Anthropic's installer puts claude in ~/.local/bin; npm puts it on the PATH
+      const h = os.homedir();
+      const which = await new Promise((res) => execFile('which', ['-a', 'claude'], { timeout: 4000 }, (e, out) => res(e ? [] : String(out).split('\n').map((s) => s.trim()).filter(Boolean))));
+      for (const c of [...which, path.join(h, '.local', 'bin', 'claude'), path.join(h, '.claude', 'local', 'claude'), '/usr/local/bin/claude', '/usr/bin/claude']) { tried.push(c); if (ok(c)) return { path: c, how: 'found automatically' }; }
+      return null;
+    }
     const where = await new Promise((res) => execFile('where', ['claude'], { timeout: 4000, windowsHide: true }, (e, out) => res(e ? [] : String(out).split(/\r?\n/).map((s) => s.trim()).filter(Boolean))));
     const ad = env.APPDATA || '', la = env.LOCALAPPDATA || '', up = env.USERPROFILE || os.homedir();
     const cands = [
@@ -186,6 +194,7 @@ module.exports.attach = ({ local, dataDir, broadcast, dialog, getWin, env = proc
     if (!child || child.exitCode !== null || child.killed && !child.pid) return;
     try {
       if (process.platform === 'win32' && child.pid) execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+      else if (child.pid) { try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
       else child.kill('SIGKILL');
     } catch {}
   }
@@ -210,7 +219,8 @@ module.exports.attach = ({ local, dataDir, broadcast, dialog, getWin, env = proc
       if (pr) args.push('--settings', pr.file);
       const spec = launchSpec(bin.path, args);
       let cenv; try { cenv = childEnv(spec.env, billing); } catch (e) { if (pr) perm.close(pr.runId); throw e; }
-      const child = spawn(spec.cmd, spec.args, { cwd: p.path, shell: false, windowsHide: true, env: cenv, stdio: ['pipe', 'pipe', 'pipe'] });
+      // (Linux: its own process group, so STOP also ends anything Claude started, like taskkill /T on Windows)
+      const child = spawn(spec.cmd, spec.args, { cwd: p.path, shell: false, windowsHide: true, env: cenv, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
       const st = { child, buf: '', err: '', msg: '', blocks: [], streamed: new Set(), session: o.session || '', stopped: false, mode, model, billing, project: p.id, gotInit: false, gotResult: false, permRun: pr && pr.runId };
       child.on('close', () => { if (st.permRun) perm.close(st.permRun, 'ended'); });
       runs.set(key, st);
@@ -263,6 +273,15 @@ module.exports.attach = ({ local, dataDir, broadcast, dialog, getWin, env = proc
     if (!bin) return { ok: false, error: 'Claude Code is not installed yet.' };
     let spec; try { spec = launchSpec(bin.path, ['auth', 'login']); } catch (e) { return { ok: false, error: e.message }; }
     try {
+      if (process.platform === 'linux') {
+        // sign-in needs a terminal window to type in: Konsole on Kubuntu, else whatever terminal is set as default
+        const term = ['/usr/bin/konsole', '/usr/bin/x-terminal-emulator', '/usr/bin/gnome-terminal', '/usr/bin/xterm'].find((t) => fs.existsSync(t));
+        if (!term) return { ok: false, error: 'No terminal found. Open Konsole and type: claude auth login' };
+        const c = spawn(term, [/gnome-terminal/.test(term) ? '--' : '-e', spec.cmd, ...spec.args], { detached: true, stdio: 'ignore', env: childEnv(spec.env) });
+        c.on('error', () => {}); c.unref();
+        authCache.t = 0;
+        return { ok: true };
+      }
       const c = spawn(spec.cmd, spec.args, { detached: true, windowsHide: false, stdio: 'ignore', env: childEnv(spec.env) });
       c.on('error', () => {}); c.unref();
     } catch (e) { return { ok: false, error: e.message }; }

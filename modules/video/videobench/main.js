@@ -11,7 +11,7 @@ const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
 
-const DEFAULT_DIR = 'C:\\dev\\video-bench';
+const DEFAULT_DIR = require('../../../src/paths').fromWin('C:\\dev\\video-bench');
 const PORT = +process.env.HS_VIDEOBENCH_PORT || 8805; // env override only for off-screen tests (the tab CSP allows 8805)
 const BASE = `http://127.0.0.1:${PORT}/`;
 const MEDIA = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi', 'gif', 'mp3', 'm4a', 'wav'];
@@ -25,7 +25,7 @@ function register({ app, config, dialog, shell, win, snapshot, ffmpeg }) {
     req.on('error', () => resolve(false)); req.on('timeout', () => { req.destroy(); resolve(false); });
   });
   const nodeBin = () => {
-    for (const d of (process.env.PATH || '').split(path.delimiter)) { const f = path.join(d, 'node.exe'); if (d && fs.existsSync(f)) return f; }
+    for (const d of (process.env.PATH || '').split(path.delimiter)) { const f = path.join(d, process.platform === 'win32' ? 'node.exe' : 'node'); if (d && fs.existsSync(f)) return f; }
     for (const f of ['C:\\Program Files\\nodejs\\node.exe', 'C:\\Program Files (x86)\\nodejs\\node.exe']) if (fs.existsSync(f)) return f;
     return null;
   };

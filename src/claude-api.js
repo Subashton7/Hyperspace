@@ -49,7 +49,10 @@ module.exports.attach = ({ local, dataDir, broadcast, safeStorage, dialog, getWi
   }
 
   // ---------- the key (encrypted at rest, main process only) ----------
-  const canEncrypt = () => { try { return !!safeStorage && safeStorage.isEncryptionAvailable(); } catch { return false; } };
+  // (Linux: only with a real keyring such as KDE Wallet; the 'basic_text' fallback uses a fixed key, so no saving then)
+  // (HS_LINUX_ALLOW_BASIC: dev test runs only, in a box with no keyring; the installed app never takes it)
+  const weakLinux = () => process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text' && !(process.env.HS_LINUX_ALLOW_BASIC && !require('electron').app.isPackaged);
+  const canEncrypt = () => { try { return !!safeStorage && safeStorage.isEncryptionAvailable() && !weakLinux(); } catch { return false; } };
   const hasKey = () => fs.existsSync(keyFile);
   function readKey() { try { return safeStorage.decryptString(fs.readFileSync(keyFile)); } catch { return ''; } }
   let client = null, clientFor = '';
@@ -341,7 +344,7 @@ module.exports.attach = ({ local, dataDir, broadcast, safeStorage, dialog, getWi
   local.claudeApiSetKey = (_e, key) => {
     key = String(key || '').trim().replace(/^["']|["']$/g, '');
     if (!KEY_RE.test(key)) throw new Error('That does not look like a Claude Console API key. They start with sk-ant- and are long. Copy it again with the copy button.');
-    if (!canEncrypt()) throw new Error('Windows encryption is not available, so the key cannot be stored safely. It was not saved.');
+    if (!canEncrypt()) throw new Error(process.platform === 'linux' ? 'KDE Wallet (the password safe) is not available, so the key cannot be stored safely. It was not saved. Open KDE Wallet Manager once, then try again.' : 'Windows encryption is not available, so the key cannot be stored safely. It was not saved.');
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(keyFile, safeStorage.encryptString(key));
     client = null;

@@ -46,6 +46,7 @@ class Core extends EventEmitter {
   }
 
   async start({ elevate = true, useTask = false } = {}) {
+    if (process.platform === 'linux') return this.startLinux();
     if (!fs.existsSync(this.exe)) { this.setStatus({ state: 'offline', error: 'HyperCore.exe is missing (an antivirus may have removed it: reinstall HYPERSPACE)' }); return; }
     await this.listen();
     this.token = crypto.randomBytes(24).toString('hex');
@@ -65,6 +66,21 @@ class Core extends EventEmitter {
     this.child.on('error', (e) => this.setStatus({ state: 'offline', error: e.message }));
     if (await this.waitOnline(10000)) this.setStatus({ mode: 'limited' });
     else this.setStatus({ state: 'offline', error: 'core did not connect' });
+  }
+
+  // Linux: the helper is src/linux-core.js, run as an Electron utility process (plain Node, as the user, never
+  // root). Not ELECTRON_RUN_AS_NODE: the packaged app has that fuse switched off (package.json electronFuses).
+  async startLinux() {
+    await this.listen();
+    this.token = crypto.randomBytes(24).toString('hex');
+    this.setStatus({ state: 'starting', error: null });
+    const script = path.join(__dirname, 'linux-core.js');
+    const { utilityProcess } = require('electron');
+    this.child = utilityProcess.fork(script, ['--port', String(this.port), '--token', this.token], { stdio: ['ignore', 'ignore', 'pipe'], serviceName: 'HYPERSPACE Linux core' });
+    this.child.stderr?.on('data', (d) => { this.lastErr = String(d).slice(-400); });
+    this.child.on('exit', () => { this.child = null; });
+    if (await this.waitOnline(10000)) this.setStatus({ mode: 'linux' });
+    else this.setStatus({ state: 'offline', error: 'Linux helper did not connect' + (this.lastErr ? ': ' + this.lastErr : '') });
   }
 
   waitOnline(ms) {
@@ -136,6 +152,7 @@ class Core extends EventEmitter {
 
   stop() {
     if (this.sock) { this.sock.end(); this.sock = null; }
+    if (process.platform === 'linux' && this.child) { try { this.child.kill(); } catch {} this.child = null; }
     this.setStatus({ state: 'offline', mode: null });
   }
 

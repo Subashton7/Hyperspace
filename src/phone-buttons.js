@@ -14,7 +14,10 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
-const SCRIPT_EXT = /\.(ps1|bat|cmd|exe)$/i;
+const IS_WIN = process.platform === 'win32';
+// Windows: .ps1 / .bat / .cmd / .exe. Linux: a .sh script (run with bash) or any file marked executable
+const SCRIPT_EXT = IS_WIN ? /\.(ps1|bat|cmd|exe)$/i
+  : { test: (p) => { if (/\.sh$/i.test(p)) return true; try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } } };
 const LIST_MAX = 24, LABEL_MAX = 28;
 const RUN_MAX = 15 * 60e3; // a script still going after this long is stopped
 const KINDS = {
@@ -62,7 +65,7 @@ module.exports = function phoneButtons({ getCfg, setCfg, jobs, actions, notify =
     if (!p || !path.isAbsolute(p)) throw new Error('pick it on the laptop');
     let st; try { st = fs.statSync(p); } catch { throw new Error(`${path.basename(p)} isn't on the laptop any more`); }
     if (kind === 'script' || kind === 'diskcheck') {
-      if (!st.isFile() || !SCRIPT_EXT.test(p)) throw new Error('a script is a .ps1, .bat, .cmd or .exe file');
+      if (!st.isFile() || !SCRIPT_EXT.test(p)) throw new Error(IS_WIN ? 'a script is a .ps1, .bat, .cmd or .exe file' : 'a script is a .sh file or a file marked executable');
       if (/\.(bat|cmd)$/i.test(p) && /[&|<>^%!"]/.test(p)) throw new Error('that script’s folder or name has a character Windows can’t run safely: move or rename it');
     }
     if (kind === 'open' && !st.isFile() && !st.isDirectory()) throw new Error('pick an app, a file or a folder');
@@ -74,7 +77,8 @@ module.exports = function phoneButtons({ getCfg, setCfg, jobs, actions, notify =
   // ---- running one: a JOBS entry ----
   function runScript(j, file) {
     const ext = path.extname(file).toLowerCase(), cwd = path.dirname(file);
-    const [cmd, args, extra] = ext === '.ps1'
+    const [cmd, args, extra] = !IS_WIN ? (ext === '.sh' ? ['/bin/bash', [file], { detached: true }] : [file, [], { detached: true }])
+      : ext === '.ps1'
       ? ['powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', file], {}]
       : ext === '.exe' ? [file, [], {}]
         : [process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `""${file}""`], { windowsVerbatimArguments: true }];
@@ -82,7 +86,7 @@ module.exports = function phoneButtons({ getCfg, setCfg, jobs, actions, notify =
       const t0 = Date.now();
       let p;
       try { p = spawnFn(cmd, args, { cwd, windowsHide: true, stdio: 'ignore', ...extra }); } catch (e) { return no(new Error(`couldn't start it: ${e.message}`)); }
-      const kill = () => { try { spawnFn('taskkill', ['/pid', String(p.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }).on?.('error', () => {}); } catch {} try { p.kill(); } catch {} };
+      const kill = () => { if (!IS_WIN) { try { process.kill(-p.pid, 'SIGKILL'); } catch {} try { p.kill('SIGKILL'); } catch {} return; } try { spawnFn('taskkill', ['/pid', String(p.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }).on?.('error', () => {}); } catch {} try { p.kill(); } catch {} };
       j.stop = kill;
       const long = setTimeout(() => { j.timedOut = true; kill(); }, RUN_MAX);
       const tickT = setInterval(() => jobs.progress(j, null, `running · ${Math.round((Date.now() - t0) / 1000)} s`), 2000);

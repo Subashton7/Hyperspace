@@ -103,9 +103,13 @@ function rates(tree) {
 }
 
 async function usbTree(exe) {
-  const raw = await run(exe);
-  if (!raw.ok) throw new Error(raw.error || 'could not read the USB ports');
-  const t = build(raw);
+  let t;
+  if (process.platform === 'linux') t = require('./linux-usb').tree(mergeDev, total, SUPPLY); // read from /sys, no helper
+  else {
+    const raw = await run(exe);
+    if (!raw.ok) throw new Error(raw.error || 'could not read the USB ports');
+    t = build(raw);
+  }
   rates(t);
   t.totalMa = t.sockets.reduce((s, x) => s + x.usedMa, 0);
   return t;

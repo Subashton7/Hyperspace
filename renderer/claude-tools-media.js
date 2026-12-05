@@ -43,9 +43,9 @@
         input_schema: K.obj({}) },
       { name: 'vj_scene', ok: true, description: 'Change the VJ look. action "next" = next theme, "random" = a random look, "recall" = load a saved show preset by its slot number (1 = first, see vj_status; use 0 for next/random). Asks the user first.',
         input_schema: K.obj({ action: K.str('next, random or recall', { enum: ['next', 'random', 'recall'] }), slot: K.int('Show preset slot for recall, 0 otherwise', 0, 99) }) },
-      { name: 'media_now', ok: false, description: 'What Windows says is playing outside HYPERSPACE (Spotify, a browser, any media app, as on the DECK panel): title, artist, album, app, playing or paused. Read-only. Needs HyperCore running.',
+      { name: 'media_now', ok: false, description: 'What the laptop says is playing outside HYPERSPACE (Spotify, a browser, any media app, as on the DECK panel): title, artist, album, app, playing or paused. Read-only. Needs HyperCore running.',
         input_schema: K.obj({}) },
-      { name: 'media_control', ok: true, description: 'Play / pause, next or previous for the Windows media session (Spotify, a browser...), like the DECK buttons. Asks the user first. Not for HYPERSPACE\'s own MUSIC player (use music_control).',
+      { name: 'media_control', ok: true, description: 'Play / pause, next or previous for the laptop media session (Spotify, a browser...), like the DECK buttons. Asks the user first. Not for HYPERSPACE\'s own MUSIC player (use music_control).',
         input_schema: K.obj({ action: K.str('What to do', { enum: ['play_pause', 'next', 'previous'] }) }) },
     ],
 
@@ -182,9 +182,9 @@
         case 'media_now': {
           if (!coreOnline()) throw new Error(CORE_OFF);
           const m = await K.call('core', 'media.get');
-          if (!m || !m.available) return { text: K.J({ playing: null, note: 'Windows reports no media app playing.' }), card: { kind: 'stats', title: 'WINDOWS MEDIA', items: [{ label: 'Now playing', value: 'Nothing' }] } };
+          if (!m || !m.available) return { text: K.J({ playing: null, note: 'The laptop reports no media app playing.' }), card: { kind: 'stats', title: 'LAPTOP MEDIA', items: [{ label: 'Now playing', value: 'Nothing' }] } };
           const out = { title: K.scrub(m.title) || 'unknown track', artist: K.scrub(m.artist) || undefined, album: K.scrub(m.album) || undefined, app: appName(m.app), status: m.status };
-          return { text: K.J(out), card: { kind: 'stats', title: 'WINDOWS MEDIA', items: [
+          return { text: K.J(out), card: { kind: 'stats', title: 'LAPTOP MEDIA', items: [
             { label: 'Now playing', value: out.title, sub: [out.artist, out.album].filter(Boolean).join(' · ') },
             { label: 'App', value: out.app },
             { label: 'State', value: String(m.status || '?').toUpperCase(), level: m.status === 'playing' ? 'ok' : undefined },
@@ -195,7 +195,7 @@
           if (!a) throw new Error('action must be play_pause, next or previous.');
           if (!coreOnline()) throw new Error(CORE_OFF);
           const m = await K.call('core', 'media.cmd', { action: a });
-          if (m && m.available === false) return 'Windows reports no media app to control.';
+          if (m && m.available === false) return 'The laptop reports no media app to control.';
           return `Sent ${input.action.replace('_', '/')} to ${m && m.app ? appName(m.app) : 'the media app'}.`;
         }
       }
@@ -213,7 +213,7 @@
           return (i.mode === 'queue' ? `Add ${s} to the MUSIC queue` : `Play ${s} now in MUSIC (replaces the queue)`) + (first ? `, first: "${first}"` : '');
         }
         case 'vj_scene': return i.action === 'recall' ? `Load VJ show preset ${i.slot}${vjPresets()[i.slot - 1] ? ` (${vjPresets()[i.slot - 1].name})` : ''}` : i.action === 'random' ? 'Switch the VJ to a random look' : 'Switch the VJ to the next theme';
-        case 'media_control': return { play_pause: 'Play / pause the Windows media app (Spotify, browser...)', next: 'Next track in the Windows media app', previous: 'Previous track in the Windows media app' }[i.action] || 'Control the Windows media app';
+        case 'media_control': return { play_pause: 'Play / pause the media app (Spotify, browser...)', next: 'Next track in the media app', previous: 'Previous track in the media app' }[i.action] || 'Control the media app';
       }
       return name;
     },

@@ -16,6 +16,13 @@ const { spawn, execFile } = require('child_process');
 const { Readable } = require('stream');
 const hw = require('./hardware');
 const { Core } = require('./core');
+// Kubuntu: the Linux pieces live in their own files (src/linux-*.js); Windows code paths are unchanged.
+const IS_LINUX = process.platform === 'linux';
+const linuxNet = IS_LINUX ? require('./linux-net') : null;
+// start at sign-in: Electron's login items do nothing on Linux, so the XDG autostart file stands in for them
+if (IS_LINUX) { const la = require('./linux-autostart'); app.setLoginItemSettings = la.set; app.getLoginItemSettings = la.get; }
+if (IS_LINUX && process.env.HS_LINUX_ALLOW_BASIC && !app.isPackaged) { try { safeStorage.setUsePlainTextEncryption(true); } catch {} } // dev test box only
+const linuxWeakStore = () => { if (!IS_LINUX || (process.env.HS_LINUX_ALLOW_BASIC && !app.isPackaged)) return false; try { return safeStorage.getSelectedStorageBackend() === 'basic_text'; } catch { return true; } };
 const { Remote } = require('./remote');
 const { Router } = require('./router');
 const { usbTree, UsbHistory } = require('./usb');
@@ -455,7 +462,9 @@ const notesKeyDir = (!app.isPackaged && process.env.HS_NOTES_DIR) ? path.join(pr
 const notes = new NotesVault({
   dir: (!app.isPackaged && process.env.HS_NOTES_DIR) || config.notes.dir, mirrors: config.notes.mirrors, autoLockMin: config.notes.autoLockMin,
   localKeyFile: path.join(notesKeyDir, 'notes-key.bin'),
-  protect: (b) => safeStorage.encryptString(b.toString('base64')),
+  // (Linux: safeStorage uses KDE Wallet. With no wallet it falls back to a fixed key, which is no lock at all, so
+  // then the laptop copy is simply not kept and NOTES asks for the password instead)
+  protect: (b) => { if (linuxWeakStore()) throw new Error('no KDE Wallet: not keeping a laptop copy of the key'); return safeStorage.encryptString(b.toString('base64')); },
   unprotect: (buf) => Buffer.from(safeStorage.decryptString(buf), 'base64'),
   // a second copy sealed by Windows itself (DPAPI): survives app / Electron updates that change safeStorage's key
   dpapi: (() => {
@@ -707,6 +716,7 @@ const isLoopbackIp = (ip) => ip === '::1' || ip.startsWith('127.');
 // On any other network (a café, a hotel, a friend's) it stays off until you trust that network in LINK.
 let network = null; // the current network's name (a Wi-Fi name, or "wired network")
 function readNetwork() {
+  if (IS_LINUX) return linuxNet.readNetwork();
   return new Promise((res) => require('child_process').execFile('netsh', ['wlan', 'show', 'interfaces'], { windowsHide: true, timeout: 8000 }, (e, out = '') => {
     const ssid = /^\s*SSID\s*:\s*(.+)$/m.exec(out), state = /^\s*State\s*:\s*(.+)$/m.exec(out);
     // half-way through joining (waking up, Wi-Fi blip): not known yet. It used to read as "wired network", which
@@ -808,7 +818,7 @@ async function tailName(force = false) {
 }
 async function tailNameNow() {
   tsNameAt = Date.now();
-  const exe = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale.exe');
+  const exe = (IS_LINUX ? (linuxNet.tailscaleExe() || '/usr/bin/tailscale') : path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale.exe'));
   if (!fs.existsSync(exe)) return (tsName = null);
   const out = await new Promise((res) => execFile(exe, ['status', '--json'], { windowsHide: true, timeout: 8000, maxBuffer: 4e6 }, (e, o = '') => res(e ? '' : String(o))));
   try {
@@ -837,7 +847,7 @@ async function tailCert() {
     // (one ask at a time, and after a failure wait longer each time: 5 min, 10, 20… up to a day)
     if (!tsCertRun) {
       if (Date.now() < tsCertNext) return null;
-      const exe = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale.exe');
+      const exe = (IS_LINUX ? (linuxNet.tailscaleExe() || '/usr/bin/tailscale') : path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Tailscale', 'tailscale.exe'));
       fs.mkdirSync(tsCertDir, { recursive: true });
       tsCertRun = new Promise((res) => execFile(exe, ['cert', '--cert-file', crt, '--key-file', key, tsFull], { windowsHide: true, timeout: 90000 }, () => res()))
         .then(() => { if (fresh()) tsCertFails = 0; else { tsCertFails++; tsCertNext = Date.now() + Math.min(864e5, 5 * 60e3 * 2 ** (tsCertFails - 1)); } })
@@ -881,6 +891,7 @@ let tsFw = null, tsFwAt = 0, tailRetryAt = 0;
 const psRun = (cmd, timeout = 20000) => new Promise((res) => execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { windowsHide: true, timeout }, (e, out = '') => res({ ok: !e, out: String(out) })));
 async function tailscaleFirewall(force = false) {
   if (!force && tsFw && Date.now() - tsFwAt < 60e3) return tsFw;
+  if (IS_LINUX) { tsFw = await linuxNet.firewall(); tsFwAt = Date.now(); return tsFw; }
   const r = await psRun(`$p = (Get-NetConnectionProfile -InterfaceAlias 'Tailscale' -ErrorAction SilentlyContinue | Select-Object -First 1).NetworkCategory; $g = @(Get-NetFirewallRule -DisplayName '${TS_RULE}' -ErrorAction SilentlyContinue | Where-Object { "$($_.Enabled)" -eq 'True' } | Get-NetFirewallApplicationFilter | ForEach-Object { $_.Program }) -join '*'; "$p|$g"`);
   const [profile, progs = ''] = r.out.trim().split('|');
   // (the rule counts only when it's for this copy of HYPERSPACE: an install in another folder needs a new one)
@@ -909,7 +920,7 @@ async function phoneCerts({ newCa = false } = {}) {
   // (the same addresses, not just "at least these": a stale outside address must drop out again)
   const fresh = !newCa && meta && fs.existsSync(path.join(tlsDir, 'server.pfx')) && meta.until - Date.now() > 30 * 864e5 && ips.join() === [...(meta.ips || [])].sort().join();
   if (!fresh) {
-    const out = await new Promise((res, rej) => {
+    const out = IS_LINUX ? await require('./linux-certs').make(tlsDir, names, ips, { newCa }) : await new Promise((res, rej) => {
       const p = spawn(coreExe, ['--make-certs', tlsDir, names.join(','), ips.join(','), ...(newCa ? ['--new-ca'] : [])], { windowsHide: true });
       let o = '';
       p.stdout.on('data', (d) => { o += d; });
@@ -1381,6 +1392,9 @@ function keyStatus() {
   return { ...nsCfg(), running: !!st, acerEvents: st?.acerEvents ?? 0, triggers: st?.triggers ?? 0 };
 }
 async function applyKeyAgent(restart = true) {
+  // Linux: no key helper program. The NitroSense key is bound in KDE (System Settings > Shortcuts > Custom) to run
+  // `hyperspace`, which brings the open window forward (single instance). See docs/linux-nitrosense-key.md.
+  if (IS_LINUX) return { ...keyStatus(), linux: true };
   const c = nsCfg();
   // test runs (off-screen dev checks, or a Claude session testing the installed exe with a throwaway --user-data-dir)
   // must never swap out the real key helper: a helper started from Claude carries CLAUDECODE, so every key press then
@@ -2568,6 +2582,7 @@ if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_FINDTEST) { // 
     fs.writeFileSync(path.join(process.env.HS_FINDTEST, 'find.json'), JSON.stringify(out, null, 1));
   }, 12000);
 }
+if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_LINUXSWEEP) require('./linux-sweep')({ BrowserWindow, dir: process.env.HS_LINUXSWEEP }); // dev check: every tab, errors + shots
 if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_SWEEP) { // dev check: visit TO-DO, SETTINGS, games, NOTES off-screen with the White Rabbit active; console errors + screenshots
   setTimeout(async () => {
     const dir = process.env.HS_SWEEP, out = { errors: [] };
@@ -4226,7 +4241,7 @@ const phoneContent = require('./phone-content')({
   // the index file is sealed with Windows' own per-user protection (like saved passwords in a browser)
   // (asked at save time: Windows only offers it once the app is ready. Not available: the index is kept in memory
   // only, never written as plain text)
-  seal: (s) => { const { safeStorage } = require('electron'); return safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(s) : null; },
+  seal: (s) => { const { safeStorage } = require('electron'); return safeStorage.isEncryptionAvailable() && !linuxWeakStore() ? safeStorage.encryptString(s) : null; },
   unseal: (b) => require('electron').safeStorage.decryptString(b),
   // the reader is its own process (a bad document can't reach the app); stopped past 400 MB of memory
   startReader: (file) => {

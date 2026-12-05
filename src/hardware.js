@@ -55,6 +55,7 @@ function startHelper() {
 let crashes = 0, retryAt = 0, timeouts = 0;
 
 function helper(cmd, arg = '') {
+  if (process.platform !== 'win32') return Promise.resolve({ ok: false, error: 'the PowerShell helper is Windows-only (Linux uses the Linux core)' });
   if (!ps && Date.now() < retryAt) return Promise.resolve({ ok: false, error: 'PowerShell helper unavailable on this PC' });
   if (!ps) startHelper();
   return new Promise((resolve) => {
@@ -83,6 +84,7 @@ function stopHelper() {
 
 // ---------- privacy switch ----------
 async function getPrivacy(kind) {
+  if (process.platform !== 'win32') return null; // unknown (the Linux core answers privacy.get); never a made-up "allowed"
   const out = await reg(['query', `${CONSENT}\\${KIND_KEY[kind]}`, '/v', 'Value']);
   const m = out.match(/Value\s+REG_SZ\s+(\w+)/);
   return m ? m[1] === 'Allow' : true;

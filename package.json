@@ -1,12 +1,13 @@
 {
   "name": "hyperspace",
   "productName": "HYPERSPACE",
-  "version": "0.54.0",
+  "version": "0.54.1",
   "description": "HYPERSPACE: a Matrix-styled control deck for Windows: mic and camera kill switches, task manager, temperatures and fans, VJ visualizer, music crate, encrypted notes, phone remote.",
   "author": {
     "name": "HYPERSPACE"
   },
   "main": "src/main.js",
+  "desktopName": "hyperspace.desktop",
   "scripts": {
     "start": "electron .",
     "core": "node scripts/build-core.js",
@@ -14,7 +15,8 @@
     "package": "node scripts/package.js",
     "installer": "node scripts/build-core.js x64 && electron-builder --win nsis zip --x64",
     "core:x64": "node scripts/build-core.js x64",
-    "dist": "node scripts/build-core.js x64 arm64 && electron-builder --win nsis zip --x64 --arm64 --publish never"
+    "dist": "node scripts/build-core.js x64 arm64 && electron-builder --win nsis zip --x64 --arm64 --publish never",
+    "dist:linux": "electron-builder --linux AppImage deb --x64 --publish never"
   },
   "homepage": "https://github.com/Subashton7/Hyperspace",
   "repository": {
@@ -83,12 +85,6 @@
       "src/content-worker.js",
       "src/vendor/**"
     ],
-    "extraResources": [
-      {
-        "from": "core/dist/${arch}/HyperCore.exe",
-        "to": "HyperCore.exe"
-      }
-    ],
     "win": {
       "target": [
         {
@@ -105,7 +101,13 @@
         }
       ],
       "icon": "assets/icon.ico",
-      "artifactName": "HYPERSPACE-${version}-${arch}-portable.${ext}"
+      "artifactName": "HYPERSPACE-${version}-${arch}-portable.${ext}",
+      "extraResources": [
+        {
+          "from": "core/dist/${arch}/HyperCore.exe",
+          "to": "HyperCore.exe"
+        }
+      ]
     },
     "nsis": {
       "oneClick": true,
@@ -126,6 +128,59 @@
       "enableNodeCliInspectArguments": false,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "renderer/icons/icon-512.png",
+      "category": "Utility",
+      "executableName": "hyperspace",
+      "maintainer": "HYPERSPACE <noreply@hyperspace.invalid>",
+      "synopsis": "Matrix-styled control deck",
+      "description": "HYPERSPACE: a Matrix-styled control deck: phone remote, CLAUDE tab, notes, music, VJ, system readings.",
+      "artifactName": "HYPERSPACE-${version}-${arch}.${ext}",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "HYPERSPACE",
+          "Name": "HYPERSPACE"
+        }
+      },
+      "executableArgs": [
+        "--ozone-platform=x11"
+      ]
+    },
+    "deb": {
+      "depends": [
+        "libnotify4",
+        "libsecret-1-0",
+        "xdg-utils",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "libgbm1"
+      ],
+      "recommends": [
+        "playerctl",
+        "pulseaudio-utils",
+        "network-manager",
+        "power-profiles-daemon",
+        "openssl",
+        "ffmpeg",
+        "kscreen",
+        "lm-sensors"
+      ]
     }
   }
 }

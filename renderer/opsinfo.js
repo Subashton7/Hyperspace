@@ -429,7 +429,7 @@
     const rpm = Math.max(t.cpu?.fanRpm || 0, t.gpuFanRpm || 0);
     const tb = r.temp.lvl === 'na' ? big('--')
       : `${num(r.temp.ct) ? `<span class="${r.temp.cl || ''}">${Math.round(r.temp.ct)}°<small>cpu</small></span>` : ''}${num(r.temp.gt) ? ` <span class="${r.temp.gl || ''}">${Math.round(r.temp.gt)}°<small>gpu</small></span>` : ''}`;
-    setTile('temp', r.temp.lvl, r.temp.word, tb, r.temp.lvl === 'na' ? 'needs the hardware helper (HyperCore)' : rpm ? `fans ${rpm.toLocaleString()} rpm` : 'fans quiet');
+    setTile('temp', r.temp.lvl, r.temp.word, tb, r.temp.lvl === 'na' ? (window.HS?.core?.mode === 'linux' ? 'no temperature sensor found' : 'needs the hardware helper (HyperCore)') : rpm ? `fans ${rpm.toLocaleString()} rpm` : 'fans quiet');
     const preset = String(HS.config?.preset || '').toUpperCase(), win = txt('.seg[data-key="overlay"] button.on');
     const mode = [preset && `mode ${preset}`, win && `windows ${win.toLowerCase()}`].filter(Boolean).join(' · ');
     setTile('pwr', r.pwr.lvl, r.pwr.word, r.pwr.v == null ? big('AC') : big(r.pwr.v, '%'), mode || (r.pwr.onBatt ? 'running on battery' : 'plugged in'));

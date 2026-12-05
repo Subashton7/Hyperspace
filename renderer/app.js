@@ -511,8 +511,9 @@ function renderCore(s) {
   const chip = $('#sb-core');
   const cls = s.state !== 'online' ? 'off' : s.elevated ? 'admin' : 'limited';
   chip.className = `core-chip ${cls}`;
-  chip.textContent = s.state !== 'online' ? `HARDWARE: ${s.state.toUpperCase()}` : s.elevated ? 'HARDWARE: FULL CONTROL' : 'HARDWARE: LIMITED';
-  chip.title = s.error || (s.elevated ? 'full hardware control' : 'running without admin: fans, tuning and RAM vacuum are locked');
+  const linux = s.mode === 'linux';
+  chip.textContent = s.state !== 'online' ? `HARDWARE: ${s.state.toUpperCase()}` : s.elevated ? 'HARDWARE: FULL CONTROL' : linux ? 'HARDWARE: LINUX' : 'HARDWARE: LIMITED';
+  chip.title = s.error || (s.elevated ? 'full hardware control' : linux ? 'Linux helper running as you: readings, sound, media, VPN and power profiles work; fan control is off until it is tested on this laptop' : 'running without admin: fans, tuning and RAM vacuum are locked');
 }
 hs.on('core', renderCore);
 hs.on('toast', (m) => toast(m));

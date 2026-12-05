@@ -1,4 +1,4 @@
-# Builds the Windows installers and portable zips (x64 + ARM64) on GitHub's machines.
+# Builds the Windows installers and portable zips (x64 + ARM64) and the Linux AppImage + .deb on GitHub's machines.
 # Runs on every push to main (download them from the run's "Artifacts"), and when you push a tag like v0.11.0
 # it also attaches them to a GitHub Release.
 name: build
@@ -60,6 +60,11 @@ jobs:
             That one works on every Windows 10/11 PC. Double-click it. When Windows says "Windows protected your PC",
             click **More info → Run anyway** (the app isn't code-signed, so Windows says that about it).
 
+            ## 🐧 On Linux (Ubuntu, Kubuntu, Mint, Debian)? Download **HYPERSPACE-Linux.deb**
+
+            Double-click it to install, or run `sudo apt install ./HYPERSPACE-Linux.deb`.
+            Other Linux: download **HYPERSPACE-Linux.AppImage**, make it runnable (`chmod +x`), then open it.
+
             Already have HYPERSPACE? You don't need anything here: **Settings → General → UPDATES** gets it in one click.
 
             <details><summary>What are all the other files?</summary>
@@ -67,7 +72,8 @@ jobs:
             - `HYPERSPACE-Setup-${{ steps.ver.outputs.v }}.exe`: the same installer with the version in its name.
             - `-x64.exe` / `-arm64.exe`: smaller installers for just one kind of PC (x64 = Intel/AMD, arm64 = Snapdragon).
             - `-portable.zip`: no installer, unzip and run `HYPERSPACE.exe`.
-            - `latest.yml` and `.blockmap`: read by the UPDATE button. Leave them alone.
+            - `HYPERSPACE-${{ steps.ver.outputs.v }}-amd64.deb` / `-x86_64.AppImage`: the Linux ones with the version in the name.
+            - `latest.yml`, `latest-linux.yml` and `.blockmap`: read by the UPDATE button. Leave them alone.
             - "Source code (zip)": the code, not the app. Not what you want.
             </details>
           files: |
@@ -75,3 +81,39 @@ jobs:
             installer/*.zip
             installer/latest.yml
             installer/*.blockmap
+
+  # Linux: same app, built on GitHub's Ubuntu machine. No HyperCore here: src/linux-core.js does its job on Linux.
+  # Waits for the Windows job so the Release (and its download notes) exists before the Linux files join it.
+  linux:
+    runs-on: ubuntu-latest
+    needs: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build AppImage and .deb
+        run: npx electron-builder --linux AppImage deb --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HYPERSPACE-linux
+          path: |
+            installer/*.AppImage
+            installer/*.deb
+            installer/*.yml
+      # Names that never change, so the website and README can link to releases/latest/download/HYPERSPACE-Linux.deb
+      - name: Stable-name copies for the download links (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cp installer/*.deb installer/HYPERSPACE-Linux.deb
+          cp installer/*.AppImage installer/HYPERSPACE-Linux.AppImage
+      - name: Attach to the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            installer/*.AppImage
+            installer/*.deb
+            installer/latest-linux.yml
