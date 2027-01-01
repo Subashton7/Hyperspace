@@ -59,7 +59,7 @@ body.minimal .nav[data-view="crate"], body.minimal .nav[data-view="gamehub"], bo
   box-shadow: 0 0 22px rgba(0, 255, 110, 0.12);
 }
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand-sigil { display: none; } /* the old flower-of-life mark: kept in the page only because fx.js turns it every frame */
+.brand-sigil { display: none; } /* the old flower-of-life mark, no longer shown */
 /* the real SUBASHTON medallion (icons/subashton-logo-hd.png, 384 px from the original 1024 px logo, circle-cut). No spin and no recolour. */
 .brand-logo { width: 46px; height: 46px; flex: none; display: block; image-rendering: auto; }
 .brand .glitch { font-family: var(--display); font-weight: 800; letter-spacing: 6px; font-size: 15px; text-shadow: var(--glow); }

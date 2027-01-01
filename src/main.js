@@ -21,6 +21,8 @@ const IS_LINUX = process.platform === 'linux';
 const linuxNet = IS_LINUX ? require('./linux-net') : null;
 // start at sign-in: Electron's login items do nothing on Linux, so the XDG autostart file stands in for them
 if (IS_LINUX) { const la = require('./linux-autostart'); app.setLoginItemSettings = la.set; app.getLoginItemSettings = la.get; }
+// an AppImage runs from a temporary mount that is gone once the app quits: every restart must start the AppImage file itself
+if (IS_LINUX && process.env.APPIMAGE) { const again = app.relaunch.bind(app); app.relaunch = (o = {}) => again({ ...o, execPath: process.env.APPIMAGE }); }
 if (IS_LINUX && process.env.HS_LINUX_ALLOW_BASIC && !app.isPackaged) { try { safeStorage.setUsePlainTextEncryption(true); } catch {} } // dev test box only
 const linuxWeakStore = () => { if (!IS_LINUX || (process.env.HS_LINUX_ALLOW_BASIC && !app.isPackaged)) return false; try { return safeStorage.getSelectedStorageBackend() === 'basic_text'; } catch { return true; } };
 const { Remote } = require('./remote');
@@ -223,9 +225,11 @@ core.on('event', (ev, data) => {
 // AUTO goes lite while something heavy runs and comes back once the laptop has been calm for a while.
 // The defaults suit gaming laptops: they run near 92°C when an AI model or a game
 // keeps it busy, so lite starts a little before that and full looks wait for a properly cool, quiet minute.
-// Memory is Windows' committed memory (RAM + page file): near full, the graphics process starts failing.
+// Memory is Windows' committed memory (RAM + page file): near full, the graphics process starts failing. On Linux it is the
+// RAM really in use: swap there can sit nearly full with plenty of RAM free, and many PCs have no swap at all.
 const LITE_DEFAULTS = { mode: 'auto', cpu: 70, temp: 88, gpu: 80, mem: 90, enterSec: 15, cpuCalm: 45, tempCalm: 80, gpuCalm: 50, memCalm: 85, leaveSec: 60 };
 function memCommitted() {
+  if (IS_LINUX) { try { const m = fs.readFileSync('/proc/meminfo', 'utf8'), kb = (k) => +m.match(new RegExp(`^${k}:\\s+(\\d+)`, 'm'))[1]; return Math.round(100 * (1 - kb('MemAvailable') / kb('MemTotal'))); } catch { return null; } }
   try { const m = process.getSystemMemoryInfo(); return m.swapTotal ? Math.round(100 * (1 - m.swapFree / m.swapTotal)) : null; } catch { return null; }
 }
 const liteCfg = () => { const c = { ...LITE_DEFAULTS, ...(config.lite || {}) }; c.mode = liteMode(c.mode); return c; };
@@ -238,11 +242,23 @@ function setLite(on, why) {
 }
 // boot = the level this launch started in (LITE only changes at a restart); restart = the saved choice needs one
 const liteState = () => { const c = liteCfg(); return { ...c, on: lite.on, why: lite.why, defaults: LITE_DEFAULTS, boot: liteBoot ? 'lite' : 'full', restart: (c.mode === 'lite') !== liteBoot }; };
+// No graphics chip helping (safe drawing, or no working graphics driver): the processor draws every frame, and the full looks
+// then keep about one whole core busy for as long as the window is open. AUTO keeps the looks calm there; EXTRA still forces them.
+const SOFT_WHY = 'no graphics acceleration';
+let gpuKnown = false; // the answer only counts once the graphics process has reported
+const softDrawing = () => {
+  if (process.env.HS_SNAPSHOT && !process.env.HS_SOFTLOOK) return false; // dev test runs expect full looks
+  if (safeDrawing) return true;
+  if (!gpuKnown) return false;
+  try { return /^disabled/.test(app.getGPUFeatureStatus().gpu_compositing || ''); } catch { return false; }
+};
+app.on('gpu-info-update', () => { gpuKnown = true; if (!liteBoot && liteCfg().mode === 'auto' && softDrawing()) setLite(true, SOFT_WHY); });
 function liteTick(t) {
   const c = liteCfg(), now = Date.now(), dt = liteLast ? Math.min(10, (now - liteLast) / 1000) : 2;
   liteLast = now;
   if (liteBoot) { liteHot = liteCalm = 0; return setLite(true, 'switched on'); } // a LITE launch keeps the looks off until it restarts
   if (c.mode !== 'auto') { liteHot = liteCalm = 0; return setLite(lookOff(c.mode), lookOff(c.mode) ? 'switched on' : null); }
+  if (softDrawing()) { liteHot = liteCalm = 0; return setLite(true, SOFT_WHY); }
   const cpu = t?.cpu?.util, temp = t?.cpu?.temp, gpu = t?.gpu?.util, mem = t?.mem ?? memCommitted();
   const hot = cpu >= c.cpu ? `CPU at ${Math.round(cpu)}%` : temp >= c.temp ? `CPU at ${Math.round(temp)}°C` : gpu >= c.gpu ? `GPU at ${Math.round(gpu)}%` : mem >= c.mem ? `memory ${mem}% full` : null;
   const calm = !(cpu >= c.cpuCalm) && !(temp >= c.tempCalm) && !(gpu >= c.gpuCalm) && !(mem >= c.memCalm);
@@ -3875,6 +3891,7 @@ const api = {
     const c = liteCfg();
     if (liteBoot) setLite(true, 'switched on');
     else if (c.mode !== 'auto') setLite(lookOff(c.mode), lookOff(c.mode) ? 'switched on' : null);
+    else if (softDrawing()) setLite(true, SOFT_WHY);
     else if (lite.why === 'switched on') setLite(false, null); // back to AUTO: start from full looks and let it decide
     broadcast('lite', liteState());
     return liteState();
@@ -5128,7 +5145,8 @@ app.whenReady().then(async () => {
     wokeAt = Date.now();
     setTimeout(() => { if (config.remote?.enabled) watchNetwork(true).catch(() => {}); }, 4000);
   });
-  notes.openNotes().then((ok) => { if (ok) { broadcast('notes-state', notesState()); drainNotesInbox('start').catch((e) => inboxStatus('error ' + e.message)); } else inboxStatus('start: NOTES did not open by itself'); }).catch((e) => inboxStatus('start error ' + e.message));
+  const openNotesNow = () => notes.openNotes().then((ok) => { if (ok) { broadcast('notes-state', notesState()); drainNotesInbox('start').catch((e) => inboxStatus('error ' + e.message)); } else inboxStatus('start: NOTES did not open by itself'); }).catch((e) => inboxStatus('start error ' + e.message));
+  if (serverBoot) openNotesNow(); // (with a window: once it is on screen, below)
   setInterval(() => drainNotesInbox().catch((e) => inboxStatus('error ' + e.message)), 30000);
   slowLoop();
   if (config.startup?.onSignIn) applyStartup(); // keeps the entry pointing at this install (never creates one on its own)
@@ -5142,6 +5160,8 @@ app.whenReady().then(async () => {
     return;
   }
   createWindow();
+  // NOTES opens once the window is up: reading its key can wait on KDE Wallet's password box, and that held the window back
+  { let t = 0; const once = () => { if (t) { clearTimeout(t); t = 0; openNotesNow(); } }; t = setTimeout(once, 5000); win.once('ready-to-show', () => setTimeout(once, 200)); }
   // RAM >= 85%: a toast on every screen; a click opens OPERATIONS
   require('./ramwatch').start({ dataDir, openOps: () => { if (!process.env.HS_SNAPSHOT) summon(false); setTimeout(() => win && !win.isDestroyed() && win.webContents.send('ev', 'open-view', 'nexus'), 300); }, procs: () => getProcesses({}) });
   core.start(process.env.HS_SNAPSHOT ? { elevate: false } : config.core);

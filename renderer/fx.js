@@ -732,10 +732,8 @@
   }
 
   // Chrome motion (sigils) rides the same 30fps tick instead of 60fps CSS animations.
-  const brandSigil = document.querySelector('.brand-sigil');
   const miniSigil = document.querySelector('.mini-sigil');
   function spinChrome(s) {
-    brandSigil.style.transform = `rotate(${(s * 15) % 360}deg)`;
     const navSvg = document.querySelector('.nav.active svg');
     if (navSvg) navSvg.style.transform = `rotate(${(s * 25) % 360}deg)`;
     const b = (Math.sin(s * 1.25) + 1) / 2; // 0..1 breathing
@@ -758,7 +756,10 @@
   window.addEventListener('resize', resetRain);
   document.fonts.ready.then(resetRain);
   resetRain();
-  loop();
+  // The drawing loop starts once the page has loaded: drawing 24 times a second between the ~120 scripts that were still
+  // loading made opening take about twice as long on a slow PC. (The timer is only for a load that never finishes.)
+  if (document.readyState === 'complete') loop();
+  else { window.addEventListener('load', loop, { once: true }); setTimeout(loop, 15000); }
 
   // deep merge of the saved settings over ORIGINAL, so new options appear with their original values
   function mergeArt(saved) {
