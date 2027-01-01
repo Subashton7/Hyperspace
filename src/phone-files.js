@@ -53,7 +53,7 @@ const contentType = (file) => {
   return { type: 'application/octet-stream', inline: false };
 };
 
-module.exports = function phoneFiles({ home = os.homedir(), stateFile, roots, thumb = null } = {}) {
+module.exports = function phoneFiles({ home = os.homedir(), stateFile, roots, thumb = null, driveStamp = null } = {}) {
   const ROOTS = (roots || DEFAULT_ROOTS.map(([id, dir, icon]) => ({ id, name: dir.toUpperCase(), icon, dir: path.join(home, dir) })));
   const rootOf = (id) => { const r = ROOTS.find((x) => x.id === id); if (!r) throw new Error('no such folder'); return r; };
   const realRoot = (r) => { try { return fs.realpathSync.native(r.dir); } catch { return null; } };
@@ -360,7 +360,12 @@ module.exports = function phoneFiles({ home = os.homedir(), stateFile, roots, th
     const r = await upload('pictures', rel, clean, rest, 8 * 1024 ** 3, expect);
     const s = photoState(), seen = photoKey(clean, r.size), k = `${seen}|${fp.digest('hex').slice(0, 24)}`;
     s.photos.seen = s.photos.seen || {};
-    if (s.photos.have[k]) { // backed up before: keep the first copy, drop this one
+    // Drop this upload ONLY when a file already on the laptop has exactly the same content (compared byte for byte). The same
+    // name and size, or the same first 64 KB, is only a reason to look: a different photo that shares them is kept.
+    const cands = [];
+    const had = s.photos.have[k]; if (had && had !== r.rel) cands.push(had);
+    for (const c of photoCheck.sameNameSize(clean, r.size)) if (c !== r.rel && !cands.includes(c)) cands.push(c);
+    for (const c of cands) if (await photoCheck.identical(r.rel, c)) {
       await fsp.unlink(resolve('pictures', r.rel)).catch(() => {});
       IX.items = IX.items.filter((x) => !(x.root === 'pictures' && x.rel === r.rel));
       return { ok: true, dup: true };
@@ -376,8 +381,12 @@ module.exports = function phoneFiles({ home = os.homedir(), stateFile, roots, th
     const a = Buffer.from(sha(t)), b = Buffer.from(want);
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
+  // CHECK MY PHOTOS + the backup-drive line (src/phone-photocheck.js)
+  const photoCheck = require('./phone-photocheck')({ photoState, resolve, ix: () => IX, walkNow: () => walkNow(), photoDir: PHOTO_DIR, month, driveStamp });
   Object.assign(api, {
-    photosStatus: async () => { const p = photoState().photos; return { count: p.count || 0, last: p.last || 0, auto: !!p.token, autoAt: p.tokenAt || 0, folder: `PICTURES / ${PHOTO_DIR.toUpperCase()}` }; },
+    photosStatus: async () => { if (!IX.at && !IX.building) refresh(); /* (the first look at the folders, for the drive line: the next status has it) */ const p = photoState().photos; return { count: p.count || 0, last: p.last || 0, auto: !!p.token, autoAt: p.tokenAt || 0, shortcutAt: p.shortcutAt || 0, since: photoSince(), folder: `PICTURES / ${PHOTO_DIR.toUpperCase()}`, laptopFiles: photoCheck.folderCount(), drive: photoCheck.drive(), batch: photoCheck.BATCH }; },
+    // which of these [name, size, taken] the laptop really has on disk: one character each (0 there, 1 likely, 2 missing)
+    photosCheck: (list) => photoCheck.check(list),
     // which of these (name, size) pairs are already on the laptop, so the phone only sends the new ones
     photosHave: async (list) => {
       const seen = photoState().photos.seen || {};
@@ -391,6 +400,18 @@ module.exports = function phoneFiles({ home = os.homedir(), stateFile, roots, th
     },
     photoKeyOff: async () => { const s = photoState(); delete s.photos.token; delete s.photos.tokenAt; saveState(s); return { ok: true }; },
   });
+  // ONE-TAP BACKUP: the iPhone Shortcut first asks "since when?" (GET /files/photo/since), then sends only photos added to the
+  // iPhone after that. Answer: when the last photo arrived, one day back for safety (a photo sent twice is dropped by the byte check
+  // above), at most SINCE_MAX_DAYS back (an older gap is for CHECK MY PHOTOS). Nothing backed up yet: the last 30 days.
+  const SINCE_MAX_DAYS = 60;
+  function photoSince(now = Date.now()) {
+    const p = photoState().photos, floor = now - SINCE_MAX_DAYS * 864e5;
+    const t = p.last ? Math.max(floor, p.last - 864e5) : now - 30 * 864e5;
+    const d = new Date(t), z = (n) => String(n).padStart(2, '0');
+    return { at: t, text: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`, capped: !!p.last && p.last - 864e5 < floor };
+  }
+  // the Shortcut (backup-only key) was heard from: lets the phone say the one-tap backup really works
+  function photoShortcutSeen(sent) { const s = photoState(); s.photos.shortcutAt = Date.now(); if (sent) s.photos.shortcutSent = (s.photos.shortcutSent || 0) + 1; saveState(s); }
 
   // a new file made on the laptop (a download or a job's result) shows in search / recent at once
   // (dir: a new folder from the phone's FILE MANAGEMENT, src/phone-manage.js)
@@ -442,7 +463,7 @@ module.exports = function phoneFiles({ home = os.homedir(), stateFile, roots, th
     if (IX.building) await IX.building;
   }
   const rootList = () => ROOTS.map((r) => ({ id: r.id, name: r.name }));
-  return { api, resolve, relOf, added, removed, moved, refresh, upload, uploadPhoto, photoTokenOk, contentType, kindOf, roots: rootList, walkNow, _index: () => IX };
+  return { api, resolve, relOf, added, removed, moved, refresh, upload, uploadPhoto, photoTokenOk, photoSince, photoShortcutSeen, contentType, kindOf, roots: rootList, walkNow, _index: () => IX };
 };
 module.exports.contentType = contentType;
 module.exports.cleanName = cleanName;

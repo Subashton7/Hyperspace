@@ -135,14 +135,14 @@ function register(ctx) {
     if (alive(vjWin)) { if (!quiet) { vjWin.show(); vjWin.focus(); } return { ok: true, already: true }; }
     setupSession(); if (!quiet) importStandalone(); hwNow();
     vjWin = new BrowserWindow({
-      width: 1500, height: 900, minWidth: 1100, minHeight: 700, backgroundColor: '#000400', title: 'VJ Player', autoHideMenuBar: true, ...quietOpts,
+      width: 1500, height: 900, minWidth: 1100, minHeight: 700, backgroundColor: '#000400', title: 'VISUALS Player', autoHideMenuBar: true, ...quietOpts,
       webPreferences: { partition: PART, preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required', spellcheck: false },
     });
     const wc = vjWin.webContents;
     // HYPERSPACE refuses every pop-up; the VJ Player may open exactly one: its own output window, same session.
     wc.setWindowOpenHandler(({ url }) => (url === ORIGIN + 'output.html' && !alive(outWin) ? {
       action: 'allow',
-      overrideBrowserWindowOptions: { width: 960, height: 540, backgroundColor: '#000000', title: 'VJ Output', autoHideMenuBar: true, ...quietOpts,
+      overrideBrowserWindowOptions: { width: 960, height: 540, backgroundColor: '#000000', title: 'VISUALS Output', autoHideMenuBar: true, ...quietOpts,
         webPreferences: { partition: PART, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } },
     } : { action: 'deny' }));
     wc.on('did-create-window', (w) => { outWin = w; w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.on('closed', () => { if (outWin === w) outWin = null; }); if (quiet) w.once('ready-to-show', () => w.showInactive()); });
@@ -154,7 +154,7 @@ function register(ctx) {
       if (rcrash.length < 3) { rcrash.push(now); setTimeout(() => { try { if (alive(vjWin)) wc.reload(); } catch {} }, 600); }
     });
     const hwTimer = setInterval(hwNow, 4000); // the permission check reads this: follow the switches within a few seconds
-    vjWin.on('closed', () => { try { dxv().stopAll(); } catch {} clearInterval(hwTimer); vjWin = null; if (alive(outWin)) outWin.close(); });
+    vjWin.on('closed', () => { try { dxv().stopAll(); } catch {} try { if (vizMod) vizMod.stop(); } catch {} clearInterval(hwTimer); vjWin = null; if (alive(outWin)) outWin.close(); });
     if (quiet) vjWin.once('ready-to-show', () => vjWin.showInactive());
     vjWin.loadURL(ORIGIN + 'index.html');
     return { ok: true };
@@ -201,6 +201,18 @@ function register(ctx) {
   // record the output (2026-11-29): files only in Videos\VJ Player with names made by bg/recmain.js; ffmpeg found through convert.js (the shared one)
   let recMod = null; const rec = () => { if (!recMod) { conv(); recMod = require('./bg/recmain'); recMod.init({ QUIET: quiet }); } return recMod; };
   H('vj:rec', (e, cmd, a, b) => rec().handle(e, cmd, a, b));
+  // VJ VISUALIZER (2026-12-03): chill/build/drop sections per video. bg/vizmain.js analyses one video at a time with the shared ffmpeg;
+  // every path the window sends is checked with okFile (videos on this PC only); results live in DocumentsVJ PlayerVisualizer.
+  let vizMod = null; const viz = () => { if (!vizMod) { conv(); vizMod = require('./bg/vizmain'); } return vizMod; };
+  const vizPaths = async (list) => { const out = []; for (const f of Array.isArray(list) ? list.slice(0, 5000) : []) if (typeof f === 'string' && f.length < 1024 && await okFile(f, VIDEO)) out.push(f); return out; };
+  H('vj:viz', async (e, cmd, a) => {
+    const v = viz(); v.addSender(e.sender);
+    if (['want', 'get', 'status', 'redo'].includes(cmd)) return v.handle(cmd, await vizPaths(a));
+    if (cmd === 'saveSettings' || cmd === 'saveEdits') { if (!a || typeof a !== 'object' || JSON.stringify(a).length > 4 * 1048576) return false; return v.handle(cmd, a); }
+    if (['settings', 'edits', 'dir'].includes(cmd)) return v.handle(cmd);
+    if (cmd === 'pause') return v.handle(cmd, !!a);
+    return null;
+  });
   H('vj:convert', async (e, file) => {
     const p = await okFile(file, VIDEO); if (!p) return { ok: false, error: 'Not a video file on this PC' };
     try {
@@ -210,7 +222,7 @@ function register(ctx) {
   });
   H('vj:listSources', async () => {
     const srcs = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 240, height: 135 } });
-    return srcs.filter((s) => !/^VJ Player$|^VJ Output$/.test(s.name)).map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() }));
+    return srcs.filter((s) => !/^(VJ|VISUALS) Player$|^(VJ|VISUALS) Output$/.test(s.name)).map((s) => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() }));
   });
   H('vj:pickSource', (e, id) => { pendingCaptureId = typeof id === 'string' && id.length < 200 ? id : null; return true; });
   H('vj:outputFullscreen', (e, on) => {

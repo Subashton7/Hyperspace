@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TIP SPLITTER</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:560px;margin:0 auto;padding:16px 14px 40px}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:17px;letter-spacing:.32em;margin:0;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  .sub{color:var(--dim,#2a9d5a);font-size:11px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:6px;padding:12px;margin-bottom:12px}
+  label,.lbl{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin-bottom:4px}
+  input{width:100%;min-height:44px;background:transparent;color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:4px;padding:6px 10px;font:inherit;font-size:18px}
+  input:focus,button:focus-visible{outline:none;border-color:var(--accent,#00ff6e);box-shadow:0 0 8px var(--accent,#00ff6e)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:4px;padding:6px 12px;font:inherit;font-size:13px;letter-spacing:.1em;cursor:pointer}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.on{background:var(--accent,#00ff6e);color:var(--bg,#000400)}
+  button.armed{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chips button{flex:1 1 52px}
+  .chips input{flex:1 1 70px;font-size:14px;text-align:center}
+  .two{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+  .two>div{flex:1 1 120px}
+  .gap{margin-top:12px}
+  .res{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:baseline}
+  .res .k{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .res .v{text-align:right;font-size:18px}
+  .res .big{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:30px;color:var(--accent,#00ff6e);text-shadow:0 0 14px var(--accent,#00ff6e)}
+  .note{margin-top:10px;font-size:12px;color:var(--dim,#2a9d5a);line-height:1.5}
+  .hint{color:var(--warn,#ffc400)}
+  .urow{display:flex;gap:6px;margin-bottom:6px;align-items:center}
+  .urow .n{flex:3;font-size:14px}.urow .w{flex:1;min-width:56px;font-size:14px;text-align:center}
+  .urow .amt{flex:0 0 84px;text-align:right;color:var(--accent,#00ff6e)}
+</style>
+</head>
+<body>
+<h1>TIP SPLITTER</h1>
+<div class="sub">HYPERSPACE // forge // split the bill fairly</div>
+
+<div class="panel">
+  <label for="bill">Bill amount</label>
+  <input id="bill" inputmode="decimal" placeholder="0.00" autocomplete="off">
+  <div class="gap lbl">Tip %</div>
+  <div class="chips" id="chips"></div>
+  <div class="two gap">
+    <div><label for="ppl">People</label><input id="ppl" inputmode="numeric" value="2" autocomplete="off"></div>
+    <div><button id="up" style="width:100%">ROUND UP: OFF</button></div>
+    <div><button id="uneven" style="width:100%">SPLIT EVENLY</button></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="res" id="res"></div>
+  <div class="note" id="note"></div>
+</div>
+
+<div class="panel" id="upanel" hidden>
+  <div class="lbl">Uneven split: give each person a share (e.g. 2 = double)</div>
+  <div id="ulist"></div>
+  <button id="uadd">+ PERSON</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  const QUICK = [10, 15, 18, 20, 25];
+
+  // All money maths is in whole cents (integers) so there are no floating point surprises.
+  let s = { bill: "", tip: 18, custom: "", ppl: 2, up: false, uneven: false, rows: [{ n: "Alex", w: 1 }, { n: "Sam", w: 1 }, { n: "Jo", w: 2 }] };
+
+  function save() { try { forge.save(Object.assign({ v: 1 }, s)); } catch (e) { /* ignore */ } }
+  function toCents(str) {
+    const v = parseFloat(String(str).replace(/[^0-9.]/g, ""));
+    return Number.isFinite(v) && v >= 0 && v < 1e7 ? Math.round(v * 100) : 0;
+  }
+  const money = (c) => "$" + (c / 100).toFixed(2);
+
+  // Split `total` cents by weights; leftover cents go to the largest remainders, so shares add up EXACTLY.
+  function shareOut(total, weights) {
+    const W = weights.reduce((a, b) => a + b, 0);
+    if (W <= 0) return weights.map(() => 0);
+    const base = weights.map((w) => Math.floor(total * w / W));
+    let left = total - base.reduce((a, b) => a + b, 0);
+    const order = weights.map((w, i) => ({ i, r: (total * w) % W })).sort((a, b) => b.r - a.r);
+    for (let k = 0; left > 0 && k < order.length; k++, left--) base[order[k].i]++;
+    return base;
+  }
+
+  function calc() {
+    const bill = toCents(s.bill), tipPct = s.tip;
+    const tip = Math.round(bill * tipPct / 100), total = bill + tip;
+    const n = Math.min(99, Math.max(1, Math.floor(Number(s.ppl)) || 1));
+    return { bill, tip, total, n };
+  }
+
+  function render() {
+    const r = calc(), res = $("res"); res.textContent = "";
+    const row = (k, v, big) => { res.appendChild(el("div", "k", k)); res.appendChild(el("div", "v" + (big ? " big" : ""), v)); };
+    row("Bill", money(r.bill)); row("Tip (" + s.tip + "%)", money(r.tip)); row("Total", money(r.total));
+    let note = "";
+    if (!r.bill) note = "Type the bill amount above to see the split. Try 84.50 😎";
+    if (s.uneven) {
+      const shares = shareOut(r.total, s.rows.map((x) => x.w));
+      row("Shares add up to", money(shares.reduce((a, b) => a + b, 0)), true);
+      if (!note) note = "Each person's share is in the list below. Leftover cents go to whoever is closest to the next cent, so it always adds up exactly.";
+    } else {
+      let pp = Math.floor(r.total / r.n), extra = r.total - pp * r.n;      // extra = cents that don't divide evenly
+      if (s.up) {
+        const up = Math.ceil(r.total / r.n / 100) * 100;                   // each pays a whole dollar amount
+        row("Per person (rounded up)", money(up), true);
+        row("Extra tip from rounding", money(up * r.n - r.total));
+        if (!note) note = "Everyone pays " + money(up) + ". Together that is " + money(up * r.n) + ", so the waiter gets " + money(up * r.n - r.total) + " more.";
+      } else {
+        row("Per person", money(pp + (extra ? 1 : 0)), true);
+        row("Rounding difference", extra ? money(extra) : "$0.00");
+        if (!note) note = extra ? extra + " of " + r.n + " people pay " + money(pp + 1) + " and the rest pay " + money(pp) + " (an exact split is not possible, " + extra + " cent" + (extra > 1 ? "s" : "") + " left over)."
+                                : "Splits exactly, no cents left over.";
+      }
+    }
+    $("note").textContent = note;
+    renderUneven(r);
+  }
+
+  function renderUneven(r) {
+    $("upanel").hidden = !s.uneven;
+    const list = $("ulist"); list.textContent = "";
+    if (!s.uneven) return;
+    const shares = shareOut(r.total, s.rows.map((x) => x.w));
+    s.rows.forEach((x, i) => {
+      const line = el("div", "urow");
+      const n = el("input", "n"); n.value = x.n; n.maxLength = 20; n.setAttribute("aria-label", "Name");
+      n.addEventListener("input", () => { x.n = n.value; save(); });
+      const w = el("input", "w"); w.value = x.w; w.inputMode = "decimal"; w.setAttribute("aria-label", "Share weight");
+      w.addEventListener("input", () => { const v = parseFloat(w.value); x.w = Number.isFinite(v) && v > 0 && v < 1000 ? Math.round(v * 100) / 100 : 0; save(); updateAmounts(); });
+      const a = el("div", "amt", money(shares[i])); a.dataset.i = i;
+      const d = el("button", "", "✕"); d.setAttribute("aria-label", "Remove person"); d.disabled = s.rows.length <= 1;
+      d.addEventListener("click", () => { s.rows.splice(i, 1); save(); render(); });
+      line.append(n, w, a, d); list.appendChild(line);
+    });
+  }
+  // Typing a weight only updates the amounts, so the input keeps focus.
+  function updateAmounts() {
+    const r = calc(), shares = shareOut(r.total, s.rows.map((x) => x.w));
+    document.querySelectorAll(".amt").forEach((a) => { a.textContent = money(shares[Number(a.dataset.i)] || 0); });
+    const sum = shares.reduce((a, b) => a + b, 0);
+    const v = $("res").querySelectorAll(".v"); if (v.length) v[v.length - 1].textContent = money(sum);
+  }
+
+  function chips() {
+    const c = $("chips"); c.textContent = "";
+    QUICK.forEach((p) => {
+      const b = el("button", s.custom === "" && s.tip === p ? "on" : "", p + "%");
+      b.addEventListener("click", () => { s.tip = p; s.custom = ""; save(); chips(); render(); });
+      c.appendChild(b);
+    });
+    const ci = el("input"); ci.placeholder = "custom %"; ci.inputMode = "decimal"; ci.value = s.custom; ci.setAttribute("aria-label", "Custom tip percent");
+    ci.addEventListener("input", () => {
+      const v = parseFloat(ci.value); s.custom = ci.value;
+      if (ci.value === "") return;                       // keep the previous tip until a number is typed
+      s.tip = Number.isFinite(v) && v >= 0 && v <= 100 ? v : 0;
+      save(); render(); [].forEach.call(c.querySelectorAll("button"), (b) => { b.className = ""; });
+    });
+    c.appendChild(ci);
+  }
+
+  $("bill").addEventListener("input", () => { s.bill = $("bill").value; save(); render(); });
+  $("ppl").addEventListener("input", () => { s.ppl = $("ppl").value; save(); render(); });
+  $("up").addEventListener("click", () => { s.up = !s.up; sync(); save(); render(); });
+  $("uneven").addEventListener("click", () => { s.uneven = !s.uneven; sync(); save(); render(); });
+  $("uadd").addEventListener("click", () => { if (s.rows.length < 20) { s.rows.push({ n: "Guest " + (s.rows.length + 1), w: 1 }); save(); render(); } });
+  function sync() {
+    $("up").textContent = "ROUND UP: " + (s.up ? "ON" : "OFF"); $("up").className = s.up ? "on" : "";
+    $("uneven").textContent = s.uneven ? "SPLIT UNEVENLY" : "SPLIT EVENLY"; $("uneven").className = s.uneven ? "on" : "";
+  }
+
+  async function start() {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    if (d && d.v === 1) {
+      s.bill = String(d.bill == null ? "" : d.bill).slice(0, 12);
+      const t = Number(d.tip); s.tip = Number.isFinite(t) && t >= 0 && t <= 100 ? t : 18;
+      s.custom = QUICK.indexOf(s.tip) < 0 ? String(d.custom || s.tip) : "";
+      s.ppl = Math.min(99, Math.max(1, Math.floor(Number(d.ppl)) || 2));
+      s.up = !!d.up; s.uneven = !!d.uneven;
+      if (Array.isArray(d.rows) && d.rows.length) s.rows = d.rows.slice(0, 20).map((x) => ({ n: String((x && x.n) || "Guest").slice(0, 20), w: Number(x && x.w) > 0 ? Number(x.w) : 1 }));
+    }
+    $("bill").value = s.bill; $("ppl").value = s.ppl;
+    sync(); chips(); render();
+  }
+  start();
+})();
+</script>
+</body>
+</html>

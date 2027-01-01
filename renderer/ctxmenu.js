@@ -52,7 +52,7 @@
   document.addEventListener('contextmenu', (e) => {
     const b = e.target.closest?.('.side > .nav');
     if (!b || e.defaultPrevented) return;
-    const side = b.parentElement, navs = [...side.querySelectorAll(':scope > .nav:not(.hidden)')], i = navs.indexOf(b);
+    const side = b.parentElement, navs = [...side.querySelectorAll(':scope > .nav:not(.hidden):not(.grouped)')], i = navs.indexOf(b);
     const to = (ref, after) => window.hsMoveNav?.(b.dataset.view, ref.dataset.view, after);
     const name = b.querySelector('span')?.textContent || b.dataset.view;
     menu(e, [
@@ -64,6 +64,7 @@
       { label: 'Move down', off: i >= navs.length - 1, run: () => to(navs[i + 1], true) },
       { label: 'Move to the bottom', off: i >= navs.length - 1, run: () => to(navs[navs.length - 1], true) },
       '-',
+      ...(window.hsMenuGroups ? hsMenuGroups.items(b.dataset.view) : []),
       { label: 'Reset menu order', run: () => { try { localStorage.removeItem('navOrder'); } catch {} try { window.hsResetNav ? window.hsResetNav() : hs.uiStateSet?.('navOrder', null); } catch {} location.reload(); } },
     ], name);
   });

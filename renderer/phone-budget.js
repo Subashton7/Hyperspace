@@ -208,7 +208,7 @@
   page.dataset.page = 'budget';
   page.innerHTML = `
     <div class="bg-note hidden" id="bg-note"></div>
-    <div id="bg-empty" class="card"><div class="h">◈ BUDGET</div><div class="hint">Waiting for the laptop's first copy.</div></div>
+    <div id="bg-empty" class="card"><div class="h">BUDGET</div><div class="hint">Waiting for the laptop's first copy.</div></div>
     <div id="bg-all" class="hidden">
       <div class="bg-head"><span>◢ BUDGET <em id="bg-ver"></em></span><span class="bg-live" id="bg-live"><i></i><b></b></span></div>
       <nav class="bg-jump no-swipe" aria-label="parts of the budget">
@@ -290,7 +290,7 @@
           <polygon class="bg-geo" points="${tri(-Math.PI / 2)}"/><polygon class="bg-geo" points="${tri(Math.PI / 2)}"/>
           ${arc(108, num(s.logged) / whole, COLORS.misc, 7)}${arc(94, num(s.wants) / whole, COLORS.want, 9)}${arc(78, num(s.bills) / whole, COLORS.budget, 11)}
         </svg>
-        <button type="button" class="bg-mid" data-act="edit" data-k="plan" data-id="month" aria-label="change how much I can spend a month"><span>${label}</span><strong class="${big.length > 8 ? 'long' : ''}">${esc(big)}</strong>${none ? '' : `<small>of ${esc(money(total))} a month · ${esc(money(planned))} used</small>`}<em class="bg-tap">✎ TAP TO CHANGE</em></button>
+        <button type="button" class="bg-mid" data-act="edit" data-k="plan" data-id="month" aria-label="change how much I can spend a month"><span>${label}</span><strong class="${big.length > 8 ? 'long' : ''}">${esc(big)}</strong>${none ? '' : `<small>of ${esc(money(total))} a month · ${esc(money(planned))} used</small>`}<em class="bg-tap">TAP TO CHANGE</em></button>
       </div>
       ${isOpen('plan', 'month') ? mini('plan', 'month', 'HOW MUCH I CAN SPEND A MONTH', [['amount', 'amount a month', s.perMonth == null ? '' : cents(s.perMonth), true]]) : ''}
       <div class="bg-legend"><span><i style="background:var(--bg-bills)"></i>BILLS</span><span><i style="background:var(--bg-mag)"></i>WANTS</span><span><i style="background:var(--amber)"></i>MISC</span></div>`;
@@ -320,7 +320,7 @@
   function wishTopHtml(s) {
     const W = s.wish, yr = s.month.slice(0, 4);
     const st = (label, v, cls = '') => `<div class="bg-st ${cls}"><span>${label}</span><b>${v == null ? '—' : esc(money(v))}</b></div>`;
-    return `<button type="button" class="bg-wtotal" data-act="edit" data-k="plan" data-id="year"><span>WISH LIST TOTAL FOR ${esc(yr)}</span><strong>${W.total == null ? 'SET IT' : esc(money(W.total))}</strong><em class="bg-tap">✎ TAP TO CHANGE</em></button>
+    return `<button type="button" class="bg-wtotal" data-act="edit" data-k="plan" data-id="year"><span>WISH LIST TOTAL FOR ${esc(yr)}</span><strong>${W.total == null ? 'SET IT' : esc(money(W.total))}</strong><em class="bg-tap">TAP TO CHANGE</em></button>
       ${isOpen('plan', 'year') ? mini('plan', 'year', `WISH LIST TOTAL FOR ${yr}`, [['amount', 'total', W.total == null ? '' : cents(W.total), true]]) : ''}
       <div class="bg-stats">${st('ASSIGNED', W.assigned, W.over ? 'bad' : '')}${st('NOT ASSIGNED YET', W.unassigned, W.over ? 'bad' : 'hot')}${st('BOUGHT', W.spent)}${st('LEFT TO SPEND', W.left)}</div>
       ${W.total != null ? bar(W.spent, W.assigned, W.total) : ''}
@@ -442,7 +442,7 @@
     const stale = base && base.s.month !== dayOf().slice(0, 7);
     const lines = [
       n ? `⇡ ${n} CHANGE${n > 1 ? 'S' : ''} WAITING FOR THE LAPTOP` : '',
-      base && !UI.up() ? `◷ COPY FROM ${new Date(base.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '',
+      base && !UI.up() ? `COPY FROM ${new Date(base.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '',
       stale ? `These are ${monthName(base.s.month)}'s figures until the laptop answers.` : '',
       problem,
     ].filter(Boolean);

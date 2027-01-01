@@ -41,6 +41,7 @@
     // and how often they change by themselves (seconds, 0 = never)
     lookOn: null, lookAmt: 0.5, lookSpeed: 0.6, lookHue: 0, lookEvery: 0, lookCur: '',
     breathe: false, breatheSec: 8, breatheAmt: 0.6, // BREATHE: a slow colour + brightness drift on a clock, never on the music (2026-11-11)
+    sensFix: 1, // settings stamp: saved configs older than this get a sensitivity stuck at the slider's bottom (0.2) put back to 1 once (2026-12-07)
     logoDef: 1, // settings stamp: saved configs older than this get the SUBASHTON logo once (2026-11-11)
   };
   // Render resolution vs the screen. Bloom, trails and feedback blur hide the upscale, and the
@@ -1061,10 +1062,13 @@
   hs.call('config').then((c) => {
     const saved = c.vj || {}, had = !OUT && !WALL && Object.keys(saved).length > 0, old = had && (saved.calm || 0) < CALM.calm;
     // the SUBASHTON logo is what shows when the VJ opens: settings saved before it was the default get it once,
-    // after that his own choice (including NONE) is kept
+    // after that the user's own choice (including NONE) is kept
     const logo = had && (saved.logoDef || 0) < DEFAULTS.logoDef
       ? { logoDef: DEFAULTS.logoDef, ...(!saved.img || saved.img === 'none' ? { img: '@logo', off: (Array.isArray(saved.off) ? saved.off : []).filter((x) => x !== 'picture') } : {}) } : {};
-    setS({ ...DEFAULTS, ...saved, ...(old ? CALM : {}), ...logo }, old || 'logoDef' in logo);
+    // SENSITIVITY pinned at the slider's bottom (0.2) scales every band to a fifth, so the picture never seems to hear the music: put it back once
+    const sens = had && (saved.sensFix || 0) < DEFAULTS.sensFix ? { sensFix: DEFAULTS.sensFix, ...(+saved.sensitivity < 0.5 ? { sensitivity: 1 } : {}) } : {};
+    setS({ ...DEFAULTS, ...saved, ...(old ? CALM : {}), ...logo, ...sens }, old || 'logoDef' in logo || 'sensFix' in sens);
+    if ('sensitivity' in sens) setTimeout(() => toast('SENSITIVITY WAS ' + saved.sensitivity + ' (THE PICTURE COULD BARELY HEAR THE MUSIC): SET TO 1'), 1500);
   }).catch(() => {});
   // BLANK (button at the top of the stage): a black screen with every layer and effect cleared. Pick any theme to start again.
   const BLANK = { ...CALM, hyper: 'none', layer2: 'none', backdrop: 'none', img: 'none', stack: [], kaleido: 0, mirror: 0, hue: 0,
@@ -1268,7 +1272,7 @@
     }).join('')}</div>`;
     if (c.type === 'layer2') return `<label>LAYER 2 <em class="dim">a second theme blended over the first</em></label><select id="vj-layer2"><option value="none">— none —</option>${Object.entries(CATS).map(([cat, label]) =>
       `<optgroup label="${label}">${Object.entries(THEMES).filter(([, t]) => t.cat === cat).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join('')}</optgroup>`).join('')}</select>`;
-    if (c.type === 'images') return '<div class="dim tiny">black backgrounds disappear, so logos on black blend in perfectly. Click a picture again to switch it off. Drop picture files anywhere on the VJ, or paste one (Ctrl+V).</div><div class="seg small" style="margin:6px 0"><button id="vj-imgbtn" title="Pick picture files from your computer">ADD PICTURE</button></div><div class="vj-imgmsg" id="vj-imgmsg"></div><div class="img-grid" id="vj-imgs"></div>';
+    if (c.type === 'images') return '<div class="dim tiny">black backgrounds disappear, so logos on black blend in perfectly. Click a picture again to switch it off. Drop picture files anywhere on the visuals, or paste one (Ctrl+V).</div><div class="seg small" style="margin:6px 0"><button id="vj-imgbtn" title="Pick picture files from your computer">ADD PICTURE</button></div><div class="vj-imgmsg" id="vj-imgmsg"></div><div class="img-grid" id="vj-imgs"></div>';
     if (c.type === 'showpresets') return `<div class="preset-row"><input id="vj-spname" class="rt-input" placeholder="name this show…" spellcheck="false" /><button class="act" id="vj-spsave" title="Save the whole theme stack and every setting">SAVE</button></div><div id="vj-splist" class="vj-plist"></div><div class="dim tiny">click or press 1-9 to recall · right-click to rename or delete</div>`;
     if (c.type === 'lookpack') return `<div class="dim tiny">click a look to put it on · the tick says whether CHANGE LOOK BY ITSELF uses it</div><div class="vj-looks" id="vj-looks">${LOOK_PACK.map((l, i) => `<div class="vj-look"><input type="checkbox" data-lookon="${i}" title="Use this look when the looks change by themselves" /><button class="vj-pchip" data-lpack="${i}" title="${esc(l.tip)}">${esc(l.name)}</button></div>`).join('')}</div>`;
     if (c.type === 'looprec') return `<div class="preset-row"><button class="act" id="vj-rec" title="Plays the BPM clock from bar 1 and saves exactly this many bars as a WebM video (ULTRA quality, 60 fps)">● RECORD LOOP</button></div><div class="dim tiny" id="vj-recstat"></div>`;
@@ -1305,7 +1309,7 @@
       <div class="seg small" id="sp-when" title="Sending frames is heavy: by default it only runs while Resolume, OBS, MilkDrop, TouchDesigner or another VJ app is open"><button data-v="vjapp">ONLY WHILE A VJ APP IS OPEN</button><button data-v="always">ALWAYS</button></div>
       <div class="dim tiny sp-hint">Resolume: Sources → Spout → <b id="sp-hint-name">HYPERSPACE</b> · OBS: Spout2 Capture · TouchDesigner: Syphon Spout In</div>`;
     if (c.type === 'active') return `<div class="dim tiny">everything that is switched on right now. OFF switches just that one off</div><div class="vja-top"><button class="act" id="vja-calm" title="Keep the theme and the picture; switch every beat, auto and heavy effect off">CALM</button><button class="act" id="vja-alloff" title="Black screen: every layer and effect off. Pick a theme to start again">ALL OFF</button></div><div class="vja-list" id="vj-active"></div>`;
-    if (c.type === 'reset') return '<div class="seg small" style="margin-top:12px"><button id="vj-reset">RESET VJ SETTINGS</button></div>';
+    if (c.type === 'reset') return '<div class="seg small" style="margin-top:12px"><button id="vj-reset">RESET VISUALS SETTINGS</button></div>';
     if (c.type === 'layerlist') return `<div class="dim tiny">click a layer to switch it off, click it again to bring it back</div><div class="vjc-lays" id="vjc-lays">${LAYER_DEF.map((l) => `<button class="vjc-lay" data-lay="${l.id}"><i></i><span>${l.name}</span><em></em></button>`).join('')}</div><div class="seg small" style="margin-top:6px"><button id="vjc-alloff" title="Switch every layer off (one click)">ALL OFF</button><button id="vjc-restore" title="Bring every layer back, including after a blackout">RESTORE</button></div>`;
     return '';
   };
@@ -1431,8 +1435,8 @@
       if (isCur && offOpt === sg && segLast[key] !== undefined) { const r = segLast[key]; delete segLast[key]; return setS({ [key]: r }); }
       if (LAY && isOff(LAY)) return setS({ [key]: nv, off: offList().filter((x) => x !== LAY) });
       setS({ [key]: nv }); if (sg.parentElement.dataset.seg === 'loopBars') setRecUi(); return; }
-    if (e.target.id === 'vj-reset' && confirm('Reset every VJ slider? Saved presets stay.')) { setS({ ...DEFAULTS, favs: S.favs || [] }); toast('VJ SETTINGS RESET'); }
-    if (e.target.id === 'vj-send') hs.call('vjOut', Number(document.getElementById('vj-display').value)).then(() => toast('VJ OUTPUT OPEN · ESC CLOSES IT')).catch((er) => toast(er.message, true));
+    if (e.target.id === 'vj-reset' && confirm('Reset every VISUALS slider? Saved presets stay.')) { setS({ ...DEFAULTS, favs: S.favs || [] }); toast('VISUALS SETTINGS RESET'); }
+    if (e.target.id === 'vj-send') hs.call('vjOut', Number(document.getElementById('vj-display').value)).then(() => toast('VISUALS OUTPUT OPEN · ESC CLOSES IT')).catch((er) => toast(er.message, true));
     if (e.target.id === 'vj-close') hs.call('vjOut', null).catch(() => {});
     if (e.target.id === 'vj-random') randomLook();
     if (e.target.id === 'vj-psave') savePreset();
@@ -1857,9 +1861,9 @@
     $$('#wp-q button').forEach((b) => b.classList.toggle('on', b.dataset.v === st.quality));
     $$('#wp-react button').forEach((b) => b.classList.toggle('on', b.dataset.v === (st.react === 'idle' ? 'idle' : 'music')));
     const sel = (id, items, cur, blank) => { const el = $(id); if (el !== act) el.innerHTML = wpOpts(items, cur, blank); };
-    sel('#wp-theme', WP_THEMES(), st.theme, 'same as the main VJ');
+    sel('#wp-theme', WP_THEMES(), st.theme, 'same as the main visuals');
     sel('#wp-preset', WP_PRESETS().map((x) => [x, x]), st.preset, 'none');
-    sel('#wp-palette', WP_PALS(), st.palette, 'same as the main VJ');
+    sel('#wp-palette', WP_PALS(), st.palette, 'same as the main visuals');
     for (const k of ['dim', 'blur', 'opacity', 'speed']) {
       const r = $(`[data-wk="${k}"]`);
       if (r !== act) r.value = st[k];
@@ -1985,8 +1989,60 @@
     if (e.key === ' ') { e.preventDefault(); nextTheme(); }
   });
   setRecUi();
-  hs.on('audio', () => {
-    const src = document.getElementById('vj-src');
-    if (src) src.textContent = A.silent ? 'silence…' : 'listening';
+  // ---------- HEARING STATUS (2026-12-07): what the visuals are really hearing, never a guess ----------
+  // The live level comes with every 'audio' event from HyperCore (lv = raw loudness before auto-gain, dev = the device it
+  // listens to, err = a capture error, fb = the chosen device is missing so the default output is used). The sound helper's
+  // own state (offline, failed, no lease) comes from the audioStatus call every 2 seconds while VISUALS shows.
+  const HEAR = { at: 0, lv: 0, loud: 0, dev: '', err: '', fb: false, st: null, since: performance.now(), shown: 0 };
+  hs.on('audio', (d) => {
+    const now = performance.now(), b3 = Number(d.b && d.b[3]) || 0, lv = d.lv !== undefined ? Number(d.lv) || 0 : (d.silent || b3 < 0.02 ? 0 : 0.01 + b3 * 0.1); // (an older sound helper sends no raw level: use the analysed loudness instead)
+    HEAR.at = now; HEAR.lv = Math.max(lv, HEAR.lv * 0.85);
+    if (lv > 0.0007) HEAR.loud = now; // about -63 dB: anything quieter is silence
+    HEAR.dev = d.dev || HEAR.dev; HEAR.err = d.err || ''; HEAR.fb = !!d.fb;
   });
+  const hearBox = document.createElement('div');
+  hearBox.className = 'vj-hear'; hearBox.id = 'vj-hear';
+  hearBox.innerHTML = '<div class="vj-hear-top"><i class="vj-hear-dot"></i><span class="vj-hear-t"></span><button class="chip vj-hear-fix" hidden></button></div><div class="vj-hear-meter" title="live loudness of what the visuals hear"><i></i></div><div class="vj-hear-warn" hidden><span></span><button class="chip vj-hear-fix2"></button></div>';
+  const ctrlHead = document.querySelector('#cr-vjwrap .vj-ctrl > .panel-head');
+  if (ctrlHead) ctrlHead.after(hearBox);
+  const hq = (s) => hearBox.querySelector(s);
+  let hearFix = null, warnFix = null;
+  hq('.vj-hear-fix').addEventListener('click', () => hearFix && hearFix());
+  hq('.vj-hear-fix2').addEventListener('click', () => warnFix && warnFix());
+  const pollHear = () => { if (HS.inVJ() && !HEAR.pin) hs.call('audioStatus').then((s) => { HEAR.st = s; }).catch(() => {}); };
+  setInterval(pollHear, 2000);
+  const hearEnter = () => { if (HS.inVJ()) { HEAR.since = performance.now(); pollHear(); } };
+  HS.onView(hearEnter); window.addEventListener('hs-crate-section', hearEnter); // (LIBRARY > VISUALS inside MUSIC is a section switch, not a view change)
+  const devName = () => HEAR.dev || HEAR.st?.device || (S.source === 'default' ? 'the laptop output' : 'the chosen device');
+  function hearState() {
+    const now = performance.now(), st = HEAR.st, fresh = now - HEAR.at < 2500;
+    if (S.listen === false) return { k: 'off', t: 'Listening is OFF: the picture ignores the music', fix: ['TURN ON', () => setS({ listen: true })] };
+    if (st && !st.coreOnline) return { k: 'bad', t: 'Sound helper not running', fix: ['RESTART HELPER', () => { hs.call('coreRestart', {}).catch(() => {}); toast('RESTARTING THE SOUND HELPER...'); }] };
+    const err = HEAR.err || (st && st.error);
+    if (err) return { k: 'bad', t: 'Cannot listen: ' + String(err).slice(0, 90), fix: ['TRY AGAIN', () => hs.call('audioRetry').then((s) => { HEAR.st = s; }).catch(() => {})] };
+    if (!fresh) {
+      if (now - HEAR.since < 4000) return { k: 'wait', t: 'Starting to listen...', fix: null };
+      return { k: 'bad', t: 'No sound data is arriving from the sound helper', fix: ['TRY AGAIN', () => hs.call('audioRetry').then((s) => { HEAR.st = s; }).catch(() => {})] };
+    }
+    if (now - HEAR.loud < 4000) return { k: 'ok', t: 'Hearing: ' + devName() + (HEAR.fb ? ' (your chosen device is missing, so the default output is used)' : ''), fix: null };
+    return { k: 'quiet', t: 'No sound coming from ' + devName() + '. Play something, or pick the right one under LISTEN TO',
+      fix: S.source !== 'default' ? ['USE LAPTOP OUTPUT', () => setS({ source: 'default' })] : null };
+  }
+  function paintHear() {
+    if (!HS.inVJ() || document.hidden) return;
+    const h = hearState(), meter = hq('.vj-hear-meter i'), fix = hq('.vj-hear-fix'), warn = hq('.vj-hear-warn');
+    hearBox.dataset.k = h.k;
+    if (hq('.vj-hear-t').textContent !== h.t) hq('.vj-hear-t').textContent = h.t;
+    hearFix = h.fix ? h.fix[1] : null; fix.hidden = !h.fix; if (h.fix && fix.textContent !== h.fix[0]) fix.textContent = h.fix[0];
+    const db = HEAR.lv > 0 ? 20 * Math.log10(HEAR.lv) : -90;
+    meter.style.width = (h.k === 'ok' || h.k === 'quiet' ? Math.max(0, Math.min(100, ((db + 60) / 60) * 100)) : 0).toFixed(1) + '%';
+    const low = h.k === 'ok' && S.sensitivity < 0.5;
+    warn.hidden = !low;
+    if (low) { hq('.vj-hear-warn span').textContent = 'SENSITIVITY is very low (' + S.sensitivity + '): the picture barely moves'; warnFix = () => setS({ sensitivity: 1 }); hq('.vj-hear-fix2').textContent = 'SET TO 1'; }
+    const src = document.getElementById('vj-src');
+    if (src) src.textContent = h.k === 'ok' ? 'hearing' : h.k === 'quiet' ? 'no sound' : h.k === 'wait' ? 'starting...' : h.k === 'off' ? 'listening off' : 'not listening';
+  }
+  setInterval(paintHear, 100);
+  window.HS_VJ_HEAR_PIN = (st) => { HEAR.pin = !!st; if (st) HEAR.st = st; }; // dev checks: pretend the sound helper reported this
+  window.HS_VJ_HEAR = () => ({ ...hearState(), lv: HEAR.lv, dev: HEAR.dev, fb: HEAR.fb, st: HEAR.st }); // dev checks
 })();

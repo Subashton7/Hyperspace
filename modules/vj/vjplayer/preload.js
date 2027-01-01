@@ -30,4 +30,6 @@ contextBridge.exposeInMainWorld('vjapi', {
   npTags: (file) => call('vj:np:tags', file),
   outputFullscreen: (on) => call('vj:outputFullscreen', on),
   rec: (cmd, ...a) => call('vj:rec', cmd, ...a),
+  viz: (cmd, ...a) => call('vj:viz', cmd, ...a), // VJ VISUALIZER (2026-12-03)
+  onViz: (cb) => { ipcRenderer.removeAllListeners('vj:vizev'); ipcRenderer.on('vj:vizev', (_e, ev, d) => cb(ev, d)); },
 });

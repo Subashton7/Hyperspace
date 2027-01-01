@@ -200,11 +200,11 @@
     },
   };
   const L = (ev) => voice(ev); // voice packs live in the VOICE block near the bottom of this file
-  const TABNAME = { nexus: 'OPERATIONS', afterburner: 'HARDWARE', vj: 'CRATE > VJ', crate: 'CRATE', deck: 'DECK', router: 'FILE ROUTER', senses: 'SENSES', notes: 'NOTES', todo: 'LISTS', hardware: 'HARDWARE', experts: 'EXPERTS', settings: 'SETTINGS', games: 'GAMES' };
+  const TABNAME = { nexus: 'OPERATIONS', afterburner: 'HARDWARE', vj: 'MUSIC > VISUALS', crate: 'CRATE', deck: 'DECK', router: 'FILE ROUTER', senses: 'SENSES', notes: 'NOTES', todo: 'LISTS', hardware: 'HARDWARE', experts: 'EXPERTS', settings: 'SETTINGS', games: 'GAMES' };
   const TABLINES = {
     nexus: ['Ops deck online. All eyes on the gauges.', 'Mission control, but make it green.'],
     afterburner: ['Fans! My favourite breeze.', 'Let us make some wind.'],
-    vj: ['Visuals! Lasers when?', 'Drop the bass, not the framerate.', 'The VJ moved into CRATE. Roommates now.', 'Lights down. Visuals up.'],
+    vj: ['Visuals! Lasers when?', 'Drop the bass, not the framerate.', 'VISUALS moved into MUSIC. Roommates now.', 'Lights down. Visuals up.'],
     crate: ['Crate digging. Bring snacks.', 'So many tunes, so little time.', 'The library. Shhh, the records are sleeping.'],
     deck: ['The deck. Tiny knobs, big dreams.', 'The deck: tiny knobs, handle with care.'],
     router: ['Files go in. Files come out. Magic.', 'Router duty. I am a mailman now.'],
@@ -1913,7 +1913,7 @@
   const CMDLIST = [
     { n: 'todo', ic: '☑', h: 'add a to-do (General)', arg: 1, kw: 'task add remind list' },
     { n: 'note', ic: '✎', h: 'add a line to "Sidedock notes"', arg: 1, kw: 'jot write memo' },
-    { n: 'open', ic: '⇢', h: 'jump to a tab (fans, crate, notes...) or "vj" for the CRATE VJ section', arg: 1, kw: 'go goto page tab show' },
+    { n: 'open', ic: '⇢', h: 'jump to a tab (fans, crate, notes...) or "vj" for MUSIC > VISUALS', arg: 1, kw: 'go goto page tab show' },
     { n: 'find', ic: '⌕', h: 'open FIND with these words', arg: 1, opt: 1, kw: 'search' },
     { n: 'temps', ic: '♨', h: 'temperatures, disks, battery', al: ['status', 'temp'], kw: 'hot cpu gpu heat warm' },
     { n: 'timer', ic: '⏲', h: 'timer 10m tea: I shout when it is done', arg: 1, opt: 1, kw: 'alarm countdown remind' },
@@ -1953,7 +1953,7 @@
     ['Cooling & fans', 'HARDWARE: one-click QUIET / BALANCED / COOL / MAX', 'fan fans cooling noise loud quiet hot temperature curve', () => gotoTab('afterburner')],
     ['Power modes & clocks', 'HARDWARE: GAMER / SILENT / ECO', 'power mode performance battery eco silent gamer overclock clock', () => gotoTab('afterburner')],
     ['Overheat protocol', 'HARDWARE: alarm + max fans when hot', 'overheat alarm throttle safety', () => gotoTab('afterburner')],
-    ['VJ visualizer (CRATE)', 'CRATE > VJ: visuals that dance to music', 'vj visuals visualizer lights spout resolume wallpaper', () => gotoTab('vj')],
+    ['VISUALS (MUSIC)', 'MUSIC > VISUALS: visuals that dance to music', 'vj visuals visualizer lights spout resolume wallpaper', () => gotoTab('vj')],
     ['CRATE: your music', 'rekordbox library, BPM, keys, cues', 'music library rekordbox tracks songs bpm key dj decks crate', () => gotoTab('crate')],
     ['Audio, media & displays', 'DECK: volume, now playing, screens', 'audio sound volume media display monitor screen deck', () => gotoTab('deck')],
     ['File router', 'sort your downloads automatically', 'router file downloads sort organise organize', () => gotoTab('router')],
@@ -2274,7 +2274,7 @@
         inp.value = text; btn.click(); setTimeout(() => { try { AST.open && AST.inp.focus(); } catch {} }, 30);
       } else {
         const s = (await hsCall('todoGet')) || {}; s.tasks = Array.isArray(s.tasks) ? s.tasks : [];
-        s.tasks.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text, done: false, at: Date.now(), cat: 'general', star: false }); await hsCall('todoSave', s);
+        s.tasks.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text, done: false, at: Date.now(), by: 'me', cat: 'general', star: false }); await hsCall('todoSave', s);
       }
       addLine(`+ to-do added: ${text.slice(0, 60)}`, 'ok'); addXp(2); addCoins(1);
     },
@@ -2292,7 +2292,7 @@
     open(q) {
       if (!q) return bad('usage: open <tab>  (fans, crate, vj, deck, notes, todo, settings...)');
       const t = resolveTab(q); if (!t || !gotoTab(t)) return bad(`no tab called "${q}"`);
-      addLine(t === 'vj' ? 'opened CRATE > VJ' : `opened ${TABNAME[t] || t.toUpperCase()}`, 'ok');
+      addLine(t === 'vj' ? 'opened MUSIC > VISUALS' : `opened ${TABNAME[t] || t.toUpperCase()}`, 'ok');
     },
     find(q) {
       const b = $q('#find-btn'); if (b) b.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
@@ -2360,7 +2360,7 @@
   // =====================================================================================================
   const TABTIPS = {
     nexus: 'Tip: sidebar tiles can be dragged. Click, hold, and move them.', afterburner: 'Tip: QUIET / BALANCED / COOL / MAX set the fans in one click. Curves are under advanced.',
-    vj: 'Tip: the VJ lives inside CRATE now. VJ FULL fills the screen, and it can run as wallpaper or feed other apps.', crate: 'Tip: CRATE reads your rekordbox library: BPM, keys and cues. Its VJ section is one click away.',
+    vj: 'Tip: VISUALS lives inside MUSIC. VISUALS FULL fills the screen, and it can run as wallpaper or feed other apps.', crate: 'Tip: CRATE reads your rekordbox library: BPM, keys and cues. Its VJ section is one click away.',
     deck: 'Tip: DECK is volume, now playing and screens in one place.', router: 'Tip: the file router sorts new downloads into folders for you.',
     senses: 'Tip: SENSES can seal the mic or camera and shows who used them.', notes: 'Tip: type "note ..." in my terminal to jot a line without opening NOTES.',
     todo: 'Tip: type "todo ..." in my terminal to add an item from anywhere.', hardware: 'Tip: HARDWARE lists every USB port with power and speed.',
@@ -2732,7 +2732,7 @@
   const TABQ = {
     helpful: {
       nexus: ['OPERATIONS is your overview. Everything at a glance.', 'Tiles here can be dragged into your favourite order.'], afterburner: ['HARDWARE: pick a fan preset and I will keep an eye on temps.', 'Quiet, balanced, cool or max: your choice.'],
-      vj: ['VJ lives in CRATE now. VJ FULL fills the screen!', 'Pick a theme and let the music drive.'], crate: ['CRATE: your whole library, searchable.', 'Click a track for BPM, key and cues.'],
+      vj: ['VISUALS lives in MUSIC. VISUALS FULL fills the screen!', 'Pick a theme and let the music drive.'], crate: ['CRATE: your whole library, searchable.', 'Click a track for BPM, key and cues.'],
       deck: ['DECK has volume and now playing in one spot.', 'Handy for quick changes mid-set.'], router: ['The router sorts downloads so you do not have to.', 'Set a rule once, forget it forever.'],
       senses: ['SENSES keeps your mic and camera in your control.', 'It shows who has used them, too.'], notes: ['NOTES: jot a thought, it is saved for you.', 'Tip: type "note ..." in my terminal for quick lines.'],
       todo: ['LISTS: small steps, one at a time.', 'Tip: type "todo ..." in my terminal to add one fast.'], hardware: ['HARDWARE lists every USB port and its speed.', 'Handy when a device will not connect.'],
@@ -2833,9 +2833,9 @@
     { tab: 'nexus', rabbit: true, t: 'Press Ctrl+Space and my terminal opens. Try "open fans", "find journal", "todo buy carrots" or "timer 10m tea".' },
     { tab: 'afterburner', t: 'HARDWARE: QUIET, BALANCED, COOL and MAX set the whole cooling profile in one click. Custom curves are under advanced.' },
     { tab: 'afterburner', t: 'Thermal alerts can warn you when a part runs hot, so a laptop on a duvet does not cook in silence.' },
-    { tab: 'crate', t: 'MUSIC has three sections: LIBRARY, PLAYER / DJ and VJ. Switch between them with the big tiles at the top.' },
+    { tab: 'crate', t: 'MUSIC has three sections: LIBRARY, PLAYER / DJ and VISUALS. Switch between them with the big tiles at the top.' },
     { tab: 'crate', t: 'LIBRARY reads your rekordbox collection: BPM, keys and cues. Smart playlists fill themselves from rules you pick.' },
-    { tab: 'crate', t: 'In MUSIC > VJ, VJ FULL fills the screen with visuals that dance to your music, and a mini player keeps the controls in reach.' },
+    { tab: 'crate', t: 'In MUSIC > VISUALS, VISUALS FULL fills the screen with visuals that dance to your music, and a mini player keeps the controls in reach.' },
     { tab: 'deck', t: 'DECK puts volume, now playing, speakers and screens in one place. Save a SCENE to jump between setups with one click.' },
     { tab: 'gamehub', t: 'GAMING lists your games and tracks playtime. It also has a game mode, a performance overlay and a controller tester.' },
     { tab: 'router', t: 'FILE ROUTER sorts new downloads into folders by the rules you set. Set it once and your Downloads folder stays tidy.' },
@@ -3028,7 +3028,7 @@
     if (NAP.el || !awake()) return;
     const bar = document.querySelector('#vj-stage .vj-bar') || document.querySelector('.vj-bar'); if (!bar) return;
     clearTimeout(NAP.wakeT);
-    const w = document.createElement('div'); w.className = 'twr-nap'; w.title = 'Shh. He is napping until the VJ comes back on.';
+    const w = document.createElement('div'); w.className = 'twr-nap'; w.title = 'Shh. He is napping until VISUALS comes back on.';
     const s = Spr(cfgCopy(), 1); s.set('sleep'); s.cv.classList.remove('twr-bun'); // not "the" bunny: one-bunny tidy-up must leave him be
     const z = document.createElement('span'); z.className = 'twr-nap-z'; z.innerHTML = '<i>z</i><i>z</i><i>z</i>';
     w.append(s.cv, z);

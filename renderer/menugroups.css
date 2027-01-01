@@ -1,0 +1,15 @@
+/* MENU GROUPS (menugroups.js): the slim bar above a page, and the buttons it stands in for */
+.side > .nav.grouped { display: none !important; }
+.nav .mg-label { display: none; }
+.nav.mg-named > span:not(.mg-label) { display: none; }
+.nav.mg-named > .mg-label { display: inline; }
+.nav.mg-alert svg { overflow: visible; }
+.nav.mg-alert > span:last-of-type::after { content: ' •'; color: #ffc400; }
+#mg-bar { display: flex; gap: 6px; height: 28px; margin: 0 0 8px; position: relative; z-index: 4; overflow-x: auto; scrollbar-width: none; }
+#mg-bar[hidden] { display: none; }
+#mg-bar button { flex: none; font: inherit; font-size: 11px; letter-spacing: .14em; padding: 0 14px; cursor: pointer; color: #8fd9a8; background: rgba(0, 0, 0, .55); border: 1px solid rgba(0, 255, 110, .25); border-radius: 3px; }
+#mg-bar button:hover { border-color: rgba(0, 255, 110, .6); color: #cfffe0; }
+#mg-bar button.on { color: #001a0b; background: #00ff6e; border-color: #00ff6e; }
+#mg-bar button:focus-visible { outline: 2px solid #eafff0; outline-offset: -2px; }
+body.mg-on main > .view.active { height: calc(100% - 36px) !important; min-height: 0 !important; max-height: calc(100% - 36px); } /* (GUITAR and HACKING set their own height) */
+body.mg-on .grp-strip { display: none; }

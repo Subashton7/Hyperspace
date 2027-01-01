@@ -103,6 +103,8 @@ function Get-Deep {
       $out.compressed = $compressed
       $out.procs = @($rows | Sort-Object -Property priv -Descending | Select-Object -First 120)
       $out.ioProcs = @($rows | Where-Object { $_.io -gt 0 } | Sort-Object -Property io -Descending | Select-Object -First 8)
+      # busiest by processor (a small app can use a lot of CPU and still sit outside the top 120 by memory)
+      $out.topCpu = @($rows | Where-Object { $_.cpu -gt 0.05 } | Sort-Object -Property cpu -Descending | Select-Object -First 12)
     }
   } catch { $out.procErr = "$($_.Exception.Message)" }
 
@@ -214,6 +216,20 @@ function Get-Deep {
         }
       }
       $out.disks = $list
+    }
+  } catch { }
+
+  # ---------- network adapters (bytes per second, no per-app split: Windows keeps that elsewhere) ----------
+  try {
+    $ni = Read-Cat 'Network Interface'
+    if ($ni) {
+      $list = @()
+      foreach ($k in $ni['bytes received/sec'].Keys) {
+        if ($k -match 'isatap|teredo|6to4|loopback|pseudo') { continue }
+        $bw = [double]$ni['current bandwidth'][$k].RawValue
+        $list += @{ name = $k; rx = Calc "nr|$k" $ni['bytes received/sec'][$k].Sample; tx = Calc "nt|$k" $ni['bytes sent/sec'][$k].Sample; bw = $bw }
+      }
+      $out.net = $list
     }
   } catch { }
 

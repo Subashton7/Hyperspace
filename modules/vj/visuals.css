@@ -1,0 +1,99 @@
+/* MUSIC > VISUALS look (2026-12-04). Scoped to the VISUALS stage (#cr-vjwrap) and the mini player, so the rest of
+   MUSIC is untouched. Same idea as the VISUALS PLAYER: solid surfaces, hairlines, mono type at readable sizes, lit =
+   an LED + bright edge (not a glowing slab), glow only on what is live, amber only for blackout. */
+#cr-vjwrap { --vz-0: #000400; --vz-1: #020b05; --vz-2: #06140b; --vz-line: #123d22; --vz-line-hi: #2a7a49;
+  --vz-text: #b8e6c6; --vz-dim: #6a9c7c; --vz-alert: #ffb020; gap: 1px; background: var(--vz-line); }
+
+/* the stage: no pink halo, a hairline frame */
+#view-crate[data-section="vj"] #cr-vjwrap .vj-stage { box-shadow: none; border: 0; }
+
+/* button strip on the stage: one solid strip instead of a fade over the picture */
+#cr-vjwrap .vj-bar { background: rgba(0, 4, 0, .86); border-bottom: 1px solid var(--vz-line); padding: 5px 8px; gap: 6px; }
+#cr-vjwrap .chip, #cr-mini .chip { font: 11px/1.2 var(--mono); letter-spacing: .06em; border-radius: 0; border-color: var(--vz-line, #123d22);
+  background: #06140b; color: #b8e6c6; box-shadow: none; text-shadow: none; min-height: 24px; }
+#cr-vjwrap .chip:hover, #cr-mini .chip:hover { border-color: #2a7a49; color: #fff; box-shadow: none; }
+#cr-vjwrap .chip:focus-visible, #cr-vjwrap .vjc-pads button:focus-visible, #cr-vjwrap .vjc-tabs button:focus-visible { outline: 1px solid var(--g); outline-offset: 1px; }
+#cr-vjwrap .vj-bar .vj-blank { color: #b8e6c6; letter-spacing: .06em; border-color: var(--vz-line); }
+
+/* HUD on the picture: plain readouts */
+#cr-vjwrap .vj-theme { font: 13px var(--mono); letter-spacing: .08em; color: #e6fff0; text-shadow: 0 1px 0 #000; }
+#cr-vjwrap .vj-bands i { box-shadow: none; }
+#cr-vjwrap .vj-src { font: 11px var(--mono); color: var(--vz-dim); }
+#cr-vjwrap .vj-spout { box-shadow: none; font-size: 11px; letter-spacing: .06em; }
+
+/* control column */
+#cr-vjwrap .vj-ctrl { background: var(--vz-1); border: 0; box-shadow: none; }
+#cr-vjwrap .vj-ctrl .panel-head { font: 11px var(--mono); letter-spacing: .08em; color: var(--vz-dim); text-shadow: none; border-bottom: 1px solid var(--vz-line); }
+#cr-vjwrap .vj-ctrl .panel-head .glyph { display: none; }
+#cr-vjwrap .vj-controls h5 { font: 11px var(--mono); letter-spacing: .08em; color: var(--vz-dim); text-shadow: none; border-bottom-color: var(--vz-line); }
+#cr-vjwrap .vj-controls label { font: 11px var(--mono); letter-spacing: .04em; color: var(--vz-text); }
+#cr-vjwrap .vj-controls label b { color: #fff; font-variant-numeric: tabular-nums; }
+#cr-vjwrap .vj-controls label em { font-size: 10px; }
+#cr-vjwrap .vjc-live { border-bottom-color: var(--vz-line); }
+
+/* pads + category tabs: rectangular keys; on = bright edge + LED */
+#cr-vjwrap .vjc-pads button, #cr-vjwrap .vjc-tabs button { font: 11px/1.2 var(--mono); letter-spacing: .04em; color: var(--vz-text);
+  border: 1px solid var(--vz-line); background: var(--vz-2); border-radius: 0; min-height: 26px; box-shadow: none; transition: border-color 90ms linear; }
+#cr-vjwrap .vjc-pads button:hover, #cr-vjwrap .vjc-tabs button:hover { border-color: var(--vz-line-hi); color: #fff; }
+#cr-vjwrap .vjc-pads button.on, #cr-vjwrap .vjc-tabs button.on { border-color: var(--g); color: #fff; background: #0a2213; box-shadow: none; }
+#cr-vjwrap .vjc-pads button.on::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 5px 1px 0; background: var(--g); vertical-align: middle; }
+#cr-vjwrap .vjc-tabs button.on { box-shadow: inset 0 -2px 0 var(--g); }
+#cr-vjwrap .vjc-pads button[data-pad="blackout"].on { background: #1d1405; color: var(--vz-alert); border-color: var(--vz-alert); box-shadow: none; }
+#cr-vjwrap .vjc-pads button[data-pad="blackout"].on::before { background: var(--vz-alert); }
+
+/* layer list: square LEDs, red only for a muted layer */
+#cr-vjwrap .vjc-lay { font: 11px var(--mono); letter-spacing: .02em; border-color: var(--vz-line); border-radius: 0; }
+#cr-vjwrap .vjc-lay em { font-size: 10px; }
+#cr-vjwrap .vjc-lay i { border-radius: 0; }
+#cr-vjwrap .vjc-lay.on { background: #0a2213; }
+#cr-vjwrap .vjc-lay.on i { box-shadow: none; }
+
+/* sliders: thin track, flat fader cap */
+#cr-vjwrap input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; height: 16px; }
+#cr-vjwrap input[type=range]::-webkit-slider-runnable-track { height: 2px; background: var(--vz-line-hi); border: 0; box-shadow: none; }
+#cr-vjwrap input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 8px; height: 14px; margin-top: -6px; background: var(--vz-text); border: 1px solid #000; border-radius: 0; box-shadow: none; }
+#cr-vjwrap input[type=range]:hover::-webkit-slider-thumb { background: #fff; }
+
+/* preset / picture chips, segmented switches */
+#cr-vjwrap .vj-pchip { font: 11px var(--mono); border-radius: 0; }
+#cr-vjwrap .vj-pchip:hover { box-shadow: none; border-color: var(--vz-line-hi); }
+#cr-vjwrap .vj-look .vj-pchip.on { box-shadow: none; border-color: var(--g); }
+#cr-vjwrap .seg button { font: 11px var(--mono); letter-spacing: .04em; box-shadow: none; text-shadow: none; }
+#cr-vjwrap .vj-controls select { border-radius: 0; font-family: var(--mono); }
+
+/* the VISUALS PLAYER launch panel at the top of the controls */
+#cr-vjwrap .vjp-panel { background: var(--vz-2); border: 1px solid var(--vz-line); box-shadow: none; }
+#cr-vjwrap .vjp-lead { font: 11px/1.5 var(--mono); color: var(--vz-text); }
+#cr-vjwrap .vjp-note, #cr-vjwrap .vjp-state, #cr-vjwrap .vjp-row { font-family: var(--mono); letter-spacing: .04em; }
+#cr-vjwrap .vjp-btn { font: 12px var(--mono); letter-spacing: .08em; background: var(--vz-1); box-shadow: none; }
+#cr-vjwrap .vjp-btn:hover:not(:disabled) { background: #0a2213; box-shadow: none; color: #fff; }
+
+/* the floating mini player in VISUALS FULL */
+#cr-mini { border-radius: 0; box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) { #cr-vjwrap * { transition: none !important; } }
+
+/* panels inside the stage area: no chamfer or bright corner glyphs, a dim registration mark instead */
+#cr-vjwrap .panel { clip-path: none; box-shadow: none; border-color: var(--vz-line); }
+#cr-vjwrap .panel::before { opacity: 1;
+  background: linear-gradient(var(--vz-line-hi), var(--vz-line-hi)) top left / 8px 1px no-repeat,
+    linear-gradient(var(--vz-line-hi), var(--vz-line-hi)) top left / 1px 8px no-repeat,
+    linear-gradient(var(--vz-line-hi), var(--vz-line-hi)) bottom right / 8px 1px no-repeat,
+    linear-gradient(var(--vz-line-hi), var(--vz-line-hi)) bottom right / 1px 8px no-repeat; }
+
+/* HEARING STATUS: a strip under the controls header (never over the picture): what the visuals hear, a live level, a fix button */
+#cr-vjwrap .vj-hear { padding: 6px 12px 7px; border-bottom: 1px solid var(--vz-line); background: var(--vz-0); font: 11px/1.35 var(--mono); color: var(--vz-text); flex: none; }
+#cr-vjwrap .vj-hear-top { display: flex; align-items: center; gap: 7px; }
+#cr-vjwrap .vj-hear-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#cr-vjwrap .vj-hear-dot { width: 8px; height: 8px; flex: none; background: var(--vz-dim); }
+#cr-vjwrap .vj-hear[data-k="ok"] .vj-hear-dot { background: var(--g); box-shadow: 0 0 6px var(--g); }
+#cr-vjwrap .vj-hear[data-k="quiet"] .vj-hear-dot, #cr-vjwrap .vj-hear[data-k="off"] .vj-hear-dot { background: var(--vz-alert); }
+#cr-vjwrap .vj-hear[data-k="bad"] .vj-hear-dot { background: #ff4d4d; }
+#cr-vjwrap .vj-hear[data-k="quiet"] .vj-hear-t, #cr-vjwrap .vj-hear[data-k="off"] .vj-hear-t { color: var(--vz-alert); }
+#cr-vjwrap .vj-hear[data-k="bad"] .vj-hear-t { color: #ff8a8a; }
+#cr-vjwrap .vj-hear-fix, #cr-vjwrap .vj-hear-fix2 { flex: none; padding: 2px 7px; min-height: 20px; font-size: 10px; }
+#cr-vjwrap .vj-hear-fix[hidden], #cr-vjwrap .vj-hear-warn[hidden] { display: none; }
+#cr-vjwrap .vj-hear-meter { height: 5px; margin-top: 5px; background: #06140b; border: 1px solid var(--vz-line); }
+#cr-vjwrap .vj-hear-meter i { display: block; height: 100%; width: 0; background: var(--g); }
+#cr-vjwrap .vj-hear-warn { display: flex; align-items: center; gap: 7px; margin-top: 5px; color: var(--vz-alert); }
+#cr-vjwrap .vj-hear-warn span { flex: 1; }

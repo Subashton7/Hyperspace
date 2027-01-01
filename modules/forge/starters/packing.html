@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PACKING LIST</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:760px;margin:0 auto;padding:16px 14px 40px}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:17px;letter-spacing:.32em;margin:0;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  .sub{color:var(--dim,#2a9d5a);font-size:11px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:6px;padding:12px;margin-bottom:12px}
+  label,.lbl{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin-bottom:6px}
+  input,select{min-height:44px;background:transparent;color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:4px;padding:6px 10px;font:inherit}
+  select option{background:var(--bg,#000400);color:var(--fg,#9dffb8)}
+  input:focus,select:focus,button:focus-visible{outline:none;border-color:var(--accent,#00ff6e);box-shadow:0 0 8px var(--accent,#00ff6e)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:4px;padding:6px 12px;font:inherit;font-size:12px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.armed{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  .add{display:flex;gap:8px;flex-wrap:wrap}
+  .add input{flex:3 1 160px;min-width:0}.add select{flex:1 1 120px}
+  .tpl{display:flex;gap:6px;flex-wrap:wrap}
+  .prog{display:flex;align-items:center;gap:12px;font-size:12px;letter-spacing:.14em}
+  .bar{flex:1;height:12px;border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:6px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--accent,#00ff6e);box-shadow:0 0 10px var(--accent,#00ff6e);transition:width .25s}
+  .cnt{color:var(--accent,#00ff6e);font-size:16px;white-space:nowrap}
+  .cat h2{font-size:12px;letter-spacing:.26em;margin:0 0 6px;color:var(--accent,#00ff6e);font-weight:normal}
+  .cat h2 span{color:var(--dim,#2a9d5a)}
+  .item{display:flex;align-items:center;gap:6px}
+  .tick{flex:1;display:flex;align-items:center;gap:12px;text-align:left;border-color:transparent;text-transform:none;letter-spacing:0;font-size:15px;color:var(--fg,#9dffb8);overflow-wrap:anywhere}
+  .box{flex:0 0 22px;height:22px;border:1px solid var(--accent,#00ff6e);border-radius:3px;display:flex;align-items:center;justify-content:center;color:var(--bg,#000400);font-size:15px}
+  .packed .box{background:var(--accent,#00ff6e);box-shadow:0 0 8px var(--accent,#00ff6e)}
+  .packed .tick{text-decoration:line-through;color:var(--dim,#2a9d5a)}
+  .item .x{color:var(--dim,#2a9d5a)}
+  .item .x.armed{color:var(--bad,#ff2d55)}
+  .empty{text-align:center;color:var(--dim,#2a9d5a);padding:26px 10px;line-height:1.7}
+  .foot{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:6px}
+</style>
+</head>
+<body>
+<h1>PACKING LIST</h1>
+<div class="sub">HYPERSPACE // forge // nothing gets left behind</div>
+
+<div class="panel prog"><span>PACKED</span><div class="bar"><i id="fill"></i></div><span class="cnt" id="cnt">0 / 0</span></div>
+
+<div class="panel add">
+  <input id="nm" maxlength="40" placeholder="Add an item, press ENTER" aria-label="Item name">
+  <select id="cat" aria-label="Category"></select>
+  <button id="add">+ ADD</button>
+</div>
+
+<div class="panel"><div class="lbl">Quick-add a trip template (skips things you already have)</div><div class="tpl" id="tpl"></div></div>
+
+<div id="list"></div>
+
+<div class="foot"><button id="unpack">UNPACK ALL</button><button id="clear">CLEAR LIST</button></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  const CATS = ["Clothes", "Tech", "Toiletries", "Documents", "Other"];
+  // Templates: [category index, item]. Add your own trips here!
+  const TEMPLATES = {
+    Weekend: [[0, "Underwear x2"], [0, "Socks x2"], [0, "T-shirts x2"], [0, "Jeans"], [1, "Phone charger"], [2, "Toothbrush"], [2, "Deodorant"], [3, "Wallet / ID"]],
+    Beach: [[0, "Swimsuit"], [0, "Flip-flops"], [0, "Sun hat"], [0, "Shorts"], [2, "Sunscreen"], [2, "After-sun lotion"], [1, "Waterproof phone pouch"], [4, "Beach towel"], [4, "Sunglasses"]],
+    Festival: [[0, "Comfy shoes"], [0, "Rain poncho"], [1, "Power bank"], [1, "Phone charger"], [2, "Wet wipes"], [2, "Earplugs"], [3, "Ticket"], [3, "Wallet / ID"], [4, "Water bottle"], [4, "Tent"], [4, "Sleeping bag"]],
+    Winter: [[0, "Warm coat"], [0, "Gloves"], [0, "Beanie"], [0, "Scarf"], [0, "Thermal layers"], [0, "Wool socks"], [2, "Lip balm"], [2, "Moisturiser"], [1, "Phone charger"], [3, "Wallet / ID"]]
+  };
+
+  let items = [], nextId = 1;
+  const armed = {};
+  const mk = (cat, name, done) => ({ id: nextId++, cat, name, done: !!done });
+
+  function samples() { items = []; nextId = 1; [[0, "T-shirts x2", 1], [0, "Jeans", 0], [1, "Phone charger", 1], [2, "Toothbrush", 0], [3, "Passport / ID", 0]].forEach((s) => items.push(mk(s[0], s[1], s[2]))); }
+  function save() { try { forge.save({ v: 1, items: items.map((i) => ({ cat: i.cat, name: i.name, done: i.done })) }); } catch (e) { /* ignore */ } }
+  function has(cat, name) { return items.some((i) => i.cat === cat && i.name.toLowerCase() === name.toLowerCase()); }
+
+  function render() {
+    const list = $("list"); list.textContent = "";
+    const done = items.filter((i) => i.done).length;
+    $("cnt").textContent = done + " / " + items.length;
+    $("fill").style.width = (items.length ? Math.round(100 * done / items.length) : 0) + "%";
+    if (!items.length) { list.appendChild(el("div", "panel empty", "Your list is empty. Add an item above, or tap a trip template like WEEKEND to get started 🧳")); return; }
+    CATS.forEach((c, ci) => {
+      const mine = items.filter((i) => i.cat === ci);
+      if (!mine.length) return;
+      const box = el("div", "panel cat"), h = el("h2", "", c.toUpperCase() + " ");
+      h.appendChild(el("span", "", mine.filter((i) => i.done).length + "/" + mine.length));
+      box.appendChild(h);
+      mine.forEach((it) => {
+        const row = el("div", "item" + (it.done ? " packed" : ""));
+        const t = el("button", "tick"); t.setAttribute("aria-pressed", String(it.done));
+        t.append(el("span", "box", it.done ? "✓" : ""), el("span", "", it.name));
+        t.addEventListener("click", () => { it.done = !it.done; save(); render(); });
+        const x = el("button", "x" + (armed[it.id] ? " armed" : ""), armed[it.id] ? "SURE?" : "✕"); x.setAttribute("aria-label", "Delete " + it.name);
+        x.addEventListener("click", () => {
+          if (armed[it.id]) { clearTimeout(armed[it.id]); delete armed[it.id]; items = items.filter((z) => z.id !== it.id); save(); }
+          else armed[it.id] = setTimeout(() => { delete armed[it.id]; render(); }, 2500);
+          render();
+        });
+        row.append(t, x); box.appendChild(row);
+      });
+      list.appendChild(box);
+    });
+  }
+
+  function add() {
+    const name = $("nm").value.trim();
+    if (!name) { $("nm").focus(); return; }
+    const cat = Number($("cat").value);
+    if (!has(cat, name)) items.push(mk(cat, name.slice(0, 40), false));
+    $("nm").value = ""; $("nm").focus(); save(); render();
+  }
+  CATS.forEach((c, i) => { const o = el("option", "", c); o.value = i; $("cat").appendChild(o); });
+  $("add").addEventListener("click", add);
+  $("nm").addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+
+  Object.keys(TEMPLATES).forEach((name) => {
+    const b = el("button", "", "+ " + name);
+    b.addEventListener("click", () => {
+      TEMPLATES[name].forEach((p) => { if (!has(p[0], p[1])) items.push(mk(p[0], p[1], false)); });
+      save(); render();
+    });
+    $("tpl").appendChild(b);
+  });
+
+  $("unpack").addEventListener("click", () => { items.forEach((i) => { i.done = false; }); save(); render(); });
+  let ct = 0;
+  $("clear").addEventListener("click", () => {
+    const b = $("clear");
+    if (ct) { clearTimeout(ct); ct = 0; items = []; save(); render(); b.textContent = "CLEAR LIST"; b.className = ""; return; }
+    b.textContent = "SURE? DELETES EVERYTHING"; b.className = "armed";
+    ct = setTimeout(() => { ct = 0; b.textContent = "CLEAR LIST"; b.className = ""; }, 3000);
+  });
+
+  async function start() {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    if (d && d.v === 1 && Array.isArray(d.items)) {
+      items = []; nextId = 1;
+      d.items.slice(0, 300).forEach((i) => {
+        const c = Math.floor(Number(i && i.cat));
+        if (i && c >= 0 && c < CATS.length && i.name) items.push(mk(c, String(i.name).slice(0, 40), i.done));
+      });
+    } else samples();
+    render();
+  }
+  start();
+})();
+</script>
+</body>
+</html>

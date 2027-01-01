@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- the same page rules as the HYPERSPACE window (no outside connections), so what works here works in the app -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'">
+<title>HYPERSPACE Guitar</title>
+<link rel="stylesheet" href="page.css">
+<style>html,body{margin:0;height:100%;background:#1f1410}#view-guitar{height:100vh;display:block}#view-guitar .gt{height:100vh}</style>
+</head><body>
+<section id="view-guitar"></section>
+<script src="theory.js"></script>
+<script src="lessons.js"></script>
+<script src="page.js"></script>
+</body></html>

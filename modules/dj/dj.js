@@ -874,7 +874,7 @@ window.CrateDJ = (() => {
       it({ kind: 'added' }, '✦ RECENTLY ADDED') + it({ kind: 'recent' }, '◷ PLAYED IN HYPERSPACE', (C.state.recent || []).length) +
       it({ kind: 'liked' }, '♥ LIKED', (C.state.loved || []).length) + it({ kind: 'doubles' }, '⇉ DOUBLES FOR THE DECK');
     const sm = S.smartList ? S.smartList() : [];
-    if (sm.length) h += '<div class="djb-sec">SMART LISTS</div>' + sm.map((s) => it({ kind: 'smart', id: s.id }, `⚡ ${esc(s.name)}`)).join('');
+    if (sm.length) h += '<div class="djb-sec">SMART LISTS</div>' + sm.map((s) => it({ kind: 'smart', id: s.id }, esc(s.name))).join('');
     const kids = new Map();
     for (const p of L.playlists || []) { const k = p.parent || 'root'; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(p); }
     const tree = (parent, depth) => (kids.get(parent) || []).map((p) => {

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>INTERVALS</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:900px;margin:0 auto;padding:16px 12px 84px}
+  body:not(.ready){visibility:hidden}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:18px;letter-spacing:.3em;margin:0;text-align:center;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  h2{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin:0 0 10px;font-weight:normal}
+  .sub{color:var(--dim,#2a9d5a);font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px;text-align:center}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:8px;padding:12px;margin-bottom:12px;min-width:0}
+  input,select,textarea{min-height:44px;max-width:100%;min-width:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 10px;font:inherit}
+  input[type=range]{padding:0;background:transparent;border:0;accent-color:var(--accent,#00ff6e)}
+  ::placeholder{color:var(--dim,#2a9d5a)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 14px;font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.on,button.go{background:var(--accent,#00ff6e);color:var(--bg,#000400);border-color:var(--accent,#00ff6e)}
+  button.x{color:var(--dim,#2a9d5a);padding:0;border-color:transparent;font-size:16px}
+  button.x:hover{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  button:disabled{opacity:.4;cursor:default}
+  :focus-visible{outline:2px solid var(--accent,#00ff6e);outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1 1 140px}
+  .lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .empty{color:var(--dim,#2a9d5a);text-align:center;padding:18px 8px;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 20px);background:var(--bg,#000400);border:1px solid var(--warn,#ffc400);border-radius:8px;padding:6px 6px 6px 14px;z-index:50;box-shadow:0 6px 24px #000}
+  .toast button{color:var(--warn,#ffc400);border-color:var(--warn,#ffc400)}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* INTERVALS */
+.screen{text-align:center;--c:var(--accent,#00ff6e);border:2px solid var(--c);padding:10px}
+  .screen.rest{--c:#00e5ff}
+  .screen.ready{--c:var(--warn,#ffc400)}
+  .phase{font-family:var(--display,Orbitron,Consolas,sans-serif);letter-spacing:.34em;font-size:clamp(18px,5vw,30px);color:var(--c)}
+  .time{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:clamp(76px,24vw,190px);line-height:1.05;color:var(--c);text-shadow:0 0 24px var(--c);font-variant-numeric:tabular-nums}
+  .move{font-size:clamp(18px,5vw,28px);overflow-wrap:anywhere;min-height:1.4em}
+  .next{color:var(--dim,#2a9d5a);margin-top:4px;overflow-wrap:anywhere}
+  .ecg{display:block;width:100%;height:54px;margin-top:8px}
+  .rounds{display:flex;gap:4px;margin:8px 0 0}
+  .rounds i{flex:1;height:8px;border-radius:4px;background:var(--edge,rgba(0,255,110,.28))}
+  .rounds i.done{background:var(--c)}
+  .rounds i.now{background:var(--fg,#9dffb8)}
+  .ctl{justify-content:center;margin-bottom:12px}
+  .ctl .go{min-width:150px;font-size:15px}
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+  .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .nums label{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .nums input{width:100%;text-align:center}
+  .mv{display:flex;align-items:center;gap:8px;border-top:1px solid var(--edge,rgba(0,255,110,.28));padding:2px 0;margin-top:4px}
+  .mv span{flex:1;overflow-wrap:anywhere;min-width:0}
+  .done-note{text-align:center;color:var(--dim,#2a9d5a)}
+  @media (max-width:640px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<h1>INTERVALS</h1>
+<div class="sub">HYPERSPACE // forge</div>
+
+<div class="panel screen ready" id="screen">
+  <div class="phase" id="phase">READY</div>
+  <div class="time" id="time" role="timer">00:20</div>
+  <div class="move" id="move"></div>
+  <div class="next" id="next"></div>
+  <canvas class="ecg" id="ecg" width="800" height="54" aria-hidden="true"></canvas>
+  <div class="rounds" id="rounds" aria-hidden="true"></div>
+</div>
+<div class="row ctl">
+  <button type="button" id="go" class="go">START</button>
+  <button type="button" id="skip">SKIP</button>
+  <button type="button" id="stop">STOP</button>
+  <button type="button" id="sound" aria-pressed="true">BEEPS ON</button>
+</div>
+<div class="cols">
+  <div class="panel">
+    <h2>Timing</h2>
+    <div class="row" id="presets"></div>
+    <div class="nums">
+      <label><span class="lbl">Work sec</span><input id="work" type="number" min="5" max="600"></label>
+      <label><span class="lbl">Rest sec</span><input id="rest" type="number" min="0" max="600"></label>
+      <label><span class="lbl">Rounds</span><input id="count" type="number" min="1" max="40"></label>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>Moves, in turn</h2>
+    <div class="row"><input id="newmove" class="grow" maxlength="40" placeholder="e.g. squats" aria-label="Add a move"><button type="button" id="addmove">ADD</button></div>
+    <div id="moves"></div>
+  </div>
+</div>
+<div class="done-note" id="tally"></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // user text only ever goes in through textContent
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, cls, fn, label) => { const b = h("button", cls, text); b.type = "button"; if (label) b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; };
+  const num = (v, lo, hi, def) => { const n = Number(v); return v === "" || v == null || !isFinite(n) ? def : Math.min(hi, Math.max(lo, n)); };
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const clock = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = String(s % 60).padStart(2, "0"); return m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + ":" + r : String(m).padStart(2, "0") + ":" + r; };
+
+  // saving: nothing is written until the saved copy has been read
+  let ready = false, snapshot = () => null;
+  const save = () => { if (ready) forge.save(snapshot()); };
+  async function boot(apply) {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    apply(d && typeof d === "object" && d.v === 1 ? d : null);
+    ready = true; document.body.classList.add("ready");
+  }
+
+  // undo for anything that throws something away
+  const undos = [];
+  let toastTimer = 0;
+  function toastOff() { clearTimeout(toastTimer); const t = $("toast"); if (t) t.remove(); }
+  function undo() { const u = undos.pop(); toastOff(); if (u) { u(); save(); } }
+  function undoable(message, restore) {
+    undos.push(restore); if (undos.length > 20) undos.shift();
+    toastOff();
+    const t = h("div", "toast"); t.id = "toast"; t.setAttribute("role", "status");
+    t.append(h("span", "", message), btn("UNDO", "", undo));
+    document.body.appendChild(t);
+    toastTimer = setTimeout(toastOff, 9000);
+  }
+  let byMouse = false;
+  addEventListener("pointerdown", () => { byMouse = true; }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) byMouse = false; }, true);
+  const ownButton = (e) => !byMouse && e.target.tagName === "BUTTON";
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range";
+  // sound is made here, and only starts after a press
+  let AC = null;
+  function audio() { try { if (!AC) AC = new AudioContext(); if (AC.state === "suspended") AC.resume(); } catch (e) { AC = null; } return AC; }
+  function beep(freq, dur = 0.12, type = "sine", vol = 0.2, when = 0) {
+    const a = AC; if (!a) return;
+    const t = when || a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+
+const PRESETS = [["TABATA", 20, 10, 8], ["40 / 20", 40, 20, 8], ["EVERY MINUTE", 60, 0, 10]];
+  const PREP = 5;
+  let work = 20, rest = 10, count = 8, moves = [], sound = true, finished = 0, secsTotal = 0;
+  // elapsed time comes from the clock, so closing the tab does not stop the workout
+  let status = "idle", t0 = 0, acc = 0, lastKey = "", beatAt = 0, trace = new Array(200).fill(0);
+  snapshot = () => ({ v: 1, work, rest, count, moves, sound, finished, secsTotal, status, t0, acc });
+
+  function plan() {
+    const p = [{ kind: "ready", secs: PREP, round: 0 }];
+    for (let r = 0; r < count; r++) {
+      p.push({ kind: "work", secs: work, round: r });
+      if (rest && r < count - 1) p.push({ kind: "rest", secs: rest, round: r });
+    }
+    return p;
+  }
+  const elapsed = () => (status === "running" ? acc + (Date.now() - t0) / 1000 : acc);
+  function at(t) {
+    const p = plan(); let from = 0;
+    for (let i = 0; i < p.length; i++) { if (t < from + p[i].secs) return { i, p, seg: p[i], left: from + p[i].secs - t, from }; from += p[i].secs; }
+    return { i: p.length, p, seg: null, left: 0, from };
+  }
+  const moveFor = (r) => (moves.length ? moves[r % moves.length] : "");
+
+  function tick() {
+    const t = elapsed(), now = at(t);
+    if (status !== "idle" && !now.seg) {
+      status = "idle"; acc = 0; finished++; secsTotal += count * work; lastKey = "done";
+      if (sound) [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.3, "triangle", 0.25, AC ? AC.currentTime + i * 0.12 : 0));
+      draw(); save(); return;
+    }
+    if (status !== "running") return;
+    const key = now.i + ":" + Math.ceil(now.left);
+    if (key !== lastKey) {
+      const first = lastKey.split(":")[0] !== String(now.i);
+      lastKey = key;
+      if (sound) { if (first && now.seg.kind === "work") beep(1046, 0.35, "square", 0.18); else if (first && now.seg.kind === "rest") beep(392, 0.35, "square", 0.18); else if (now.left <= 3) beep(740, 0.09, "square", 0.14); }
+      draw();
+    }
+  }
+  function draw() {
+    const idle = status === "idle", now = at(elapsed()), seg = idle ? null : now.seg;
+    $("screen").className = "panel screen " + (seg ? seg.kind : lastKey === "done" ? "work" : "ready");
+    $("phase").textContent = seg ? (status === "paused" ? "PAUSED" : { ready: "GET READY", work: "WORK", rest: "REST" }[seg.kind]) : lastKey === "done" ? "DONE" : "READY";
+    $("time").textContent = clock(seg ? Math.ceil(now.left) : lastKey === "done" ? 0 : work);
+    $("move").textContent = seg ? (seg.kind === "work" ? moveFor(seg.round) : "") : lastKey === "done" ? "Nice work." : "";
+    let next = "";
+    if (seg && seg.kind !== "work") { const r = seg.kind === "ready" ? 0 : seg.round + 1; next = moveFor(r) ? "next: " + moveFor(r) : ""; }
+    else if (seg) next = "round " + (seg.round + 1) + " of " + count;
+    else next = count + " rounds · " + clock(plan().reduce((s, x) => s + x.secs, 0) - PREP) + " total";
+    $("next").textContent = next;
+    $("rounds").replaceChildren(...Array.from({ length: count }, (_, r) => h("i", seg ? (r < seg.round || (seg.kind === "rest" && r === seg.round) ? "done" : r === seg.round && seg.kind === "work" ? "now" : "") : lastKey === "done" ? "done" : "")));
+    $("go").textContent = status === "running" ? "PAUSE" : status === "paused" ? "RESUME" : "START";
+    $("skip").disabled = $("stop").disabled = idle;
+    $("sound").textContent = sound ? "BEEPS ON" : "BEEPS OFF"; $("sound").setAttribute("aria-pressed", sound);
+    $("tally").textContent = finished ? finished + (finished === 1 ? " workout" : " workouts") + " finished · " + Math.round(secsTotal / 60) + " minutes of work" : "";
+  }
+  function drawSettings() {
+    for (const [id, v] of [["work", work], ["rest", rest], ["count", count]]) $(id).value = v;
+    $("presets").replaceChildren(...PRESETS.map(([n, w, r, c]) => btn(n, w === work && r === rest && c === count ? "on" : "", () => { stop(); work = w; rest = r; count = c; drawSettings(); save(); })));
+    $("moves").replaceChildren(...(moves.length ? moves.map((m, i) => {
+      const row = h("div", "mv"); row.append(h("span", "", (i + 1) + ". " + m), btn("✕", "x", () => {
+        moves.splice(i, 1); drawSettings(); save();
+        undoable("Move removed.", () => { moves.splice(i, 0, m); drawSettings(); });
+      }, "Remove " + m)); return row;
+    }) : [h("div", "empty", "No moves listed: it just times work and rest.")]));
+    draw();
+  }
+  function stop() {
+    const old = { status, t0, acc, work, rest, count };
+    status = "idle"; acc = 0; lastKey = ""; draw(); save();
+    if (old.status !== "idle") undoable("Workout stopped.", () => { ({ status, t0, acc, work, rest, count } = old); drawSettings(); });
+  }
+  $("go").addEventListener("click", () => {
+    if (sound) audio();
+    if (status === "running") { acc = elapsed(); status = "paused"; }
+    else { if (status === "idle") { acc = 0; lastKey = ""; } t0 = Date.now(); status = "running"; }
+    tick(); draw(); save();
+  });
+  $("skip").addEventListener("click", () => {
+    const now = at(elapsed()); if (!now.seg) return;
+    acc = now.from + now.seg.secs; t0 = Date.now(); tick(); draw(); save();
+  });
+  $("stop").addEventListener("click", stop);
+  $("sound").addEventListener("click", () => { sound = !sound; if (sound && audio()) beep(740, 0.1); draw(); save(); });
+  for (const id of ["work", "rest", "count"]) $(id).addEventListener("change", () => {
+    const w = Math.round(num($("work").value, 5, 600, work)), r = Math.round(num($("rest").value, 0, 600, rest)), c = Math.round(num($("count").value, 1, 40, count));
+    stop(); work = w; rest = r; count = c; drawSettings(); save();
+  });
+  function addMove() { const m = $("newmove").value.trim(); if (!m || moves.length >= 20) return; moves.push(m); $("newmove").value = ""; drawSettings(); save(); }
+  $("addmove").addEventListener("click", addMove);
+  $("newmove").addEventListener("keydown", (e) => { if (e.key === "Enter") addMove(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.key === "z" && !typing(e)) { e.preventDefault(); undo(); return; }
+    if (e.key === " " && e.target === document.body) { e.preventDefault(); $("go").click(); }
+  });
+
+  // a heartbeat line: quick while you work, slow while you rest
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function heart() {
+    const cv = $("ecg"), g = cv.getContext("2d"), kind = status === "running" ? (at(elapsed()).seg || {}).kind : "";
+    const every = kind === "work" ? 420 : kind === "rest" ? 900 : 1300, now = Date.now();
+    let y = 0;
+    const since = now - beatAt;
+    if (since > every) beatAt = now;
+    else if (since < 50) y = 0.25; else if (since < 90) y = 1; else if (since < 130) y = -0.5; else if (since > 220 && since < 300) y = 0.18;
+    trace.push(status === "paused" ? 0 : y); trace.shift();
+    g.clearRect(0, 0, 800, 54);
+    g.strokeStyle = getComputedStyle($("screen")).borderTopColor; g.lineWidth = 3; g.lineJoin = "round"; g.beginPath();
+    trace.forEach((v, i) => { const x = (i / (trace.length - 1)) * 800, py = 34 - v * 30; if (i) g.lineTo(x, py); else g.moveTo(x, py); });
+    g.stroke();
+  }
+  setInterval(() => { tick(); if (!calm) heart(); }, 40);
+
+  for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => { if (sound && status === "running") audio(); });
+
+  boot((d) => {
+    if (d) {
+      work = Math.round(num(d.work, 5, 600, 20)); rest = Math.round(num(d.rest, 0, 600, 10)); count = Math.round(num(d.count, 1, 40, 8));
+      moves = list(d.moves, 20).filter((m) => typeof m === "string").map((m) => m.slice(0, 40));
+      sound = d.sound !== false; finished = num(d.finished, 0, 1e6, 0); secsTotal = num(d.secsTotal, 0, 1e9, 0);
+      status = ["idle", "running", "paused"].includes(d.status) ? d.status : "idle"; t0 = num(d.t0, 0, 1e14, 0); acc = num(d.acc, 0, 1e6, 0);
+      // a workout left running long ago is just over, it does not count
+      if (status === "running" && !at(elapsed()).seg && (Date.now() - t0) / 1000 > 3600) { status = "idle"; acc = 0; }
+    }
+    drawSettings();
+  });
+})();
+</script>
+</body>
+</html>

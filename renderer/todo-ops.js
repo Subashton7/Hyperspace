@@ -70,7 +70,7 @@
         if (task) return false; // (already there: this step arrived twice)
         if (s.tasks.length >= 5000) throw new Error('LISTS is full (5000 items): clear out done ones on the laptop');
         const cat = o.cat && s.cats.some((c) => c.id === o.cat) ? o.cat : 'general';
-        const t = { id: o.id, text: o.text, done: false, at: ctx.at || Date.now(), cat, star: !!o.star };
+        const t = { id: o.id, text: o.text, done: false, at: ctx.at || Date.now(), by: 'phone', cat, star: !!o.star };
         if (o.due) setDue(t, o.due);
         if (o.note) t.note = o.note;
         s.tasks.push(t);
@@ -83,11 +83,12 @@
         if ('star' in o) task.star = o.star;
         if ('due' in o) setDue(task, o.due);
         if ('note' in o) { if (o.note) task.note = o.note; else delete task.note; }
+        task.changed = ctx.at || Date.now();
         return true;
       }
       case 'tick': {
         if (!task || !!task.done === o.on) return false;
-        task.done = o.on; task.doneAt = ctx.at || Date.now();
+        task.done = o.on; task.doneAt = ctx.at || Date.now(); task.changed = task.doneAt;
         return true;
       }
       case 'del': {

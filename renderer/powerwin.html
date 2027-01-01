@@ -1,0 +1,44 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>HYPERSPACE countdown</title>
+  <link rel="stylesheet" href="../node_modules/@fontsource/share-tech-mono/index.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/orbitron/500.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/orbitron/800.css" />
+  <style>
+    html, body { margin: 0; height: 100%; background: #000400; overflow: hidden; user-select: none; }
+    body { box-sizing: border-box; border: 1px solid #ffc400; box-shadow: inset 0 0 34px rgba(255, 196, 0, .16); color: #b8ffd0; font: 14px 'Share Tech Mono', Consolas, monospace;
+      display: grid; grid-template-rows: auto 1fr auto; padding: 18px 20px 16px; }
+    .top { display: flex; align-items: center; -webkit-app-region: drag; font: 500 10px 'Orbitron', sans-serif; letter-spacing: 3px; color: #00c853; }
+    .mid { display: flex; align-items: center; gap: 22px; min-height: 0; }
+    .ring { flex: 0 0 112px; height: 112px; position: relative; }
+    .ring svg { width: 112px; height: 112px; transform: rotate(-90deg); display: block; }
+    .ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 800 38px 'Orbitron', sans-serif; color: #fff3c4; text-shadow: 0 0 14px rgba(255, 196, 0, .7); }
+    #arc { transition: stroke-dasharray 1s linear; }
+    h1 { margin: 0; font: 800 21px/1.25 'Orbitron', sans-serif; letter-spacing: 1px; color: #ffc400; text-shadow: 0 0 10px rgba(255, 196, 0, .45); }
+    p { margin: 8px 0 0; line-height: 1.45; }
+    #who { color: #eafff0; }
+    #note { color: #00c853; font-size: 13px; }
+    button { height: 60px; border: 0; background: #00ff6e; color: #001a08; font: 800 22px 'Orbitron', sans-serif; letter-spacing: 6px; cursor: pointer; box-shadow: 0 0 18px rgba(0, 255, 110, .4); }
+    button:hover { background: #7dffb0; }
+    button small { font: 500 11px 'Orbitron', sans-serif; letter-spacing: 2px; margin-left: 10px; opacity: .75; }
+    body.now button { visibility: hidden; }
+    body.end { border-color: #ff2d55; box-shadow: inset 0 0 34px rgba(255, 45, 85, .16); }
+    body.end h1 { color: #ffb3c1; text-shadow: none; } body.end .ring { display: none; }
+    .scan { position: fixed; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 255, 110, .045) 0 1px, transparent 1px 3px); }
+  </style>
+</head>
+<body>
+  <div class="top">HYPERSPACE</div>
+  <div class="mid">
+    <div class="ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="49" fill="none" stroke="rgba(255,196,0,.18)" stroke-width="7"/>
+      <circle id="arc" cx="56" cy="56" r="49" fill="none" stroke="#ffc400" stroke-width="7" stroke-dasharray="308 308"/></svg><b id="sec"></b></div>
+    <div><h1 id="what"></h1><p id="who"></p><p id="note"></p></div>
+  </div>
+  <button id="stop" type="button"></button>
+  <div class="scan"></div>
+  <script src="powerwin.js"></script>
+</body>
+</html>

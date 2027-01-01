@@ -10,7 +10,7 @@ static class RbProbe
     {
         int a = Array.IndexOf(args, "--rb-sql");
         var sql = args[a + 1];
-        SQLitePCL.Batteries_V2.Init();
+        RbSql.Init();
         var dir = args.Length > a + 2 ? args[a + 2] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pioneer", "rekordbox");
         var db = Path.Combine(dir, "master.db");
         var tmp = Path.Combine(Path.GetTempPath(), $"hs-rbprobe-{Environment.ProcessId}.db");

@@ -35,41 +35,60 @@
 
   // ---------------- modes + tabs ----------------
   const TABS = {
-    laptop: [['home', '◈', 'HOME'], ['music', '◎', 'MUSIC'], ['files', '▦', 'FILES'], ['notes', '✎', 'NOTES'], ['lists', '☑', 'LISTS'], ['life', '✦', 'LIFE'], ['claude', '✧', 'CLAUDE'], ['more', '◇', 'MORE'], ['control', '⚙', 'CONTROL'], ['full', '⊞', 'FULL']],
-    phone: [['phone', '▣', 'PHONE'], ['music', '◎', 'MUSIC'], ['vj', '✺', 'VJ'], ['files', '▦', 'FILES'], ['notes', '✎', 'NOTES'], ['lists', '☑', 'LISTS'], ['life', '✦', 'LIFE'], ['claude', '✧', 'CLAUDE'], ['more', '◇', 'MORE'], ['laptop', '⌨', 'LAPTOP']],
+    laptop: [['hub', '◈', 'HOME'], ['home', '◈', 'STATS'], ['music', '◎', 'MUSIC'], ['files', '▦', 'FILES'], ['notes', '✎', 'NOTES'], ['lists', '☑', 'LISTS'], ['grocery', '🛒︎', 'SHOP'], ['life', '✦', 'LIFE'], ['claude', '✧', 'CLAUDE'], ['more', '◇', 'MORE'], ['control', '⚙', 'CONTROL'], ['full', '⊞', 'FULL']],
+    phone: [['hub', '◈', 'HOME'], ['phone', '▣', 'PHONE'], ['music', '◎', 'MUSIC'], ['vj', '✺', 'VJ'], ['files', '▦', 'FILES'], ['notes', '✎', 'NOTES'], ['lists', '☑', 'LISTS'], ['grocery', '🛒︎', 'SHOP'], ['life', '✦', 'LIFE'], ['claude', '✧', 'CLAUDE'], ['more', '◇', 'MORE'], ['laptop', '⌨', 'LAPTOP']],
   };
-  // THUMB BAR: five main tabs on the bar (big thumb targets), everything else one tap away in the MORE drawer.
-  // START is where a new phone lands, the fallback tab, and where the setup card lives
-  const MAIN = { laptop: ['notes', 'lists', 'music', 'files', 'home'], phone: ['notes', 'lists', 'music', 'files', 'claude'] };
-  const START = (m) => MAIN[m][0];
-  const DRAWER_NAME = { more: 'GIG · VAULT · EXPERTS' }; // (the old MORE page keeps its id; in the drawer it says what it holds)
+  // THUMB BAR: seven buttons, HOME in the middle (2026-12-10, the maker: "a home in the middle bottom ... a central hub ... the default
+  // tab"). HOME (phone-home.js) shows every page of HYPERSPACE MOBILE; it replaced the MORE drawer.
+  // START is where the app lands every time it is opened, the fallback tab, and where the setup card lives: always HOME.
+  const MAIN = { laptop: ['notes', 'lists', 'claude', 'hub', 'music', 'files', 'home'], phone: ['notes', 'lists', 'grocery', 'hub', 'music', 'files', 'claude'] };
+  const START = () => 'hub';
+  const HOME_NAME = { more: 'GIG RADAR' }; // (the old MORE page keeps its id; VAULT and EXPERTS moved into CLAUDE)
+  // the groups on HOME. A page that cannot exist here (the laptop has no such add-on) is not listed.
+  const GROUPS = ['EVERYDAY', 'MUSIC', 'LAPTOP + DEVICES', 'MONEY', 'WORK', 'CLAUDE', 'OTHER'];
+  const GROUP_OF = { notes: 'EVERYDAY', lists: 'EVERYDAY', grocery: 'EVERYDAY', life: 'EVERYDAY', files: 'EVERYDAY', inbox: 'EVERYDAY', jobs: 'EVERYDAY',
+    music: 'MUSIC', vj: 'MUSIC', guitar: 'MUSIC', gigdesk: 'WORK',
+    phone: 'LAPTOP + DEVICES', home: 'LAPTOP + DEVICES', laptop: 'LAPTOP + DEVICES', control: 'LAPTOP + DEVICES', watch: 'LAPTOP + DEVICES', mouse: 'LAPTOP + DEVICES', screen: 'LAPTOP + DEVICES',
+    ops: 'LAPTOP + DEVICES', deep: 'LAPTOP + DEVICES', maps: 'LAPTOP + DEVICES', hardware: 'LAPTOP + DEVICES', full: 'LAPTOP + DEVICES',
+    claude: 'CLAUDE', budget: 'MONEY', markets: 'MONEY', more: 'WORK', camp: 'WORK', whiteboard: 'WORK' };
+  const FORCED_GROUP = new Set(Object.keys(GROUP_OF)); // (a page's own group choice in addTab never moves one of these)
+  const KEYWORDS = { phone: 'this phone battery vitals', home: 'laptop stats cpu gpu temps', control: 'volume mic camera fans power presets keep awake', files: 'photos backup pictures folders', jobs: 'clipboard download convert',
+    watch: 'diy watch wrist battery ring find', hub: 'home start everything',
+    inbox: 'send files', claude: 'chat timeline threads vault experts', more: 'gig radar bookings pipeline today', full: 'desktop whole interface' };
+  const AVAIL_KEY = 'hs-m-avail'; // { tabId: false } = the laptop has no such page (learned from its answers)
+  const gone = store.get(AVAIL_KEY, {});
   const qsMode = QS.get('mode');
   let mode = qsMode || store.get('phone-mode', INSTALLED ? 'phone' : 'laptop');
   let tab = null;
-  const tabBtn = ([id, ic, label], name = label) => (id === 'full' ? `<a href="index.html"><span>${ic}</span>${name}</a>` : `<button data-tab="${id}"><span>${ic}</span>${name}</button>`);
-  function setMode(m) {
+  const icon = (id, ic) => (id === 'hub' ? '<img class="tb-mark" src="icons/icon-180.png" alt="">' : window.PhoneIcon ? PhoneIcon(id, ic) : ic);
+  const tabBtn = ([id, ic, label], name = label) => (id === 'full' ? `<a href="index.html"><span>${icon(id, ic)}</span>${name}</a>` : `<button data-tab="${id}"${id === 'hub' ? ' class="tb-hub" aria-label="HOME: every page"' : ''}><span>${icon(id, ic)}</span>${name}</button>`);
+  function setMode(m, opening) {
     mode = m; store.set('phone-mode', m);
     $$('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
     const byId = new Map(TABS[m].map((x) => [x[0], x]));
-    $('#tabs').innerHTML = MAIN[m].map((id) => tabBtn(byId.get(id))).join('')
-      + '<button id="tab-more" aria-haspopup="true" aria-expanded="false" aria-controls="more-drawer"><span>☰</span>MORE</button>';
-    $('#more-grid').innerHTML = TABS[m].filter(([id]) => !MAIN[m].includes(id)).map((x) => tabBtn(x, DRAWER_NAME[x[0]] || x[2])).join('');
+    $('#tabs').innerHTML = MAIN[m].map((id) => tabBtn(byId.get(id))).join('');
+    pagesChanged();
     $('#top-vpn').classList.toggle('hidden', m === 'phone' && !laptopUp);
     const keep = TABS[m].some(([id]) => id === tab) ? tab : START(m);
-    show(store.get(`phone-tab-${m}`, keep));
+    show(opening ? START(m) : store.get(`phone-tab-${m}`, keep)); // (opening the app always lands on HOME)
     renderSetup();
+  }
+  // the list of pages changed (an add-on's page, or one this laptop does not have): HOME redraws (phone-home.js)
+  const pagesChanged = () => dispatchEvent(new Event('hs-tabs-changed'));
+  // a tab the laptop cannot have (its add-on is missing) leaves HOME: no dead buttons
+  function avail(id, ok) {
+    if ((gone[id] !== false) === !!ok) return;
+    if (ok) delete gone[id]; else gone[id] = false;
+    store.set(AVAIL_KEY, gone); pagesChanged();
   }
   // a tab shows one or more pages (LAPTOP in phone mode = the laptop's stats + its controls)
   const PAGES = { laptop: ['home', 'control'] };
   function show(t) {
     if (!TABS[mode].some(([id]) => id === t && id !== 'full')) t = START(mode);
     tab = t; store.set(`phone-tab-${mode}`, t);
-    $$('#tabs [data-tab], #more-grid [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
-    // a drawer tab lights MORE up and lends it its icon, so you can see where you are
-    const inDrawer = !MAIN[mode].includes(t), mb = $('#tab-more');
-    mb.classList.toggle('on', inDrawer);
-    mb.firstChild.textContent = inDrawer ? (TABS[mode].find(([id]) => id === t)?.[1] || '☰') : '☰';
-    moreDrawer(false);
+    $$('#tabs [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+    // a page that is not on the bar lights HOME up, so you can see where you came from
+    $('#tabs .tb-hub')?.classList.toggle('from', !MAIN[mode].includes(t));
     const pages = PAGES[t] || [t];
     $$('.page').forEach((p) => p.classList.toggle('on', pages.includes(p.dataset.page)));
     $('#setup').classList.toggle('off-tab', t !== START(mode)); // the setup card lives on the start tab only
@@ -83,23 +102,8 @@
     $('main').scrollTop = 0;
     dispatchEvent(new CustomEvent('hs-tab', { detail: t })); // (LISTS, LIFE, CLAUDE, MORE: phone-mobile.js)
   }
-  // the MORE drawer slides up above the bar; the phone's Back closes it (phone-mobile.js wireBack)
-  function moreDrawer(open) {
-    const d = $('#more-drawer'), on = !d.classList.contains('hidden');
-    if (open === undefined) open = !on;
-    if (open === on) return;
-    d.classList.toggle('hidden', !open);
-    document.body.classList.toggle('more-open', open); // (the bar stays tappable above the drawer's backdrop)
-    $('#tab-more')?.setAttribute('aria-expanded', String(open));
-  }
   $('#tabs').addEventListener('click', (e) => {
-    if (e.target.closest('#tab-more')) return moreDrawer();
     const b = e.target.closest('[data-tab]'); if (b) show(b.dataset.tab);
-  });
-  $('#more-drawer').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-tab]');
-    if (b) return show(b.dataset.tab);
-    if (e.target.closest('#more-x') || e.target === e.currentTarget) moreDrawer(false);
   });
   $('#mode').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== mode) setMode(b.dataset.m); });
 
@@ -218,8 +222,8 @@
 
   // ---------------- HOME (the laptop) ----------------
   const tiles = [
-    ['vpn', 'wide', '⛨ VPN'], ['temps', 'wide', '☢ TEMPS'], ['cpu', '', '✺ CPU'], ['gpu', '', '◈ GPU'], ['ram', '', '▤ MEMORY'],
-    ['fans', '', '❋ FANS'], ['net', 'wide', '⇅ NETWORK'], ['batt', '', '⌁ BATTERY'], ['up', '', '⏱ UPTIME'],
+    ['vpn', 'wide', 'VPN'], ['temps', 'wide', 'TEMPS'], ['cpu', '', 'CPU'], ['gpu', '', 'GPU'], ['ram', '', 'MEMORY'],
+    ['fans', '', 'FANS'], ['net', 'wide', 'NETWORK'], ['batt', '', 'BATTERY'], ['up', '', 'UPTIME'],
   ];
   $('#home').innerHTML = tiles.map(([id, w, h]) => `<div class="tile ${w}" id="t-${id}"><div class="h">${h} <em></em></div><div class="big">--</div><div class="sub"></div></div>`).join('');
   const T = (id) => ({ el: $(`#t-${id}`), big: $(`#t-${id} .big`), sub: $(`#t-${id} .sub`), em: $(`#t-${id} em`) });
@@ -228,7 +232,7 @@
     const p = D.perf, t = D.tele, v = D.vpn;
     let st = $('#home-stale');
     if (!st) { st = document.createElement('div'); st.id = 'home-stale'; st.className = 'stale-note'; $('#home').before(st); }
-    st.textContent = p && !laptopUp && perfAt ? `◷ AS OF ${new Date(perfAt).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })} · WAITING FOR THE LAPTOP` : '';
+    st.textContent = p && !laptopUp && perfAt ? `AS OF ${new Date(perfAt).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })} · WAITING FOR THE LAPTOP` : '';
     st.classList.toggle('hidden', !st.textContent);
     const vp = T('vpn');
     vp.el.classList.toggle('vpn-on', !!v?.on); vp.el.classList.toggle('vpn-off', !!v && !v.on);
@@ -247,7 +251,7 @@
       const gpu = T('gpu'); gpu.big.textContent = pct(t?.gpu?.util ?? p.gpu); gpu.sub.textContent = t?.gpu?.memUsed ? `VRAM ${bytes(t.gpu.memUsed)}` : '';
       const ram = T('ram'); ram.big.textContent = pct((p.mem.used / p.mem.total) * 100); ram.sub.textContent = `${bytes(p.mem.used)} / ${bytes(p.mem.total)}`;
       const net = T('net'); net.big.textContent = `↓ ${bytes(p.net?.rx)}/s`; net.sub.textContent = `↑ ${bytes(p.net?.tx)}/s`;
-      const b = T('batt'); b.big.textContent = p.battery ? pct(p.battery.pct) : '—'; b.sub.textContent = p.battery ? (p.battery.charging ? '⚡ charging' : 'on battery') : 'no battery';
+      const b = T('batt'); b.big.textContent = p.battery ? pct(p.battery.pct) : '—'; b.sub.textContent = p.battery ? (p.battery.charging ? 'charging' : 'on battery') : 'no battery';
       const u = T('up'), s = p.uptime || 0; u.big.textContent = `${Math.floor(s / 86400) ? Math.floor(s / 86400) + 'd ' : ''}${Math.floor((s % 86400) / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
     }
     const f = T('fans');
@@ -320,9 +324,9 @@
   function prepOpts() {
     const n = (f) => M.tracks.filter(f).length, starred = n((t) => t.stars > 0), noted = n((t) => t.note);
     const tags = M.prepTags.length ? M.prepTags : [...new Set(M.tracks.flatMap((t) => t.tags || []))].map((tag) => ({ tag }));
-    const o = ['<option value="prep:new">✦ NEW · LAST 30 DAYS</option>'];
+    const o = ['<option value="prep:new">NEW · LAST 30 DAYS</option>'];
     if (starred) o.push(`<option value="prep:stars">☆ STARRED (${starred})</option>`, `<option value="prep:top">☆ 4+ STARS (${n((t) => t.stars >= 4)})</option>`);
-    if (noted) o.push(`<option value="prep:notes">✎ WITH A NOTE (${noted})</option>`);
+    if (noted) o.push(`<option value="prep:notes">WITH A NOTE (${noted})</option>`);
     for (const { tag } of tags.slice(0, 60)) o.push(`<option value="prep:tag:${esc(tag)}"># ${esc(tag)} (${n((t) => (t.tags || []).includes(tag))})</option>`);
     return `<optgroup label="SET PREP">${o.join('')}</optgroup>`;
   }
@@ -545,15 +549,15 @@
     const full = M.byId.get(t.id) || t, art = (full.art ?? t.art) ? `url('${hs.media('art', t.id)}')` : '';
     const playing = isPlaying(), title = full.title || t.title || '', artist = full.artist || t.artist || '';
     $('#p-title').textContent = title;
-    $('#p-sub').textContent = [lap ? '⌨ LAPTOP' : '▶ PHONE', artist, full.bpm ? `${Math.round(full.bpm)} BPM` : null].filter(Boolean).join(' · ');
+    $('#p-sub').textContent = [lap ? 'LAPTOP' : 'PHONE', artist, full.bpm ? `${Math.round(full.bpm)} BPM` : null].filter(Boolean).join(' · ');
     $('#p-art').style.backgroundImage = art;
     $('#p-play').textContent = $('#np-play').textContent = playing ? '❚❚' : '▶';
     $('#np-title').textContent = title || 'untitled'; $('#np-artist').textContent = artist;
     $('#np-art').style.backgroundImage = art; $('#np-art').classList.toggle('has', !!art);
     const bpm = full.bpm || t.bpm, key = full.cam || t.key;
     $('#np-chips').innerHTML = [bpm ? `${Math.round(bpm)} BPM` : '', key || '', full.stars ? '☆'.repeat(full.stars) : '', ...(full.tags || []).slice(0, 4).map((g) => `#${g}`)].filter(Boolean).map((c) => `<em>${esc(c)}</em>`).join('')
-      + '<button class="pp-chip" id="np-prep" aria-label="set prep: stars, tags, note">✎ PREP</button>';
-    $('#np-where').textContent = lap ? '⌨ PLAYING ON THE LAPTOP' : '▶ PLAYING ON THIS PHONE';
+      + '<button class="pp-chip" id="np-prep" aria-label="set prep: stars, tags, note">PREP</button>';
+    $('#np-where').textContent = lap ? 'PLAYING ON THE LAPTOP' : 'PLAYING ON THIS PHONE';
     np.classList.toggle('playing', playing);
     $('#np-shuf').classList.toggle('on', !lap && M.shuffle); $('#np-rep').classList.toggle('on', !lap && M.repeat !== 'off'); $('#np-rep').classList.toggle('one', !lap && M.repeat === 'one');
     $('#np-shuf').classList.toggle('off', lap); $('#np-rep').classList.toggle('off', lap);
@@ -613,7 +617,34 @@
   // (a web page can't set the volume there), so the slider only shows where it works.
   const canVol = (() => { try { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; } catch { return false; } })();
   audio.volume = canVol ? store.get('phone-vol', 1) : 1;
-  let lapVolT;
+  // A SLIDER YOU CAN GRAB ANYWHERE: an iPhone only moves one when the finger starts exactly on its small knob. A sideways drag or a tap
+  // anywhere on the bar counts here; a finger scrolling the page up or down across it never changes anything.
+  function easySlider(el) {
+    let d = null;
+    const set = (x) => { const r = el.getBoundingClientRect(), k = 14, min = +el.min || 0, max = +el.max || 100, v = Math.round(min + (max - min) * Math.max(0, Math.min(1, (x - r.left - k) / Math.max(1, r.width - 2 * k)))); if (d) d.v = v; if (+el.value !== v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } };
+    const mine = (e) => [...e.changedTouches].find((t) => d && t.identifier === d.id);
+    el.addEventListener('touchstart', (e) => { const t = e.changedTouches[0]; d = e.touches.length === 1 ? { id: t.identifier, x: t.clientX, y: t.clientY, v: +el.value, on: false, off: false } : null; if (d) el.dataset.held = '1'; else delete el.dataset.held; }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      const t = mine(e); if (!t || d.off) return;
+      if (!d.on) { const dx = Math.abs(t.clientX - d.x), dy = Math.abs(t.clientY - d.y); if (dx < 6 && dy < 6) return; if (dy > dx) { d.off = true; return; } d.on = true; }
+      if (e.cancelable) e.preventDefault(); set(t.clientX);
+    }, { passive: false });
+    el.addEventListener('touchend', (e) => { const t = mine(e); if (!t) return; if (!d.off) { if (e.cancelable) e.preventDefault(); set(t.clientX); } d = null; delete el.dataset.held; }, { passive: false });
+    el.addEventListener('touchcancel', () => { d = null; delete el.dataset.held; });
+    // (the browser's own idea of where the finger put it doesn't count while a finger is down: Android jumps on the first touch of a scroll)
+    el.addEventListener('input', (e) => { if (e.isTrusted && d) { e.stopImmediatePropagation(); el.value = d.v; } });
+  }
+  // the laptop's volume follows the finger: one call at a time, always ending on the last value; a refusal is said out loud
+  let volAt = 0;
+  const lapVolume = (() => {
+    let want = null, going = false;
+    return async (level, then) => {
+      want = level; volAt = Date.now(); if (going) return; going = true;
+      try { while (want != null) { const v = want; want = null; const r = await core('audio.volume', { level: v }); if (want == null) then?.(r); } }
+      catch (er) { want = null; toast(`VOLUME: ${er.message}`, true); } finally { going = false; }
+    };
+  })();
+  easySlider($('#np-vol'));
   async function renderVol() {
     const lap = M.out === 'laptop';
     $('#np-volrow').classList.toggle('hidden', !lap && !canVol); $('#np-volhint').classList.toggle('hidden', lap || canVol);
@@ -623,7 +654,7 @@
   $('#np-vol').addEventListener('input', (e) => {
     const v = e.target.value / 100;
     if (M.out !== 'laptop') { audio.volume = v; store.set('phone-vol', v); return; }
-    clearTimeout(lapVolT); lapVolT = setTimeout(() => core('audio.volume', { level: v }).catch((er) => toast(er.message, true)), 120);
+    lapVolume(v, (r) => { vol = r; });
   });
 
   // UP NEXT: the rest of the list on the phone (tap one to jump to it)
@@ -799,17 +830,17 @@
     const pt = phoneTrack();
     const eta = SY.running && SY.done > 2 ? Math.round(((Date.now() - SY.started) / SY.done) * (SY.total - SY.done) / 60000) : null;
     $('#vitals').innerHTML = `
-      <div class="tile wide"><div class="h">◷ ${now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase()}</div><div class="big">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}</div></div>
-      <div class="tile wide ${laptopUp ? 'vpn-on' : ''}"><div class="h">⌨ LAPTOP <em>${laptopUp && ping != null ? `${ping} ms` : ''}</em></div><div class="big">${laptopUp ? 'IN RANGE' : 'AWAY'}</div>
+      <div class="tile wide"><div class="h">${now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase()}</div><div class="big">${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}</div></div>
+      <div class="tile wide ${laptopUp ? 'vpn-on' : ''}"><div class="h">LAPTOP <em>${laptopUp && ping != null ? `${ping} ms` : ''}</em></div><div class="big">${laptopUp ? 'IN RANGE' : 'AWAY'}</div>
         <div class="sub">${laptopUp ? `${esc(location.host)}${/^100\./.test(location.hostname) ? ' · via Tailscale' : ''} · controls on the LAPTOP tab` : `offline music and the VJ keep working${/^100\./.test(location.hostname) ? ' · to reach the laptop, switch Tailscale on and make sure the laptop is awake' : ''}`}</div></div>
-      <div class="tile wide"><div class="h">◎ ON THIS PHONE <em>${SECURE ? (store.get('auto-sync', true) ? 'AUTO-SYNC ON' : 'AUTO-SYNC OFF') : ''}</em></div>
+      <div class="tile wide"><div class="h">ON THIS PHONE <em>${SECURE ? (store.get('auto-sync', true) ? 'AUTO-SYNC ON' : 'AUTO-SYNC OFF') : ''}</em></div>
         <div class="big">${SECURE ? `${saved} <small>/ ${n} tracks</small>` : '—'}</div>
         <div class="bar"><i style="width:${n ? (saved / n) * 100 : 0}%"></i></div>
         <div class="sub">${!SECURE ? 'needs the secure app (MOBILE MODE above)' : SY.running ? `syncing ${SY.done} / ${SY.total} · ${bytes(SY.bytes)}${eta != null ? ` · about ${eta} min left` : ''}` : SY.error ? `stopped: ${esc(SY.error)}` : saved >= n && n ? 'everything is here' : 'SYNC copies the rest over Wi-Fi'}</div>
         ${SECURE ? `<div class="btns"><button id="sync-go">${SY.running ? '❚❚ PAUSE' : '⇩ SYNC NOW'}</button><button id="sync-auto">${store.get('auto-sync', true) ? 'AUTO: ON' : 'AUTO: OFF'}</button></div>` : ''}</div>
-      <div class="tile"><div class="h">⛁ STORAGE</div><div class="big">${est ? bytes(est.usage) : '—'}</div><div class="sub">${est?.quota ? `of ${bytes(est.quota)} allowed` : 'used by HYPERSPACE'}</div></div>
-      <div class="tile"><div class="h">▶ PLAYING</div><div class="big small">${pt && !audio.paused ? '●' : '❚❚'}</div><div class="sub">${pt ? esc(pt.title) : 'nothing yet'}</div></div>
-      <div class="tile wide"><div class="h">▣ THIS PHONE</div><div class="sub">${STANDALONE ? 'running as the home-screen app' : SHORTCUT ? 'running in Brave from the home screen' : 'running in the browser'} · ${screen.width}×${screen.height} · ${navigator.onLine ? 'online' : 'offline'}</div>
+      <div class="tile"><div class="h">STORAGE</div><div class="big">${est ? bytes(est.usage) : '—'}</div><div class="sub">${est?.quota ? `of ${bytes(est.quota)} allowed` : 'used by HYPERSPACE'}</div></div>
+      <div class="tile"><div class="h">PLAYING</div><div class="big small">${pt && !audio.paused ? '●' : '❚❚'}</div><div class="sub">${pt ? esc(pt.title) : 'nothing yet'}</div></div>
+      <div class="tile wide"><div class="h">THIS PHONE</div><div class="sub">${STANDALONE ? 'running as the home-screen app' : SHORTCUT ? 'running in Brave from the home screen' : 'running in the browser'} · ${screen.width}×${screen.height} · ${navigator.onLine ? 'online' : 'offline'}</div>
         <div class="sub">iPhone doesn't share battery or Wi-Fi details with web apps, so those can't be shown here.</div></div>`;
     $('#sync-go')?.addEventListener('click', () => sync(true));
     $('#sync-auto')?.addEventListener('click', () => { store.set('auto-sync', !store.get('auto-sync', true)); renderVitals(); });
@@ -891,7 +922,7 @@
         <p class="dim">Older iPhones: the Share button is the square with an arrow on the bottom bar.</p>` };
       default: return { title: 'Open it from the tile', body: `
         <p>Go to your home screen and tap the new <b>HYPERSPACE</b> tile. It opens on the PHONE tab and this guide goes away.</p>
-        <p>Then tap <b>⇩ SYNC NOW</b> to copy your music to the phone. Keep the screen on until it finishes.</p>
+        <p>Then tap <b>SYNC NOW</b> to copy your music to the phone. Keep the screen on until it finishes.</p>
         ${via === 'brave' ? '<p class="dim">If the tile opens Safari, Brave isn\'t your main browser yet: see step 1.</p>' : ''}` };
     }
   }
@@ -961,9 +992,9 @@
       const ask = STANDALONE && 'Notification' in window && Notification.permission === 'default';
       if ((STANDALONE && !ask) || store.get('anywhere-card-hidden', false)) { el.classList.add('hidden'); return; }
       el.classList.remove('hidden');
-      el.innerHTML = STANDALONE ? `<div class="h">⏰ REMINDERS <button class="x" id="setup-x">✕</button></div>
+      el.innerHTML = STANDALONE ? `<div class="h">REMINDERS <button class="x" id="setup-x">✕</button></div>
         <p>Get a notification when a to-do is due.</p><button class="go" id="setup-remind">⏰ TURN ON REMINDERS</button><p>Then tap <b>Allow</b>.</p>`
-        : `<div class="h">▣ PUT HYPERSPACE ON YOUR HOME SCREEN <button class="x" id="setup-x">✕</button></div>
+        : `<div class="h">PUT HYPERSPACE ON YOUR HOME SCREEN <button class="x" id="setup-x">✕</button></div>
         ${taps('Tap <b>•••</b> (bottom right), then <b>Share</b>.', 'Tap <b>Add to Home Screen</b>. (Not in the list? Scroll down.)',
           'If you see <b>Open as Web App</b>, turn it on. Then tap <b>Add</b>.', 'Open HYPERSPACE from the new icon on your Home Screen.',
           'Tap <b>TURN ON REMINDERS</b>, then <b>Allow</b>.')}`;
@@ -983,7 +1014,7 @@
     const via = store.get('setup-browser', null), steps = ROUTES[via];
     const i = steps ? Math.min(store.get('setup-step', 0), steps.length - 1) : 0;
     el.classList.remove('hidden');
-    el.innerHTML = `<div class="h">▣ MOBILE MODE <em>works with the laptop off</em> <button class="x" id="setup-x">✕</button></div>
+    el.innerHTML = `<div class="h">MOBILE MODE <em>works with the laptop off</em> <button class="x" id="setup-x">✕</button></div>
       ${steps ? `<div class="wiz-bar">${steps.map((_, j) => `<i class="${j < i ? 'done' : j === i ? 'cur' : ''}"></i>`).join('')}</div>
         <p>Step ${i + 1} of ${steps.length}: <b>${setupStep(steps[i], via).title}</b></p>`
         : '<p>Put HYPERSPACE on your home screen, with your music saved on the phone. One time, about 5 minutes.</p>'}
@@ -1057,7 +1088,13 @@
     $('#wm-st').textContent = !m?.available ? '' : m.status === 'playing' ? '● PLAYING' : '❚❚ PAUSED';
   }
   async function refreshMedia() { try { renderMedia(await core('media.get')); } catch {} }
-  setInterval(() => { if (tab === 'control' && laptopUp && !document.hidden) refreshMedia(); }, 3000);
+  // (LAPTOP in phone mode shows these cards too). The volume is read again as well: it may have been changed on the laptop
+  setInterval(async () => {
+    if ((tab !== 'control' && tab !== 'laptop') || !laptopUp || document.hidden) return;
+    refreshMedia();
+    if ($('#vol').dataset.held) return;
+    try { const v = await core('audio.getVolume'); if (!$('#vol').dataset.held && Date.now() - volAt > 1500) { vol = v; renderControl(); } } catch {}
+  }, 3000);
   let awake = null;
   function renderAwake(a) {
     awake = a;
@@ -1087,15 +1124,15 @@
     try { reg = await hs.call('regPower', reg.power !== 'auto'); renderReg(); toast(reg.power === 'auto' ? 'POWER BY LOAD ON' : 'POWER BY LOAD OFF · FANS ONLY'); } catch (e) { toast(e.message, true); }
   });
   function renderControl() {
-    if (vol) { if (document.activeElement !== $('#vol')) $('#vol').value = Math.round(vol.level * 100); $('#vol-v').textContent = vol.muted ? 'MUTED' : pct(vol.level * 100); $('#vol-mute').classList.toggle('on', !!vol.muted); }
+    if (vol) { if (!$('#vol').dataset.held) $('#vol').value = Math.round(vol.level * 100); $('#vol-v').textContent = vol.muted ? 'MUTED' : pct(vol.level * 100); $('#vol-mute').classList.toggle('on', !!vol.muted); }
     if (hw) $$('[data-hw]').forEach((b) => { const on = hw[b.dataset.hw].on; b.classList.toggle('on', on); b.classList.toggle('off', !on); b.textContent = `${b.dataset.hw.toUpperCase()} ${on ? 'OPEN' : 'SEALED'}`; });
     if (cfg) {
       $$('[data-preset]').forEach((b) => b.classList.toggle('on', cfg.preset === b.dataset.preset));
       $$('[data-fan]').forEach((b) => b.classList.toggle('on', (D.tele?.fans?.mode || cfg.fans?.mode) === b.dataset.fan));
     }
   }
-  let vT;
-  $('#vol').addEventListener('input', (e) => { clearTimeout(vT); vT = setTimeout(async () => { try { vol = await core('audio.volume', { level: e.target.value / 100 }); renderControl(); } catch {} }, 80); });
+  easySlider($('#vol'));
+  $('#vol').addEventListener('input', (e) => { $('#vol-v').textContent = pct(+e.target.value); lapVolume(e.target.value / 100, (r) => { vol = r; renderControl(); }); });
   $('#vol-mute').addEventListener('click', async () => { try { vol = await core('audio.volume', { muted: !vol?.muted }); renderControl(); } catch (e) { toast(e.message, true); } });
   $$('[data-wm]').forEach((b) => b.addEventListener('click', async () => { try { renderMedia(await core('media.cmd', { action: b.dataset.wm })); } catch (e) { toast(e.message, true); } }));
   $$('[data-hw]').forEach((b) => b.addEventListener('click', async () => {
@@ -1177,7 +1214,7 @@
   // with the laptop off. Typing is saved on the phone at once and sent when the laptop answers; what changed on the
   // laptop comes over the same way (PhoneBox.sync), whenever the two can reach each other.
   const N = { list: null, msg: '', live: false, syncing: false };
-  const away = '⌨ The laptop isn\'t reachable right now. Everything here is on this phone: read and write as usual, it syncs when the laptop is back.';
+  const away = 'The laptop isn\'t reachable right now. Everything here is on this phone: read and write as usual, it syncs when the laptop is back.';
   const lockMsg = (r) => (r.exists === false ? 'NOTES isn\'t set up on the laptop yet. Open NOTES there once.'
     : 'NOTES is locked on the laptop. Open NOTES there once (everyday notes open without the journal password). What you write here waits on the phone.');
   const when = (iso) => { const t = Date.parse(iso); if (!t) return ''; const d = new Date(t); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
@@ -1229,6 +1266,7 @@
     clearTimeout(NE.timer);
     Object.assign(NE, { id: n.id || null, base: n.updated || null, dirty: false });
     $('#note-t').value = n.title || ''; $('#note-body').value = n.body || '';
+    dispatchEvent(new CustomEvent('hs-looking', { detail: { title: n.title || '', text: n.body || '' } })); // (GROCERIES: foods in a recipe)
     // (a page too big for the phone came over cut: read it here, change it on the laptop)
     $('#note-t').readOnly = $('#note-body').readOnly = !!n.cut;
     if (n.cut) noteSt('TOO BIG TO EDIT ON THE PHONE · READ ONLY');
@@ -1316,13 +1354,15 @@
     if (t === 'control' || t === 'laptop') w.push(refreshControl());
     if (t === 'phone') renderVitals();
   });
-  // a drawer tab that comes with an optional add-on (phone-budget.js): both modes, in front of MORE
-  function addTab(id, ic, label) {
+  // a page that comes with an optional add-on (phone-budget.js): both modes, in front of MORE
+  function addTab(id, ic, label, group) {
+    if (group && !FORCED_GROUP.has(id)) GROUP_OF[id] = group === 'THE LAPTOP' ? 'LAPTOP + DEVICES' : group;
     for (const list of Object.values(TABS)) if (!list.some(([x]) => x === id)) list.splice(list.findIndex(([x]) => x === 'more'), 0, [id, ic, label]);
-    $('#more-grid').innerHTML = TABS[mode].filter(([x]) => !MAIN[mode].includes(x)).map((x) => tabBtn(x, DRAWER_NAME[x[0]] || x[2])).join('');
-    $$('#more-grid [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    pagesChanged();
   }
-  window.PhoneUI = { toast, up: () => laptopUp, tab: () => tab, mode: () => mode, main: () => MAIN[mode].slice(), show, moreDrawer, addTab, openNote };
+  // HOME (phone-home.js) reads the same list the bar uses, so a page is never in one and missing from the other
+  const pages = () => TABS[mode].filter(([id]) => gone[id] !== false).map(([id, ic, label]) => ({ id, ic, label: HOME_NAME[id] || label, group: GROUP_OF[id] || 'OTHER', words: KEYWORDS[id] || '', bar: MAIN[mode].includes(id) }));
+  window.PhoneUI = { toast, up: () => laptopUp, tab: () => tab, mode: () => mode, main: () => MAIN[mode].slice(), show, addTab, avail, openNote, pages, groups: () => GROUPS.slice(), icon };
 
   // the ⇡ badge in the top bar: how many changes are waiting on the phone
   function renderBox() {
@@ -1349,8 +1389,10 @@
 
   // ---------------- start ----------------
   setOut(M.out);
-  setMode(mode);
+  setMode(mode, true);
   renderHome(); // (the laptop's last stats, marked AS OF, before it answers)
   hs.call('vpnStatus').then((v) => { D.vpn = v; renderHome(); }).catch(() => {});
-  tick();
+  // The first look for the laptop waits until every page script is in: a fast answer used to send 'hs-up' before the later pages
+  // were listening. Opening on the last-used page hid that; opening on HOME does not (SHOP missed taking over the laptop's copy).
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tick, { once: true }); else tick();
 })();

@@ -26,13 +26,13 @@
   const MODS = {
     clock: {
       title: 'CLOCK',
-      mount(el) { el.innerHTML = '<div class="m-h">◷ TIME</div><div class="m-big"></div><div class="m-sub"></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">TIME</div><div class="m-big"></div><div class="m-sub"></div>'; },
       update(el) { const d = new Date(); $('.m-big', el).textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }); $('.m-sub', el).textContent = d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase(); },
     },
     vpn: {
       title: 'VPN',
       mount(el) {
-        el.innerHTML = '<div class="m-h">⛨ VPN <em class="v-since"></em></div><div class="m-big"><i class="dot"></i><span class="v-state"></span></div><div class="m-sub v-sub"></div><div class="m-btns"><button class="v-tog">TURN ON</button><button class="v-open" title="Opens your VPN app">VPN APP</button></div><div class="m-sub v-msg"></div>';
+        el.innerHTML = '<div class="m-h">VPN <em class="v-since"></em></div><div class="m-big"><i class="dot"></i><span class="v-state"></span></div><div class="m-sub v-sub"></div><div class="m-btns"><button class="v-tog">TURN ON</button><button class="v-open" title="Opens your VPN app">VPN APP</button></div><div class="m-sub v-msg"></div>';
         $('.v-open', el).addEventListener('click', () => hs.call('vpnOpen', D.vpn?.provider || D.vpn?.apps?.[0] || null));
         // TURN ON / TURN OFF: presses Connect / Disconnect in the Proton VPN app for you
         const tog = $('.v-tog', el), msg = $('.v-msg', el);
@@ -63,7 +63,7 @@
     },
     temps: {
       title: 'TEMPS',
-      mount(el) { el.innerHTML = '<div class="m-h">☢ TEMPS</div><div class="m-pair"><div><span>CPU</span><b class="tc">--</b></div><div><span>GPU</span><b class="tg">--</b></div></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">TEMPS</div><div class="m-pair"><div><span>CPU</span><b class="tc">--</b></div><div><span>GPU</span><b class="tg">--</b></div></div>'; },
       update(el) {
         const t = D.tele, c = t?.cpu?.temp, g = t?.gpuTemp ?? t?.gpu?.temp, a = t?.alarm;
         $('.tc', el).textContent = c != null ? `${c}°` : '--'; heat($('.tc', el), c, a?.cpuLimit ?? 95);
@@ -72,7 +72,7 @@
     },
     cpu: {
       title: 'CPU',
-      mount(el) { el.innerHTML = '<div class="m-h">✺ CPU <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">CPU <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
       update(el) {
         const p = D.perf, t = D.tele;
         if (!p) return;
@@ -82,7 +82,7 @@
     },
     gpu: {
       title: 'GPU',
-      mount(el) { el.innerHTML = '<div class="m-h">◈ GPU <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">GPU <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
       update(el) {
         // the core's sensor reading (tele.gpu.util) often stays at 0 while a game or video uses the GPU (it reads one
         // engine on one card); perf.gpu is Windows' own busiest-engine figure across all GPUs. Show the higher one.
@@ -94,7 +94,7 @@
     },
     ram: {
       title: 'MEMORY',
-      mount(el) { el.innerHTML = '<div class="m-h">▤ MEMORY <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">MEMORY <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
       update(el) {
         const m = D.perf?.mem;
         if (!m) return;
@@ -104,23 +104,23 @@
     },
     fans: {
       title: 'FANS',
-      mount(el) { el.innerHTML = '<div class="m-h">❋ FANS <em></em></div><div class="m-pair"><div><span>CPU RPM</span><b class="fc">--</b></div><div><span>GPU RPM</span><b class="fg">--</b></div></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">FANS <em></em></div><div class="m-pair"><div><span>CPU RPM</span><b class="fc">--</b></div><div><span>GPU RPM</span><b class="fg">--</b></div></div>'; },
       update(el) { const t = D.tele; $('.fc', el).textContent = t?.cpu?.fanRpm ?? '--'; $('.fg', el).textContent = t?.gpuFanRpm ?? '--'; $('em', el).textContent = (t?.fans?.mode || '').toUpperCase(); },
     },
     net: {
       title: 'NETWORK',
-      mount(el) { el.innerHTML = '<div class="m-h">⇅ NETWORK</div><div class="m-pair"><div><span>↓ IN</span><b class="rx">--</b></div><div><span>↑ OUT</span><b class="tx">--</b></div></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">NETWORK</div><div class="m-pair"><div><span>↓ IN</span><b class="rx">--</b></div><div><span>↑ OUT</span><b class="tx">--</b></div></div>'; },
       update(el) { const n = D.perf?.net; if (!n) return; $('.rx', el).textContent = rate(n.rx); $('.tx', el).textContent = rate(n.tx); },
     },
     disk: {
       title: 'DISK',
-      mount(el) { el.innerHTML = '<div class="m-h">⛁ DISK <em></em></div><div class="m-pair"><div><span>READ</span><b class="rd">--</b></div><div><span>WRITE</span><b class="wr">--</b></div></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">DISK <em></em></div><div class="m-pair"><div><span>READ</span><b class="rd">--</b></div><div><span>WRITE</span><b class="wr">--</b></div></div>'; },
       update(el) { const d = D.perf?.disk; if (!d) return; $('.rd', el).textContent = rate(d.read); $('.wr', el).textContent = rate(d.write); $('em', el).textContent = pct(d.pct); },
     },
     media: {
       title: 'NOW PLAYING',
       mount(el) {
-        el.innerHTML = '<div class="m-h">▶ NOW PLAYING</div><div class="m-track"></div><div class="m-btns"><button data-m="prev">⏮</button><button data-m="toggle">⏯</button><button data-m="next">⏭</button></div>';
+        el.innerHTML = '<div class="m-h">NOW PLAYING</div><div class="m-track"></div><div class="m-btns"><button data-m="prev">⏮</button><button data-m="toggle">⏯</button><button data-m="next">⏭</button></div>';
         el.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => core('media.cmd', { action: b.dataset.m }).then((m) => { D.media = m; render(); }).catch(() => {})));
       },
       update(el) { const m = D.media; $('.m-track', el).innerHTML = m?.available ? `<b>${esc(m.title || '—')}</b><span>${esc(m.artist || '')}</span>` : '<span>nothing playing</span>'; },
@@ -128,7 +128,7 @@
     shield: {
       title: 'MIC / CAM',
       mount(el) {
-        el.innerHTML = '<div class="m-h">⟁ SHIELD</div><div class="m-btns"><button data-k="mic">MIC</button><button data-k="cam">CAM</button></div>';
+        el.innerHTML = '<div class="m-h">SHIELD</div><div class="m-btns"><button data-k="mic">MIC</button><button data-k="cam">CAM</button></div>';
         el.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', async () => {
           if (!D.hw) return;
           const k = b.dataset.k, next = !D.hw[k].on;
@@ -143,7 +143,7 @@
     },
     thermals: {
       title: 'TEMP HISTORY',
-      mount(el) { el.innerHTML = '<div class="m-h">♨ TEMPS · 30 MIN <em></em></div><canvas class="spark"></canvas>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">TEMPS · 30 MIN <em></em></div><canvas class="spark"></canvas>'; },
       update(el) {
         const rows = D.thermal, c = $('canvas', el), r = c.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
         if (!r.width) return;
@@ -163,7 +163,7 @@
     },
     drives: {
       title: 'DRIVES',
-      mount(el) { el.innerHTML = '<div class="m-h">⛃ DRIVES</div><div class="m-list"></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">DRIVES</div><div class="m-list"></div>'; },
       update(el) {
         const d = D.perf?.drives;
         if (!d) return;
@@ -172,7 +172,7 @@
     },
     apps: {
       title: 'TOP APPS',
-      mount(el) { el.innerHTML = '<div class="m-h">⚙ TOP APPS <em>CPU</em></div><div class="m-list"></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">TOP APPS <em>CPU</em></div><div class="m-list"></div>'; },
       update(el) {
         const list = D.procs?.list;
         if (!list) return;
@@ -184,7 +184,7 @@
     crate: {
       title: 'CRATE PLAYER',
       mount(el) {
-        el.innerHTML = '<div class="m-h">◎ CRATE <em></em></div><div class="m-row"><i class="m-art"></i><div class="m-track"></div></div><div class="m-bar"><i></i></div><div class="m-btns"><button data-c="prev">⏮</button><button data-c="toggle">⏯</button><button data-c="next">⏭</button></div>';
+        el.innerHTML = '<div class="m-h">CRATE <em></em></div><div class="m-row"><i class="m-art"></i><div class="m-track"></div></div><div class="m-bar"><i></i></div><div class="m-btns"><button data-c="prev">⏮</button><button data-c="toggle">⏯</button><button data-c="next">⏭</button></div>';
         el.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => hs.call('dockCmd', 'crate', b.dataset.c)));
       },
       update(el) {
@@ -199,7 +199,7 @@
     volume: {
       title: 'VOLUME',
       mount(el) {
-        el.innerHTML = '<div class="m-h">♫ VOLUME <em></em></div><input type="range" class="m-range" min="0" max="100" /><div class="m-btns"><button class="v-mute">MUTE</button></div>';
+        el.innerHTML = '<div class="m-h">VOLUME <em></em></div><input type="range" class="m-range" min="0" max="100" /><div class="m-btns"><button class="v-mute">MUTE</button></div>';
         let t = null;
         $('input', el).addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => core('audio.volume', { level: e.target.value / 100 }).then((v) => { D.vol = v; }).catch(() => {}), 60); });
         $('.v-mute', el).addEventListener('click', () => core('audio.volume', { muted: !D.vol?.muted }).then((v) => { D.vol = v; render(); }).catch(() => {}));
@@ -217,7 +217,7 @@
       // laptop speakers / HDMI / Bluetooth in one click. Virtual (Voicemeeter, VB-Cable) and the
       // call-quality "Hands-Free" twin of a Bluetooth headset are left out unless they are the current output.
       mount(el) {
-        el.innerHTML = '<div class="m-h">🔈 AUDIO OUT <em></em></div><div class="o-list"></div>';
+        el.innerHTML = '<div class="m-h">AUDIO OUT <em></em></div><div class="o-list"></div>';
         $('.o-list', el).addEventListener('click', async (e) => {
           const b = e.target.closest('button[data-id]');
           if (!b || b.classList.contains('on')) return;
@@ -247,12 +247,12 @@
     },
     battery: {
       title: 'BATTERY',
-      mount(el) { el.innerHTML = '<div class="m-h">⌁ BATTERY <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">BATTERY <em></em></div><div class="m-big"></div><div class="m-bar"><i></i></div>'; },
       update(el) {
         const b = D.perf?.battery;
         $('.m-big', el).textContent = b ? pct(b.pct) : 'no battery';
         $('.m-bar i', el).style.width = `${b?.pct || 0}%`;
-        $('em', el).textContent = b ? (b.charging ? '⚡ CHARGING' : 'ON BATTERY') : '';
+        $('em', el).textContent = b ? (b.charging ? 'CHARGING' : 'ON BATTERY') : '';
         $('.m-big', el).classList.toggle('hot', !!b && !b.charging && b.pct <= 15);
       },
     },
@@ -267,7 +267,7 @@
       mount(el) {
         const MODES = ['last', 'popular', 'new'], LABEL = { last: 'LAST EDITED', popular: 'POPULAR · 36 H', new: 'NEW NOTE' }, WIN = 36 * 3600e3;
         const st = { mode: (() => { try { const m = localStorage.getItem('dockNoteMode'); return MODES.includes(m) ? m : 'last'; } catch { return 'last'; } })(), id: null, dirty: false };
-        el.innerHTML = '<div class="m-h">✎ QUICK NOTE <em class="n-where"></em></div><div class="n-title"></div><textarea class="n-text" rows="3" placeholder="type a note…" spellcheck="true"></textarea><div class="m-btns"><button class="n-mode"></button><button class="n-save">SAVE</button></div><div class="m-sub n-msg"></div>';
+        el.innerHTML = '<div class="m-h">QUICK NOTE <em class="n-where"></em></div><div class="n-title"></div><textarea class="n-text" rows="3" placeholder="type a note…" spellcheck="true"></textarea><div class="m-btns"><button class="n-mode"></button><button class="n-save">SAVE</button></div><div class="m-sub n-msg"></div>';
         const ta = $('.n-text', el), msg = $('.n-msg', el), where = $('.n-where', el), mode = $('.n-mode', el), ttl = $('.n-title', el);
         const useGet = () => { try { return JSON.parse(localStorage.getItem('hs-notes-use') || '{}') || {}; } catch { return {}; } };
         const useAdd = (id) => {
@@ -479,7 +479,7 @@
     vacuum: {
       title: 'MEMORY VACUUM',
       mount(el) {
-        el.innerHTML = '<div class="m-h">⌬ VACUUM <em></em></div><div class="m-btns"><button class="vc-go" title="Frees RAM: empties standby memory and trims idle apps (needs HyperCore running as admin)">CLEAN RAM</button></div><div class="m-sub vc-msg">click to free memory</div>';
+        el.innerHTML = '<div class="m-h">VACUUM <em></em></div><div class="m-btns"><button class="vc-go" title="Frees RAM: empties standby memory and trims idle apps (needs HyperCore running as admin)">CLEAN RAM</button></div><div class="m-sub vc-msg">click to free memory</div>';
         const b = $('.vc-go', el), msg = $('.vc-msg', el);
         b.addEventListener('click', async () => {
           if (b.disabled) return;
@@ -494,9 +494,39 @@
       },
       update(el) { const m = D.perf?.mem; if (m) $('em', el).textContent = `${bytes(m.total - m.used)} free`; },
     },
+    deepscan: {
+      // DEEP SCAN: processor / graphics / memory / temperatures in four rows, the verdict line, and the top app of each row.
+      // A click on a row opens the DEEP SCAN window at that area. The numbers reuse what the dock already receives (perf every
+      // 2 s, telemetry); only the apps and the verdict need the heavy reader, asked every 12 s while this module is shown and the dock can be seen.
+      title: 'DEEP SCAN',
+      mount(el) {
+        const rows = [['cpu', 'CPU'], ['gpu', 'GPU'], ['memory', 'RAM'], ['cooling', 'TEMPS']];
+        el.innerHTML = '<div class="m-h">DEEP SCAN <em><button class="ds-open" data-area="" title="Open DEEP SCAN in its own window, at the area you looked at last">OPEN ›</button></em></div><button class="ds-verdict" data-s="wait" data-area="overview">reading…</button>'
+          + rows.map(([id, k]) => `<button class="ds-row" data-area="${id}" data-s="na" title="Open ${k === 'RAM' ? 'MEMORY' : k === 'TEMPS' ? 'COOLING' : k} in the DEEP SCAN window"><span class="ds-k">${k}</span><b class="ds-v">--</b><span class="ds-bar"><i></i></span><small class="ds-top">not available</small></button>`).join('');
+        el.addEventListener('click', (e) => { const b = e.target.closest('[data-area]'); if (b) hs.call('deepOpen', ...(b.dataset.area ? [b.dataset.area] : [])).catch(() => {}); });
+        pollDeep(true);
+      },
+      update(el) {
+        const DD = window.HSDeepData; if (!DD) return;
+        const fresh = D.deep && Date.now() - D.deepAt < 45000; // a reading that stopped coming does not keep naming apps
+        const R = { tele: D.tele, perf: D.perf, deep: fresh ? D.deep : null, facts: D.deepFacts };
+        const v = DD.verdictLine(R), vb = $('.ds-verdict', el);
+        vb.dataset.s = v.k; vb.dataset.area = v.area || 'overview'; vb.textContent = v.text; vb.title = v.area ? 'Open the area behind it' : 'Open DEEP SCAN';
+        for (const row of el.querySelectorAll('.ds-row')) {
+          const t = DD.tile(R, row.dataset.area);
+          row.dataset.s = t.status;
+          const big = $('.ds-v', row);
+          let val = t.big, top = t.top ? `${t.top.name}${t.top.text ? ` ${t.top.text}` : ''}` : (t.ok ? (fresh ? '' : 'top app: waiting for a reading') : 'not available');
+          if (row.dataset.area === 'cooling' && t.ok) { const c = R.tele?.cpu?.temp, g = R.tele?.gpuTemp; val = `${c != null ? c : '--'}° / ${g != null ? g : '--'}°`; top = t.top ? t.top.name : t.sub.replace(/^CPU \d+° · GPU \d+° · ?/, ''); }
+          big.textContent = val;
+          $('.ds-bar i', row).style.width = `${Math.max(0, Math.min(100, t.pct == null ? 0 : row.dataset.area === 'cooling' ? (t.pct - 30) / 70 * 100 : t.pct))}%`;
+          $('.ds-top', row).textContent = top;
+        }
+      },
+    },
     uptime: {
       title: 'UPTIME',
-      mount(el) { el.innerHTML = '<div class="m-h">⏱ UPTIME</div><div class="m-big"></div><div class="m-sub">since the last restart</div>'; },
+      mount(el) { el.innerHTML = '<div class="m-h">UPTIME</div><div class="m-big"></div><div class="m-sub">since the last restart</div>'; },
       update(el) { const u = D.perf?.uptime; if (u == null) return; const d = Math.floor(u / 86400), h = Math.floor((u % 86400) / 3600), m = Math.floor((u % 3600) / 60); $('.m-big', el).textContent = `${d ? d + 'd ' : ''}${h}h ${m}m`; },
     },
   };
@@ -673,7 +703,7 @@
   hs.on('todo-changed', () => { if (want('todo') || want('daily')) hs.call('todoGet').then((t) => { D.todo = t || { tasks: [] }; render(); }).catch(() => {}); });
   const want = (m) => cfg?.modules?.includes(m);
   async function poll() {
-    try { if (['cpu', 'gpu', 'ram', 'net', 'disk', 'drives', 'battery', 'uptime'].some(want)) D.perf = await hs.call('perf'); } catch {}
+    try { if (['cpu', 'gpu', 'ram', 'net', 'disk', 'drives', 'battery', 'uptime', 'deepscan'].some(want)) D.perf = await hs.call('perf'); } catch {}
     render();
   }
   setInterval(poll, 2000);
@@ -690,7 +720,25 @@
     if (want('output')) core('audio.devices').then((d) => { D.outs = d; }).catch(() => {});
   }
   setInterval(slowPoll, 3000);
-  hs.on('dock-open', (v) => { if (v) { slowPoll(true); poll(); } }); // slid back out: fresh numbers straight away
+  // DEEP SCAN module: the heavy reader is asked at most every 12 s, only while the module is in the dock and the dock can be seen
+  // (hidden or slid away = no ask, and the reader quits by itself 25 s later)
+  const DS = { at: 0, busy: false, reads: 0, log: [] };
+  async function pollDeep(now) {
+    if (!want('deepscan') || DS.busy) return;
+    if (Date.now() - DS.at < (now ? 2500 : 11500)) return; // the module can be mounted several times while the dock starts: still one ask
+    DS.busy = true;
+    try {
+      if (!(await hs.call('seen').catch(() => true))) return;
+      DS.at = Date.now(); DS.log.push([DS.at % 1e6, !!now]);
+      let r = await hs.call('deepScan'); DS.reads++;
+      if (r?.ok && r.first) { await new Promise((ok) => setTimeout(ok, 1600)); r = await hs.call('deepScan'); DS.reads++; } // a fresh reader needs two readings for rates
+      if (r?.ok) { D.deep = r; D.deepAt = Date.now(); }
+      if (!D.deepFacts) hs.call('deepStatic').then((f) => { if (f?.ok) { D.deepFacts = f; render(); } }).catch(() => {});
+    } catch {} finally { DS.busy = false; render(); }
+  }
+  setInterval(pollDeep, 3000);
+  window.hsDock = { data: D, render, deepReads: () => DS.reads, deepLog: () => DS.log }; // dev checks
+  hs.on('dock-open', (v) => { if (v) { slowPoll(true); poll(); pollDeep(true); } }); // slid back out: fresh numbers straight away
   setInterval(() => { if (want('thermals')) hs.call('thermalHistory', Date.now() - 1800e3).then((r) => { D.thermal = r || []; }).catch(() => {}); }, 10000);
   setInterval(() => { if (want('clock')) render(); }, 15000);
   (async () => {

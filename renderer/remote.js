@@ -347,7 +347,7 @@
       + `<div class="ls-list">${waiting.length ? waiting.map((x) => `<span>${esc(x.name)} · ${size(x.size)} · waiting <button class="act sm" data-sdx="${esc(x.id)}">✕</button></span>`).join('') : '<span class="dim">nothing waiting</span>'}`
       + `${got.slice(0, 5).map((x) => `<span class="dim">✓ ${esc(x.name)} · on the phone</span>`).join('')}</div>`
       + `<div class="ls-row">RIGHT-CLICK MENU <span class="dim">· "Send to phone" on any file in Explorer</span><button class="act sm" id="sd-menu">${menuOn ? 'ON · TURN OFF' : 'OFF · TURN ON'}</button></div>`
-      + `<div class="ls-row">💻 ADD THIS LAPTOP TO A PHONE <span class="dim">· for a phone set up from another laptop</span><button class="act sm" id="sd-code">${live ? 'NEW CODE' : 'SHOW CODE'}</button></div>`
+      + `<div class="ls-row">💻 ADD THIS LAPTOP TO A PHONE <span class="dim">· only for a phone set up from another laptop. Phones under TRUSTED PHONES need no code: to send from one, open FILES › UPLOAD on it</span><button class="act sm" id="sd-code">${live ? 'NEW CODE' : 'SHOW CODE'}</button></div>`
       + (live ? (!code.tailscale
         ? '<div class="ls-row bad">Tailscale isn\'t running on this laptop: the phone can only reach it over Tailscale</div>'
         : !code.secure
@@ -359,6 +359,60 @@
     const modal = document.getElementById('link-modal');
     if (!modal) return;
     new MutationObserver(() => { if (modal.classList.contains('hidden')) { msg = ''; code = null; } else draw(); }).observe(modal, { attributes: true, attributeFilter: ['class'] });
+    draw();
+  };
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+})();
+
+// ---- on the laptop: PHONE MOUSE in the PHONE LINK modal (src/phone-mouse.js; the phone's MOUSE page) ----
+// OFF until switched on here, and only here: the phone can't read or change this switch. Turning it off ends a live session at once.
+(() => {
+  if (!window.hs || window.hs.remote) return;
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let st = null, err = '';
+  const BUSY = 'A phone is connected right now, or was a moment ago: close its MOUSE or SCREEN page (or press STOP), wait 10 seconds, then turn this on.';
+  function box() {
+    const modal = document.getElementById('link-modal');
+    if (!modal || modal.classList.contains('hidden')) return null;
+    let b = document.getElementById('link-mouse');
+    if (b) return b;
+    b = document.createElement('div');
+    b.id = 'link-mouse'; b.className = 'link-sec';
+    const at = document.getElementById('link-send') || document.getElementById('link-phones') || modal.querySelector('.link-actions');
+    at ? at.parentNode.insertBefore(b, at.nextSibling) : modal.querySelector('.link-body')?.appendChild(b);
+    b.addEventListener('click', async (e) => {
+      const t = e.target.closest('button'); if (!t) return;
+      err = '';
+      try {
+        if (t.id === 'pm-sw') st = await hs.call('phoneMouseSet', { on: !st?.enabled });
+        else if (t.id === 'pm-stop') st = await hs.call('phoneMouseStop');
+      } catch { err = BUSY; }
+      draw();
+    });
+    b.addEventListener('change', async (e) => {
+      if (e.target.id !== 'pm-admin') return;
+      try { st = await hs.call('phoneMouseSet', { admin: e.target.checked }); err = ''; } catch { err = BUSY; }
+      draw();
+    });
+    return b;
+  }
+  async function draw() {
+    const b = box(); if (!b) return;
+    try { st = await hs.call('phoneMouseGet'); } catch { st = null; }
+    if (!st) { b.innerHTML = ''; return; }
+    const who = st.who;
+    b.innerHTML = `<div class="ls-row ${st.enabled ? 'ok' : ''}">🖱 PHONE MOUSE <span class="dim">· ${st.enabled ? 'ON: a trusted phone can move and click this laptop\'s mouse (typing has its own switch, below)' : 'OFF: the phone\'s MOUSE page can\'t connect'}</span><button class="act sm" id="pm-sw">${st.enabled ? 'TURN OFF' : 'TURN ON'}</button></div>`
+      + (who ? `<div class="ls-row bad">📱 ${esc(who.name)} (${esc(who.ip)}) IS CONTROLLING THE MOUSE NOW <button class="act sm" id="pm-stop">STOP</button></div>` : (st.enabled ? '<div class="ls-list dim"><span>nobody is controlling it right now · your own mouse always still works</span></div>' : ''))
+      + (err ? `<div class="ls-row bad">${esc(err)}</div>` : '')
+      + (st.enabled && !st.helper ? '<div class="ls-row bad">HyperCore (the helper that moves the mouse) isn\'t running: restart HYPERSPACE. The phone says so too.</div>' : '')
+      + (st.enabled ? `<label class="check"><input type="checkbox" id="pm-admin" ${st.admin ? 'checked' : ''} ${who ? 'disabled' : ''}> let the phone click windows that run as administrator (off again when a session ends${who ? '; locked while a phone is connected' : ''})${st.elevated ? '' : ' (HyperCore runs without admin rights, so Windows blocks those anyway)'}</label>` : '')
+      + `<div class="ls-list dim"><span>A trusted phone can click anything you can click, the on-screen keyboard included. It stays on until you turn it off. Not clickable: the Windows admin prompt (UAC) and the lock screen. Turning it off, STOP, or forgetting the phone ends the session at once.</span></div>`;
+  }
+  hs.on?.('phone-mouse', (s) => { st = s; draw(); });
+  const start = () => {
+    const modal = document.getElementById('link-modal');
+    if (!modal) return;
+    new MutationObserver(() => { if (!modal.classList.contains('hidden')) draw(); }).observe(modal, { attributes: true, attributeFilter: ['class'] });
     draw();
   };
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();

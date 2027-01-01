@@ -1,14 +1,14 @@
 // OPERATIONS > DEEP SCAN: the in-depth "what is my laptop doing and why is it loud" readings.
 // Runs its own PowerShell (src/deepscan.ps1), separate from the mic / camera helper (hw.ps1), so a slow read can
 // never hold that one up. The process only lives while someone is asking (DEEP SCAN on screen or its second-screen
-// window open): it quits by itself after 25 s without a request. Counters come from the PerformanceCounter API,
+// window open): it quits by itself 25 s after the last request (58 s if it was still starting). Counters come from the PerformanceCounter API,
 // not WMI, so WmiPrvSE stays idle during games. Every answer is cached briefly so several windows cost one read.
 const { spawn, execFile } = require('child_process');
 const path = require('path');
 const readline = require('readline');
 
 function attach() {
-  let ps = null, seq = 0, idleTimer = null, retryAt = 0, fails = 0;
+  let ps = null, warm = false, seq = 0, idleTimer = null, retryAt = 0, fails = 0;
   const pending = new Map();
   // packaged builds keep the script outside the asar archive so PowerShell can read it
   const script = path.join(__dirname, 'deepscan.ps1').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
@@ -16,14 +16,14 @@ function attach() {
   function start() {
     ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script],
       { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    try { require('os').setPriority(ps.pid, 10); } catch {} // below normal: a game always wins
-    const me = ps;
+    // normal priority on purpose: below normal it never got a turn at 100% CPU, so the page stayed empty just when it was needed
+    const me = ps; warm = false;
     readline.createInterface({ input: ps.stdout }).on('line', (line) => {
       const i = line.indexOf('|');
       if (i < 1) return;
       const cb = pending.get(line.slice(0, i));
       if (!cb) return;
-      pending.delete(line.slice(0, i));
+      pending.delete(line.slice(0, i)); if (ps === me) warm = true;
       try { cb(JSON.parse(line.slice(i + 1))); } catch { cb({ ok: false, error: 'bad reply' }); }
     });
     ps.on('exit', () => {
@@ -40,10 +40,12 @@ function attach() {
   }
 
   function ask(cmd) {
+    if (process.platform !== 'win32') return Promise.resolve({ ok: false, error: 'DEEP SCAN reads Windows counters: not on Linux yet' });
     if (!ps && Date.now() < retryAt) return Promise.resolve({ ok: false, error: 'resting after a stuck read' });
     if (!ps) start();
     clearTimeout(idleTimer);
-    idleTimer = setTimeout(stop, 25000);
+    const patience = warm ? 12000 : 45000; // the first answer includes starting PowerShell and its counters: slow on a busy laptop
+    idleTimer = setTimeout(stop, patience + 13000);
     return new Promise((resolve) => {
       const id = String(++seq);
       const timer = setTimeout(() => {
@@ -54,7 +56,7 @@ function attach() {
         retryAt = Date.now() + Math.min(10 * 60e3, 30e3 * 2 ** (fails - 1));
         const dead = ps;
         if (dead) { try { execFile('taskkill', ['/PID', String(dead.pid), '/T', '/F'], { windowsHide: true }, () => {}); } catch {} ps = null; }
-      }, 12000);
+      }, patience);
       pending.set(id, (r) => { clearTimeout(timer); if (r.ok) fails = 0; resolve(r); });
       try { ps.stdin.write(`${id} ${cmd}\n`); } catch { pending.delete(id); clearTimeout(timer); resolve({ ok: false, error: 'reader not running' }); }
     });

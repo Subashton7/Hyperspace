@@ -372,6 +372,8 @@
     },
   };
 
+  HS.cards = W; // the board (opsboard.js) shows some of these as widgets too
+
   // ---------------- docks ----------------
   const docks = {};
   for (const page of Object.keys(PAGES)) {
@@ -431,7 +433,7 @@
         if (edit) {
           const add = document.createElement('div');
           add.className = 'wcard w-add';
-          add.innerHTML = `<div class="w-head">+ ADD TO ${PAGES[page]}</div><div class="w-addlist">${Object.entries(W).map(([k, d]) => `<button data-add="${k}">${d.glyph} ${d.title}</button>`).join('')}</div>`;
+          add.innerHTML = `<div class="w-head">+ ADD TO ${PAGES[page]}</div><div class="w-addlist">${Object.entries(W).map(([k, d]) => `<button data-add="${k}">${d.title}</button>`).join('')}</div>`;
           add.addEventListener('click', (e) => {
             const b = e.target.closest('[data-add]');
             if (!b) return;
@@ -462,6 +464,7 @@
     const on = document.body.classList.toggle('edit-layout');
     $('#widgets-btn').classList.toggle('on', on);
     renderAll();
+    if (on && HS.view === 'nexus') window.hsBoard?.reveal('cards');
     if (on) toast('EDIT WIDGETS · ADD, MOVE OR SEND CARDS TO OTHER PAGES');
   });
 

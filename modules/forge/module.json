@@ -1,0 +1,49 @@
+{
+  "id": "forge",
+  "label": "FORGE",
+  "version": "1.0.0",
+  "needsCore": ">=0.55.0",
+  "status": "built",
+  "description": "FORGE: say what you want in plain words (\"a tab that tracks my plants\") and code rain falls and becomes a small working tab you can use, keep, change by asking again, undo and send to a friend as one file. Six starter tabs work with no AI. Writing uses your own Claude API key through the CLAUDE tab's engine (no tools, cost shown). Every tab, starter or imported, runs in a locked box: its own process, no internet, no access to HYPERSPACE or your files.",
+  "main": "main.js",
+  "apiPrefix": "forge",
+  "tabs": [
+    {
+      "view": "forge",
+      "label": "FORGE",
+      "title": "FORGE: make a small tab by describing it, change it by asking, undo, send it to a friend",
+      "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\" stroke-linejoin=\"round\"><path d=\"M-8,3 H8 L6,8 H-6 Z\"/><path d=\"M-5,3 V-1 H5 V3\"/><path d=\"M-1,-9 L-3,-4 H1 L-1,0\"/><path d=\"M4,-8 V-5\"/></g>"
+    }
+  ],
+  "css": [
+    "page.css"
+  ],
+  "js": [
+    "logic.js",
+    "page.js"
+  ],
+  "settings": [],
+  "claudeTools": [],
+  "dock": [],
+  "phone": [],
+  "uses": {
+    "network": "none: forged tabs have no network of any kind and FORGE itself opens none",
+    "core": "the CLAUDE tab's API engine (claudeApiSend with the 'bare' option: no tools, own prompt) and its meter and budget; a custom forge:// address served by the app; a frame-src entry in renderer/index.html"
+  },
+  "files": [
+    "module.json",
+    "addon.json",
+    "logic.js",
+    "store.js",
+    "serve.js",
+    "runtime.js",
+    "relay.js",
+    "main.js",
+    "page.js",
+    "page.css",
+    "starters/",
+    "test.js",
+    "test-electron.js",
+    "MODULE.md"
+  ]
+}

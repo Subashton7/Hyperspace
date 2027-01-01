@@ -128,7 +128,7 @@
   const nb = [];
   for (let n = 1; n <= 9; n++) {
     const b = VJ.el('button', 'tg-n', String(n));
-    b.onclick = () => press(n);
+    b.onclick = () => press(n); b.dataset.vkey = 'grp:' + n; // (2026-12-03) MIDI learn: click the number in learn mode, press a key
     b.oncontextmenu = (e) => {
       e.preventDefault(); e.stopPropagation();
       const items = [[nameOf(n) ? 'Rename group ' + n + '…' : 'Name group ' + n + '…', () => startRename(n)]];

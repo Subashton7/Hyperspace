@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test harness for core/Mouse.cs: the same file HyperCore uses, in a tiny program that speaks HyperCore's line-JSON on stdin/stdout,
+       with a recording injector (HS_TEST_MOUSE_LOG) so no real mouse input is ever sent. Built to a temp folder by scripts/test-phone-mouse.js. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CA1416;CS8632</NoWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Harness.cs" />
+    <Compile Include="..\..\core\Mouse.cs" />
+  </ItemGroup>
+</Project>

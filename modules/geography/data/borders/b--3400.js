@@ -1,0 +1,2 @@
+// Cliopatria (Seshat), CC BY 4.0, simplified
+GEO.put('borders/b--3400',{"topo":{"type":"Topology","transform":{"scale":[0.02,0.02],"translate":[-180,-90]},"objects":{"p":{"type":"GeometryCollection","geometries":[{"type":"Polygon","arcs":[[-1]],"properties":{"n":"Sumerian City-States","w":"Q35355","f":-3400,"t":-2251,"v":1}}]}},"arcs":[[[11228,6122],[8,0],[6,-13],[11,0],[7,-7],[-1,-6],[11,-7],[-5,-6],[8,-3],[11,-32],[31,-29],[15,-3],[5,12],[27,4],[3,25],[-45,7],[-17,19],[5,6],[-11,0],[-6,16],[-10,10],[-8,0],[-13,16],[-26,7],[-6,-16]]]}});

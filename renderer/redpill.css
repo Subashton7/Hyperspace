@@ -1,0 +1,98 @@
+/* RED PILL START: the first-minute film (renderer/redpill.js). Everything is laid out on a 100 x 56.25 stage in "u" units so the
+   composition is the same at 1280x720 and 1920x1080 (u = the smaller of 1vw and 1.7778vh). House look: matrix green, the
+   cyan / pink of the SUBASHTON medallion, Orbitron for titles, Share Tech Mono for readings. */
+#rp { --u: min(1vw, 1.7778vh); --rg: #00ff6e; --rh: #9dffb8; --rc: #3ff2ff; --rp: #ff6ec7; --rv: #9b4dff; --rd: #0b6b33; --rt: #bfeccd;
+  position: fixed; inset: 0; z-index: 100000; background: #000; color: var(--rt); overflow: hidden; font-family: var(--mono, 'Share Tech Mono', monospace);
+  user-select: none; -webkit-user-select: none; cursor: default; outline: none; }
+#rp * { box-sizing: border-box; }
+#rp canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#rp .rp-vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, rgba(0,0,0,0) 35%, rgba(0,0,0,.72) 100%); }
+#rp .rp-stage { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 100); height: calc(var(--u) * 56.25); transform: translate(-50%, -50%); }
+#rp .rp-act { position: absolute; inset: 0; opacity: 0; visibility: hidden; }
+#rp .rp-act.on { visibility: visible; }
+
+/* the wordmark: it lives in the logo act, then sits under the medallion for the rest of the film */
+#rp .rp-word { position: absolute; left: 0; width: 100%; text-align: center; font-family: var(--display, 'Orbitron', sans-serif); font-weight: 500; color: var(--rh);
+  white-space: nowrap; line-height: 1; text-shadow: 0 0 calc(var(--u) * .9) rgba(0,255,110,.55); }
+#rp .rp-word span { display: inline-block; min-width: .62em; text-align: center; }
+#rp .rp-word span.dec { color: var(--rc); text-shadow: 0 0 calc(var(--u) * .8) rgba(63,242,255,.7); }
+#rp .rp-tag { position: absolute; left: 0; width: 100%; text-align: center; font-size: calc(var(--u) * 1.5); letter-spacing: .5em; color: var(--rp); text-indent: .5em; text-shadow: 0 0 calc(var(--u) * .7) rgba(255,110,199,.5); }
+
+/* chrome: skip, act ticks, the one-line hint */
+#rp .rp-skip { position: absolute; right: calc(var(--u) * 2.2); top: calc(var(--u) * 2); z-index: 5; padding: calc(var(--u) * .7) calc(var(--u) * 1.5); font: inherit; font-size: calc(var(--u) * 1.3); letter-spacing: .22em;
+  color: var(--rh); background: rgba(0,16,7,.55); border: 1px solid rgba(0,255,110,.35); cursor: pointer; }
+#rp .rp-skip:hover { border-color: var(--rg); color: #fff; box-shadow: 0 0 calc(var(--u) * 1) rgba(0,255,110,.4); }
+#rp .rp-ticks { position: absolute; right: calc(var(--u) * 2.4); bottom: calc(var(--u) * 2.4); display: flex; gap: calc(var(--u) * .9); z-index: 3; }
+#rp .rp-ticks i { display: block; width: calc(var(--u) * 5.2); height: 2px; background: rgba(0,255,110,.18); position: relative; overflow: hidden; }
+#rp .rp-ticks i::after { content: ''; position: absolute; inset: 0; background: var(--rc); transform: scaleX(var(--p, 0)); transform-origin: left; box-shadow: 0 0 calc(var(--u) * .6) var(--rc); }
+#rp .rp-hint { position: absolute; left: calc(var(--u) * 2.2); bottom: calc(var(--u) * 1.4); font-size: calc(var(--u) * 1.4); letter-spacing: .08em; color: rgba(190,255,210,.92); z-index: 3; }
+#rp .rp-mode { position: absolute; left: calc(var(--u) * 2.2); top: calc(var(--u) * 2.2); font-size: calc(var(--u) * 1.3); letter-spacing: .22em; color: var(--rp); z-index: 3; }
+
+/* scan readings */
+#rp .rp-row { position: absolute; width: calc(var(--u) * 29); opacity: 0; }
+#rp .rp-row .k { display: block; font-size: calc(var(--u) * 1.3); letter-spacing: .3em; color: var(--rc); margin-bottom: calc(var(--u) * .5); }
+#rp .rp-row .v { display: block; font-family: var(--display, 'Orbitron', sans-serif); font-weight: 500; font-size: calc(var(--u) * 1.6); line-height: 1.2; color: #eafff1; letter-spacing: .03em; text-shadow: 0 0 calc(var(--u) * .7) rgba(0,255,110,.4); min-height: 1.2em; }
+#rp .rp-row .s { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--u) * 1.45); color: rgba(214,250,226,.96); margin-top: calc(var(--u) * .5); min-height: 1.2em; }
+#rp .rp-row .b { display: block; margin-top: calc(var(--u) * .7); height: 2px; background: rgba(0,255,110,.16); position: relative; }
+#rp .rp-row .b::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--rg), var(--rc)); transform: scaleX(var(--p, 0)); transform-origin: left; }
+#rp .rp-row.sl { text-align: right; } #rp .rp-row.sl .b::after { transform-origin: right; }
+#rp .rp-priv { position: absolute; left: 0; width: 100%; text-align: center; top: calc(var(--u) * 50.2); font-size: calc(var(--u) * 1.4); letter-spacing: .12em; color: var(--rh); opacity: 0; }
+#rp .rp-none { position: absolute; left: 0; width: 100%; text-align: center; top: calc(var(--u) * 27); font-size: calc(var(--u) * 1.5); letter-spacing: .12em; color: var(--rt); opacity: 0; }
+
+/* questions */
+#rp .rp-q { position: absolute; left: 0; width: 100%; top: calc(var(--u) * 15); text-align: center; font-family: var(--display, 'Orbitron', sans-serif); font-weight: 500; font-size: calc(var(--u) * 3.1); letter-spacing: .06em; color: #f1fff6; text-shadow: 0 0 calc(var(--u) * 1) rgba(0,255,110,.45); }
+#rp .rp-qs { position: absolute; left: 0; width: 100%; top: calc(var(--u) * 20.4); text-align: center; font-size: calc(var(--u) * 1.5); color: rgba(191,236,205,.85); letter-spacing: .04em; }
+#rp .rp-opts { position: absolute; left: calc(var(--u) * 12); width: calc(var(--u) * 76); top: calc(var(--u) * 25.2); display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 1.4); }
+#rp .rp-opts.two { grid-template-columns: repeat(3, 1fr); }
+#rp .rp-opt { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * .5); padding: calc(var(--u) * 1.5) calc(var(--u) * 1.7); min-height: calc(var(--u) * 9); text-align: left;
+  font: inherit; color: var(--rt); background: rgba(0,18,8,.72); border: 1px solid rgba(0,255,110,.28); cursor: pointer; clip-path: polygon(0 0, calc(100% - var(--u) * 1.2) 0, 100% calc(var(--u) * 1.2), 100% 100%, calc(var(--u) * 1.2) 100%, 0 calc(100% - var(--u) * 1.2));
+  transition: border-color .15s, background .15s, color .15s; }
+#rp .rp-opt:hover, #rp .rp-opt:focus-visible { border-color: var(--rc); background: rgba(0,40,36,.82); color: #fff; outline: none; }
+#rp .rp-opt:focus-visible { box-shadow: inset 0 0 0 2px var(--rc); }
+#rp .rp-opt svg { width: calc(var(--u) * 3); height: calc(var(--u) * 3); color: var(--rc); fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linejoin: round; }
+#rp .rp-opt b { font-family: var(--display, 'Orbitron', sans-serif); font-weight: 500; font-size: calc(var(--u) * 1.45); letter-spacing: .1em; color: #eafff1; }
+#rp .rp-opt span { font-size: calc(var(--u) * 1.35); color: rgba(214,250,226,.92); line-height: 1.3; }
+#rp .rp-opt kbd { position: absolute; right: calc(var(--u) * 1.9); top: calc(var(--u) * .9); font: inherit; font-size: calc(var(--u) * 1.25); color: rgba(63,242,255,.7); }
+#rp .rp-opt.sel { border-color: var(--rp); background: rgba(60,8,40,.7); }
+
+/* deck: the tabs, kept and tucked away */
+#rp .rp-deck { position: absolute; left: calc(var(--u) * 9); top: calc(var(--u) * 22); width: calc(var(--u) * 48); }
+#rp .rp-dh { position: absolute; font-size: calc(var(--u) * 1.3); letter-spacing: .3em; color: var(--rc); }
+#rp .rp-tab { position: absolute; display: flex; align-items: center; gap: calc(var(--u) * 1.2); height: calc(var(--u) * 3.4); padding: 0 calc(var(--u) * 1.6) 0 calc(var(--u) * .8); border: 1px solid rgba(0,255,110,.4); background: rgba(0,24,10,.8);
+  color: var(--rh); font-family: var(--display, 'Orbitron', sans-serif); font-size: calc(var(--u) * 1.35); letter-spacing: .14em; white-space: nowrap; opacity: 0; }
+#rp .rp-tab svg { width: calc(var(--u) * 2.2); height: calc(var(--u) * 2.2); stroke: currentColor; fill: none; stroke-width: 1.2; color: var(--rc); flex: none; }
+#rp .rp-tab.land { border-color: var(--rp); color: #fff; box-shadow: 0 0 calc(var(--u) * 1.2) rgba(255,110,199,.45); }
+#rp .rp-tab.land svg { color: var(--rp); }
+#rp .rp-chip { position: absolute; padding: calc(var(--u) * .35) calc(var(--u) * .9); border: 1px dashed rgba(157,255,184,.28); color: rgba(190,255,210,.92); font-size: calc(var(--u) * 1.3); letter-spacing: .12em; white-space: nowrap; opacity: 0; }
+#rp .rp-land { position: absolute; left: calc(var(--u) * 62); top: calc(var(--u) * 17.5); width: calc(var(--u) * 30); }
+#rp .rp-land .k { display: block; font-size: calc(var(--u) * 1.3); letter-spacing: .3em; color: var(--rp); margin-bottom: calc(var(--u) * .8); }
+#rp .rp-land .v { display: block; font-family: var(--display, 'Orbitron', sans-serif); font-weight: 700; font-size: calc(var(--u) * 4.4); line-height: 1.05; color: #fff; letter-spacing: .05em; text-shadow: 0 0 calc(var(--u) * 1.2) rgba(255,110,199,.5); }
+#rp .rp-land .s { display: block; margin-top: calc(var(--u) * 1.2); font-size: calc(var(--u) * 1.45); line-height: 1.45; color: rgba(191,236,205,.88); }
+#rp .rp-title2 { position: absolute; left: calc(var(--u) * 9); width: calc(var(--u) * 50); text-align: left; top: calc(var(--u) * 17.8); font-family: var(--display, 'Orbitron', sans-serif); font-weight: 500; font-size: calc(var(--u) * 2.6); letter-spacing: .08em; color: #f1fff6; }
+#rp .rp-find { position: absolute; left: calc(var(--u) * 9); width: calc(var(--u) * 52); top: calc(var(--u) * 41.5); font-size: calc(var(--u) * 1.45); line-height: 1.5; color: var(--rh); opacity: 0; }
+#rp .rp-find b { color: var(--rp); font-weight: 400; }
+#rp .rp-btns { position: absolute; left: calc(var(--u) * 62); top: calc(var(--u) * 38.5); width: calc(var(--u) * 30); display: flex; flex-direction: column; gap: calc(var(--u) * 1); opacity: 0; }
+#rp .rp-btn { padding: calc(var(--u) * 1.15) calc(var(--u) * 1.6); font: inherit; font-family: var(--display, 'Orbitron', sans-serif); font-size: calc(var(--u) * 1.3); letter-spacing: .16em; text-align: left; cursor: pointer; color: var(--rh); background: rgba(0,18,8,.8); border: 1px solid rgba(0,255,110,.4); }
+#rp .rp-btn:hover, #rp .rp-btn:focus-visible { border-color: var(--rc); color: #fff; outline: none; }
+#rp .rp-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--rc); }
+#rp .rp-btn.pri { color: #04120a; background: var(--rg); border-color: var(--rg); font-weight: 700; box-shadow: 0 0 calc(var(--u) * 1.6) rgba(0,255,110,.45); }
+#rp .rp-btn.pri:hover, #rp .rp-btn.pri:focus-visible { background: var(--rh); color: #000; }
+#rp .rp-btn.pri:focus-visible { box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--rc); }
+
+/* after-the-fact bar: undo */
+.rp-undo { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 99999; display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: rgba(0,16,7,.96); border: 1px solid var(--g, #00ff6e);
+  box-shadow: 0 0 18px rgba(0,255,110,.35); color: var(--g-hot, #9dffb8); font-size: 12px; letter-spacing: 1px; font-family: var(--mono, monospace); }
+.rp-undo button { font: inherit; letter-spacing: 2px; padding: 5px 12px; color: #000; background: var(--g, #00ff6e); border: 0; cursor: pointer; }
+.rp-undo button:focus-visible { outline: 2px solid #3ff2ff; outline-offset: 2px; }
+/* Settings > ABOUT card */
+.rp-set { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(0,255,110,.18); }
+.rp-set h4 { margin: 0 0 6px; font-weight: 400; letter-spacing: 3px; font-size: 12px; color: var(--g-hot, #9dffb8); }
+.rp-set p { margin: 0 0 8px; font-size: 12px; color: var(--g-soft, #2a9d5a); line-height: 1.5; }
+.rp-set .rp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rp-set .rp-chips button { font: inherit; font-size: 11px; letter-spacing: 1.5px; padding: 5px 10px; color: var(--g-hot, #9dffb8); background: transparent; border: 1px dashed rgba(0,255,110,.4); cursor: pointer; }
+.rp-set .rp-chips button:hover, .rp-set .rp-chips button:focus-visible { border-style: solid; color: #fff; outline: none; }
+
+/* calmer looks: no blur or glow, only fades */
+body.lite #rp .rp-word, body.lite #rp .rp-land .v, body.lite #rp .rp-q, body.lite #rp .rp-row .v { text-shadow: none; }
+body.lite #rp .rp-vig { display: none; }
+@media (prefers-reduced-motion: reduce) { #rp .rp-opt { transition: none; } }

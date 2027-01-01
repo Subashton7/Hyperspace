@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DECISION WHEEL</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:1000px;margin:0 auto;padding:16px 12px 84px}
+  body:not(.ready){visibility:hidden}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:18px;letter-spacing:.3em;margin:0;text-align:center;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  h2{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin:0 0 10px;font-weight:normal}
+  .sub{color:var(--dim,#2a9d5a);font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px;text-align:center}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:8px;padding:12px;margin-bottom:12px;min-width:0}
+  input,select,textarea{min-height:44px;max-width:100%;min-width:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 10px;font:inherit}
+  input[type=range]{padding:0;background:transparent;border:0;accent-color:var(--accent,#00ff6e)}
+  ::placeholder{color:var(--dim,#2a9d5a)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 14px;font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.on,button.go{background:var(--accent,#00ff6e);color:var(--bg,#000400);border-color:var(--accent,#00ff6e)}
+  button.x{color:var(--dim,#2a9d5a);padding:0;border-color:transparent;font-size:16px}
+  button.x:hover{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  button:disabled{opacity:.4;cursor:default}
+  :focus-visible{outline:2px solid var(--accent,#00ff6e);outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1 1 140px}
+  .lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .empty{color:var(--dim,#2a9d5a);text-align:center;padding:18px 8px;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 20px);background:var(--bg,#000400);border:1px solid var(--warn,#ffc400);border-radius:8px;padding:6px 6px 6px 14px;z-index:50;box-shadow:0 6px 24px #000}
+  .toast button{color:var(--warn,#ffc400);border-color:var(--warn,#ffc400)}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* DECISION WHEEL */
+.sets{justify-content:center;margin-bottom:12px}
+  .sets button{text-transform:none;letter-spacing:.02em;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:start}
+  .wheelbox{position:relative;width:min(100%,460px);margin:0 auto;padding-top:14px}
+  canvas{display:block;width:100%;aspect-ratio:1;cursor:pointer}
+  .pointer{position:absolute;top:2px;left:50%;margin-left:-14px;width:0;height:0;border:14px solid transparent;border-top:30px solid var(--fg,#9dffb8);border-bottom:0;transform-origin:50% 0;filter:drop-shadow(0 0 6px var(--bg,#000400));z-index:2}
+  .pointer.tick{transform:rotate(-24deg)}
+  .spinrow{display:flex;justify-content:center;margin-top:10px}
+  .spinrow button{min-width:180px;font-size:15px}
+  .result{text-align:center;border-color:var(--accent,#00ff6e)}
+  .result b{display:block;font-size:clamp(22px,6vw,34px);font-weight:normal;color:var(--accent,#00ff6e);text-shadow:0 0 14px var(--accent,#00ff6e);margin:4px 0 10px;overflow-wrap:anywhere}
+  .result .row{justify-content:center}
+  .opt{display:flex;align-items:center;gap:10px;border-top:1px solid var(--edge,rgba(0,255,110,.28));padding:2px 0}
+  .opt i{width:12px;height:12px;border-radius:50%;flex:none}
+  .opt span{flex:1;overflow-wrap:anywhere;min-width:0}
+  #wname{width:100%;margin-bottom:8px}
+  .hist{color:var(--dim,#2a9d5a);line-height:1.8;overflow-wrap:anywhere}
+  @media (max-width:720px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<h1>DECISION WHEEL</h1>
+<div class="sub">HYPERSPACE // forge</div>
+
+<div class="row sets" id="sets"></div>
+<div class="cols">
+  <div>
+    <div class="wheelbox"><div class="pointer" id="pointer"></div><canvas id="wheel" width="920" height="920" role="img" aria-label="The wheel"></canvas></div>
+    <div class="spinrow"><button type="button" id="spin" class="go">SPIN</button></div>
+  </div>
+  <div>
+    <div class="panel result" id="result" role="status" hidden><span class="lbl">The wheel says</span><b id="winner"></b><div class="row"><button type="button" id="strike">TAKE IT OFF</button><button type="button" id="again">SPIN AGAIN</button></div></div>
+    <div class="panel">
+      <input id="wname" maxlength="40" aria-label="Name of this wheel">
+      <div class="row"><input id="add" class="grow" maxlength="40" placeholder="Add a choice" aria-label="Add a choice"><button type="button" id="addBtn">ADD</button></div>
+      <div id="opts" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:8px"><button type="button" id="delWheel">DELETE THIS WHEEL</button></div>
+    </div>
+    <div class="panel" id="histBox" hidden><h2>Last picks</h2><div class="hist" id="hist"></div></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // user text only ever goes in through textContent
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, cls, fn, label) => { const b = h("button", cls, text); b.type = "button"; if (label) b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; };
+  const num = (v, lo, hi, def) => { const n = Number(v); return v === "" || v == null || !isFinite(n) ? def : Math.min(hi, Math.max(lo, n)); };
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const clock = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = String(s % 60).padStart(2, "0"); return m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + ":" + r : String(m).padStart(2, "0") + ":" + r; };
+
+  // saving: nothing is written until the saved copy has been read
+  let ready = false, snapshot = () => null;
+  const save = () => { if (ready) forge.save(snapshot()); };
+  async function boot(apply) {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    apply(d && typeof d === "object" && d.v === 1 ? d : null);
+    ready = true; document.body.classList.add("ready");
+  }
+
+  // undo for anything that throws something away
+  const undos = [];
+  let toastTimer = 0;
+  function toastOff() { clearTimeout(toastTimer); const t = $("toast"); if (t) t.remove(); }
+  function undo() { const u = undos.pop(); toastOff(); if (u) { u(); save(); } }
+  function undoable(message, restore) {
+    undos.push(restore); if (undos.length > 20) undos.shift();
+    toastOff();
+    const t = h("div", "toast"); t.id = "toast"; t.setAttribute("role", "status");
+    t.append(h("span", "", message), btn("UNDO", "", undo));
+    document.body.appendChild(t);
+    toastTimer = setTimeout(toastOff, 9000);
+  }
+  let byMouse = false;
+  addEventListener("pointerdown", () => { byMouse = true; }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) byMouse = false; }, true);
+  const ownButton = (e) => !byMouse && e.target.tagName === "BUTTON";
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range";
+  // sound is made here, and only starts after a press
+  let AC = null;
+  function audio() { try { if (!AC) AC = new AudioContext(); if (AC.state === "suspended") AC.resume(); } catch (e) { AC = null; } return AC; }
+  function beep(freq, dur = 0.12, type = "sine", vol = 0.2, when = 0) {
+    const a = AC; if (!a) return;
+    const t = when || a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+
+const COLS = ["#00ff6e", "#00e5ff", "#ff4fd8", "#ffc400", "#a97bff", "#c8ff3d", "#ff7a3d", "#3d8bff"];
+  let wheels = [{ id: uid(), name: "Dinner tonight", items: ["Pizza", "Tacos", "Ramen", "Burgers", "Cook at home"] }], cur = 0, history = [];
+  let angle = 0, spinning = false, won = -1;
+  snapshot = () => ({ v: 1, wheels, cur, history });
+  const wheel = () => wheels[cur];
+  const colour = (i, n) => COLS[i === n - 1 && n > 1 && i % COLS.length === 0 ? 3 : i % COLS.length];
+
+  function paint() {
+    const cv = $("wheel"), g = cv.getContext("2d"), R = cv.width / 2, items = wheel().items, n = items.length;
+    const style = getComputedStyle(document.documentElement);
+    const bg = style.getPropertyValue("--bg").trim() || "#000400", fg = style.getPropertyValue("--fg").trim() || "#9dffb8";
+    g.clearRect(0, 0, cv.width, cv.height);
+    g.save(); g.translate(R, R);
+    if (!n) {
+      g.strokeStyle = fg; g.setLineDash([18, 18]); g.lineWidth = 4; g.beginPath(); g.arc(0, 0, R - 12, 0, 7); g.stroke();
+      g.fillStyle = fg; g.textAlign = "center"; g.font = "40px monospace"; g.fillText("Add some choices", 0, 12); g.restore(); return;
+    }
+    g.rotate(angle);
+    const arc = (Math.PI * 2) / n;
+    items.forEach((text, i) => {
+      g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R - 10, i * arc, (i + 1) * arc); g.closePath();
+      g.fillStyle = colour(i, n); g.globalAlpha = won >= 0 && won !== i ? 0.28 : 1; g.fill();
+      g.lineWidth = 6; g.strokeStyle = bg; g.stroke();
+      g.save(); g.rotate((i + 0.5) * arc);
+      g.fillStyle = "#001006"; g.textAlign = "right"; g.textBaseline = "middle";
+      const size = Math.max(22, Math.min(46, 420 / Math.max(6, n)));
+      g.font = "bold " + size + "px monospace";
+      let t = text; while (t.length > 1 && g.measureText(t).width > R * 0.66) t = t.slice(0, -1);
+      g.fillText(t === text ? t : t.slice(0, -1) + "…", R - 38, 0);
+      g.restore();
+    });
+    g.globalAlpha = 1;
+    g.beginPath(); g.arc(0, 0, R * 0.13, 0, 7); g.fillStyle = bg; g.fill(); g.lineWidth = 8; g.strokeStyle = fg; g.stroke();
+    g.restore();
+  }
+  function random() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
+  function spin() {
+    const items = wheel().items, n = items.length;
+    if (spinning || n < 2) return;
+    audio(); toastOff(); undos.length = 0;
+    spinning = true; won = -1; $("result").hidden = true; drawControls();
+    const win = Math.floor(random() * n), arc = (Math.PI * 2) / n;
+    // the pointer is at the top (-90 degrees): turn until a spot inside the winner sits under it
+    const target = -Math.PI / 2 - (win + 0.15 + random() * 0.7) * arc;
+    const turn = Math.PI * 2, from = angle % turn;
+    const to = from + turn * 5 + ((((target - from) % turn) + turn) % turn);
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ms = calm ? 200 : 4200, t0 = performance.now();
+    let lastSlice = -1;
+    const step = () => {
+      const p = Math.min(1, (performance.now() - t0) / ms);
+      angle = from + (to - from) * (1 - Math.pow(1 - p, 4));
+      const slice = Math.floor((((-Math.PI / 2 - angle) % turn) + turn) % turn / arc);
+      if (slice !== lastSlice) {
+        lastSlice = slice; beep(1200, 0.03, "square", 0.08);
+        $("pointer").classList.add("tick"); setTimeout(() => $("pointer").classList.remove("tick"), 45);
+      }
+      paint();
+      if (p < 1) setTimeout(step, 16); else land(win);
+    };
+    step();
+  }
+  function land(win) {
+    spinning = false; won = win;
+    const text = wheel().items[win];
+    history.unshift(text); history = history.slice(0, 10);
+    $("winner").textContent = text; $("result").hidden = false;
+    [523, 659, 784].forEach((f, i) => beep(f, 0.25, "triangle", 0.18, AC ? AC.currentTime + i * 0.09 : 0));
+    paint(); drawControls(); save();
+  }
+  function drawControls() {
+    const w = wheel();
+    $("sets").replaceChildren(...wheels.map((x, i) => btn(x.name || "Wheel", i === cur ? "on" : "", () => { if (spinning) return; cur = i; reset(); save(); })),
+      btn("+ NEW", "", () => { if (spinning || wheels.length >= 12) return; wheels.push({ id: uid(), name: "New wheel", items: [] }); cur = wheels.length - 1; reset(); save(); $("add").focus(); }, "New wheel"));
+    if (document.activeElement !== $("wname")) $("wname").value = w.name;
+    $("opts").replaceChildren(...(w.items.length ? w.items.map((text, i) => {
+      const row = h("div", "opt"), dot = h("i"); dot.style.background = colour(i, w.items.length);
+      row.append(dot, h("span", "", text), btn("✕", "x", () => removeItem(i), "Remove " + text));
+      return row;
+    }) : [h("div", "empty", "No choices yet. Add two or more.")]));
+    $("spin").disabled = spinning || w.items.length < 2;
+    $("spin").textContent = spinning ? "SPINNING" : "SPIN";
+    $("delWheel").disabled = spinning || wheels.length < 2;
+    $("histBox").hidden = !history.length; $("hist").textContent = history.join(" · ");
+  }
+  function reset() { won = -1; $("result").hidden = true; drawControls(); paint(); }
+  function removeItem(i) {
+    if (spinning) return;
+    const w = wheel(), [text] = w.items.splice(i, 1);
+    reset(); save();
+    undoable("Took off one choice.", () => { w.items.splice(i, 0, text); reset(); });
+  }
+  function add() {
+    const more = $("add").value.split(",").map((x) => x.trim()).filter(Boolean);
+    if (!more.length || spinning) return;
+    wheel().items = wheel().items.concat(more).slice(0, 24); $("add").value = ""; reset(); save();
+  }
+  $("addBtn").addEventListener("click", add);
+  $("add").addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+  $("wname").addEventListener("input", () => { wheel().name = $("wname").value; drawControls(); save(); });
+  $("spin").addEventListener("click", spin);
+  $("wheel").addEventListener("click", spin);
+  $("again").addEventListener("click", spin);
+  $("strike").addEventListener("click", () => { if (won >= 0) removeItem(won); });
+  $("delWheel").addEventListener("click", () => {
+    if (wheels.length < 2) return;
+    const i = cur, [old] = wheels.splice(i, 1); cur = Math.max(0, i - 1); reset(); save();
+    undoable("Wheel deleted.", () => { wheels.splice(i, 0, old); cur = i; reset(); });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.key === "z" && !typing(e)) { e.preventDefault(); undo(); return; }
+    if (e.key === " " && e.target === document.body) { e.preventDefault(); spin(); }
+  });
+  forge.onTheme(() => { if (ready) paint(); });
+
+  boot((d) => {
+    if (d) {
+      const w = list(d.wheels, 12).filter((x) => x && Array.isArray(x.items)).map((x) => ({ id: str(x.id, 12) || uid(), name: str(x.name, 40), items: x.items.filter((t) => typeof t === "string").slice(0, 24).map((t) => t.slice(0, 40)) }));
+      if (w.length) wheels = w;
+      cur = Math.round(num(d.cur, 0, wheels.length - 1, 0)); history = list(d.history, 10).filter((t) => typeof t === "string");
+    }
+    reset();
+  });
+})();
+</script>
+</body>
+</html>

@@ -104,7 +104,7 @@ HS.liteSet = async (mode) => { // shared with Settings: going into or out of LIT
   applyLite(s);
   if (s.restart) {
     const into = mode === 'lite';
-    if (confirm(into ? 'LITE turns off MUSIC, VJ, GAMING, CLAUDE, the side dock, the mascot and the effects to save memory.\nNOTES, LISTS, OPERATIONS, FANS, HARDWARE and SETTINGS keep working.\n\nRestart HYPERSPACE now? (about 5 seconds)' : 'Bring everything back? HYPERSPACE restarts (about 5 seconds).')) {
+    if (confirm(into ? 'LITE turns off MUSIC, VISUALS, GAMING, CLAUDE, the side dock, the mascot and the effects to save memory.\nNOTES, LISTS, OPERATIONS, FANS, HARDWARE and SETTINGS keep working.\n\nRestart HYPERSPACE now? (about 5 seconds)' : 'Bring everything back? HYPERSPACE restarts (about 5 seconds).')) {
       toast(into ? 'RESTARTING IN LITE…' : 'RESTARTING WITH EVERYTHING ON…');
       call('liteRestart').catch(() => {});
     } else toast('SAVED · IT TAKES EFFECT NEXT TIME HYPERSPACE STARTS');
@@ -115,7 +115,7 @@ $('#lite-btn').addEventListener('click', async () => {
   // In LITE this button used to only jump to Settings, which read as "the button does nothing" (2026-11-23).
   // Now one click offers the way out: NORMAL keeps every feature with the looks still off (light on the laptop).
   if (HS.minimal || HS.lite?.mode === 'lite') {
-    if (!confirm('Leave LITE?\n\nHYPERSPACE restarts in NORMAL: MUSIC, VJ, GAMING, CLAUDE and the side dock come back, the looks stay calm.\n(EXTRA and AUTO are in Settings > DISPLAY > LOOKS LEVEL.)\n\nRestart now? (about 5 seconds)')) {
+    if (!confirm('Leave LITE?\n\nHYPERSPACE restarts in NORMAL: MUSIC, VISUALS, GAMING, CLAUDE and the side dock come back, the looks stay calm.\n(EXTRA and AUTO are in Settings > DISPLAY > LOOKS LEVEL.)\n\nRestart now? (about 5 seconds)')) {
       showView('settings'); setTimeout(() => $('#sg-lite')?.scrollIntoView({ block: 'center' }), 200); return;
     }
     await call('liteSet', { mode: 'normal' });
@@ -137,17 +137,20 @@ call('liteGet').then(applyLite).catch(() => {});
 
 // ---------------- navigation ----------------
 function showView(name) {
-  if (HS.minimal && LITE_OFF_VIEWS.includes(name)) { toast('THAT PART IS OFF IN LITE · SETTINGS > DISPLAY > LOOKS LEVEL BRINGS IT BACK'); name = 'nexus'; }
+  let swapped = false; // true when this page isn't available right now (LITE, module not loaded): the saved last page / tabs must not be overwritten by the stand-in
+  if (HS.minimal && LITE_OFF_VIEWS.includes(name)) { swapped = true; toast('THAT PART IS OFF IN LITE · SETTINGS > DISPLAY > LOOKS LEVEL BRINGS IT BACK'); name = 'nexus'; }
   if (name === 'vj') { name = 'crate'; HS.crateSection = 'vj'; } // VJ lives inside CRATE now (CRATE > VJ)
   if (name === 'afterburner') name = 'nexus'; // HARDWARE (fans, temps, power) lives inside OPERATIONS now
-  if (!document.getElementById(`view-${name}`)) name = 'nexus'; // a page that isn't there (e.g. its module isn't installed): never a blank screen
+  if (!document.getElementById(`view-${name}`)) { name = 'nexus'; swapped = true; } // a page that isn't there (e.g. its module isn't installed): never a blank screen
   $$('.nav').forEach((x) => x.classList.toggle('active', x.dataset.view === name));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === `view-${name}`));
   FX.setSealed($(`#view-${name} .sealed-canvas`) || null);
   document.body.classList.toggle('vj-mode', name === 'crate' && HS.crateSection === 'vj'); // the VJ stage covers the background: don't draw it
   HS.view = name;
+  HS.swapped = swapped;
   HS.viewListeners.forEach((fn) => fn(name));
-  if (!HS.solo) try { localStorage.setItem('view', name); } catch {}
+  HS.swapped = false;
+  if (!HS.solo && !swapped) try { localStorage.setItem('view', name); } catch {}
 }
 $$('.nav').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
 // double-click the HYPERSPACE title: no intro, straight to the main view
@@ -238,7 +241,7 @@ async function tickPerf() {
     $('#sb-self').textContent = p.selfGpu != null ? `◈ SELF GPU ${Math.round(p.selfGpu)}%` : '';
     $('#sb-uptime').textContent = `uptime ${fmtUptime(p.uptime)}`;
     $('#sb-drives').textContent = p.drives.map((d) => `${d.mount} ${fmtBytes(d.size - d.used)} free`).join(' · ');
-    $('#sb-batt').textContent = p.battery ? `⚡ ${p.battery.pct}%${p.battery.charging ? ' charging' : ''}` : '';
+    $('#sb-batt').textContent = p.battery ? `battery ${p.battery.pct}%${p.battery.charging ? ' charging' : ''}` : '';
   } catch (e) { console.error(e); }
   setTimeout(tickPerf, hs.remote ? 2000 : 1000);
 }
@@ -425,11 +428,11 @@ $('#group-btn').addEventListener('click', () => {
 async function tickProcsOnce() {
   try {
     // the GPU columns cost the core the most: only while the task list is on screen
-    const r = await call('procs', { gpu: HS.view === 'nexus' });
+    const r = await call('procs', { gpu: HS.view === 'nexus' && (!window.hsBoard || hsBoard.needsGpu()) });
     procs = r.list;
     HS.data.procs = procs;
     $('#proc-count').textContent = `${r.total} beings`;
-    if (HS.view === 'nexus') renderProcs();
+    if (HS.view === 'nexus' && $('#proc-body').offsetParent) renderProcs();
     const top = [...procs].filter((p) => !/^(System Idle Process|Idle)$/i.test(p.name))
       .sort((a, b) => b.cpu - a.cpu).slice(0, 7).map((p) => ({ name: p.name.replace(/\.exe$/i, ''), cpu: p.cpu }));
     FX.setEntities(top);

@@ -257,17 +257,18 @@ module.exports.attach = ({ local, dataDir, broadcast, safeStorage, dialog, getWi
     const { blocks, names } = attachBlocks(o.attachments);
     conv.messages.push({ role: 'user', content: [...blocks, { type: 'text', text: clip(o.text, 200000) }] });
     if (names.length) emit(key, { t: 'sys', text: 'Attached: ' + names.join(', ') });
+    const bare = o.bare && typeof o.bare.system === 'string' && o.bare.system ? o.bare : null; // FORGE: its own prompt and NO tools at all (no web, no project files, no app tools)
     const tools = [];
-    if (settings.web && PRICES[model].web) tools.push({ type: 'web_search_20260209', name: 'web_search', max_uses: 5 }, { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 5 });
-    if (proj) tools.push(...TOOLS);
-    const appTools = cleanAppTools(o.appTools), appNames = new Set(appTools.map((t) => t.name));
+    if (!bare && settings.web && PRICES[model].web) tools.push({ type: 'web_search_20260209', name: 'web_search', max_uses: 5 }, { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 5 });
+    if (proj && !bare) tools.push(...TOOLS);
+    const appTools = bare ? [] : cleanAppTools(o.appTools), appNames = new Set(appTools.map((t) => t.name));
     tools.push(...appTools);
     const t0 = Date.now(); let cost = 0, tokIn = 0, tokOut = 0, rounds = 0, finalText = '';
     const useFallback = model !== 'claude-haiku-5-5';
     for (;;) {
       if (st.stopped) break;
       const params = {
-        model, max_tokens: 32000, system: systemPrompt(proj, appTools), messages: conv.messages,
+        model, max_tokens: 32000, system: bare ? clip(bare.system, 20000) : systemPrompt(proj, appTools), messages: conv.messages,
         thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort },
         cache_control: { type: 'ephemeral' },
         ...(tools.length ? { tools } : {}),

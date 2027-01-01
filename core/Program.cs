@@ -18,7 +18,8 @@ public static class Program
 
     public static bool Elevated { get; private set; }
     public static void ForceElevated() => Elevated = true; // `--regulator-test` only: fake hardware, nothing real is touched
-    public static void CheckElevated() => Elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+    public static bool IsAdmin() => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+    public static void CheckElevated() => Elevated = IsAdmin();
 
     // `--dpapi protect|unprotect <file>`: base64 on stdin / stdout, sealed to this Windows account with DPAPI.
     // NOTES keeps its laptop copy of the notes key this way too: Electron's own safeStorage key changed in the
@@ -49,15 +50,23 @@ public static class Program
         if (args.Contains("--spout")) return SpoutHost.Run(args);
         if (args.Contains("--spout-probe")) return SpoutHost.Probe(args);
         if (args.Contains("--wallpaper")) return Wallpaper.Run(args);
+        if (args.Contains("--diskscan")) return DiskScan.Run(args);
+        if (args.Contains("--diskmove")) return DiskMove.Run();
         if (args.Contains("--regulator-install") || args.Contains("--regulator-remove")) return Regulator.Cli(args);
         if (args.Contains("--regulator-stop")) return Regulator.Stop(args.Contains("--uninstall"), args.Contains("--test"));
         if (args.Contains("--regulator-handover-test")) return Regulator.HandOverTest(args);
         if (args.Contains("--regulator")) return Regulator.Run(args);
+        if (args.Contains("--fan-guard")) return FanGuard.Run(args);
+        if (args.Contains("--fan-core-test")) return FanSim.CoreTest(args);
+        if (args.Contains("--fan-selftest")) return FanSim.SelfTest();
+        if (args.Contains("--fan-sim-freeze")) return FanSim.Freeze(args);
+        if (args.Contains("--fan-sim-endsession")) return FanSim.EndSession();
         if (args.Contains("--keyagent-stop")) return KeyAgent.Stop();
         if (args.Contains("--keyagent-selftest")) return KeyAgent.SelfTest();
         if (args.Contains("--open-nitrosense")) return KeyAgent.OpenNitroSense(); // pass note first, so the helper leaves this one open
         if (args.Contains("--keyagent")) return KeyAgent.Run(args);
         if (args.Contains("--library")) return Library.Cli(args);
+        if (args.Contains("--lib-serve")) return Library.Serve();
         if (args.Contains("--fan-cal")) return FanCal.Run(args);
         if (args.Contains("--analyze-serve")) return Analyze.Serve();
         if (args.Contains("--analyze")) return Analyze.Run(args);
@@ -72,6 +81,11 @@ public static class Program
         if (args.Contains("--drops-eval")) return DropModel.Eval(args);
         if (args.Contains("--make-certs")) return PhoneCerts.Run(args);
         if (args.Contains("--onenote-convert")) return OneNoteExport.Run(args);
+        if (args.Contains("--watch-ble-selftest")) return WatchBle.SelfTest(args);
+        if (args.Contains("--watch-cable-selftest")) return WatchCable.SelfTest();
+        if (args.Contains("--app-link-selftest")) return AppLink.SelfTest();
+        if (args.Contains("--watch-cable-check")) { Console.WriteLine($"{WatchCable.FindPorts().Count} of USB 303A:1001 plugged in"); return 0; } // opens nothing
+        if (args.Contains("--watch-ble-check")) return WatchBle.Check();
         string port = null, token = null, connFile = null, app = null;
         for (int i = 0; i < args.Length - 1; i++)
         {
@@ -99,11 +113,11 @@ public static class Program
         // started by the silent-admin task from a file anything could have written: only talk to HYPERSPACE itself
         if (connFile != null && !TaskSetup.PeerIsApp(int.Parse(port), app)) return 4;
 
-        // Crash, Ctrl+C or any exit: fans go back to the firmware first (taskkill /F can't be caught: see Fans.StartupCheck).
+        // Crash, Ctrl+C or any exit: fans go back to the firmware first (taskkill /F can't be caught: see core/FanGuard.cs).
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { Log.W("FATAL " + e.ExceptionObject); _hub?.HandFansBack(); };
         AppDomain.CurrentDomain.ProcessExit += (_, _) => _hub?.HandFansBack();
         try { Console.CancelKeyPress += (_, _) => _hub?.HandFansBack(); } catch { }
-        Elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
+        CheckElevated();
         Log.W($"start elevated={Elevated} port={port} via={(connFile != null ? "silent-admin task" : "app launch")}");
 
         using var client = new TcpClient();
@@ -112,48 +126,15 @@ public static class Program
         var stream = client.GetStream();
         _out = new StreamWriter(stream, new UTF8Encoding(false)) { NewLine = "\n" };
         // user: on a standard account the admin prompt runs the core as the admin account, whose HKCU isn't yours
-        Send(new { hello = token, elevated = Elevated, pid = Environment.ProcessId, version = 3, path = Environment.ProcessPath, hash = TaskSetup.SelfHash(), user = Environment.UserName });
+        // Hello first, before anything slow: an app that hears nothing for 10 s starts a second copy. The fingerprint of this file (170 MB to
+        // read, seconds on a busy laptop) follows by itself as "core.hash"; hashLater tells the app to wait for it before it trusts this copy.
+        Send(new { hello = token, elevated = Elevated, pid = Environment.ProcessId, version = 4, path = Environment.ProcessPath, hashLater = true, user = Environment.UserName });
+        new Thread(() => Event("core.hash", new { hash = TaskSetup.SelfHash() })) { IsBackground = true, Name = "hash", Priority = ThreadPriority.BelowNormal }.Start();
 
-        var hub = new Hub();
-        _hub = hub;
-        hub.Start();
         using var reader = new StreamReader(stream, new UTF8Encoding(false));
-        try
-        {
-            string line;
-            while ((line = reader.ReadLine()) != null)
-            {
-                var l = line;
-                ThreadPool.QueueUserWorkItem(_ => Handle(hub, l));
-            }
-        }
-        catch (IOException) { }
-        catch (Exception e) { Log.W("read loop: " + e); }
-
-        // App went away: put the hardware back in a safe state before exiting.
-        hub.Shutdown();
+        new AppLink { Make = () => new RealHub(new Hub()), Built = h => _hub = ((RealHub)h).Hub, Send = Send, Elevated = Elevated }.Serve(reader);
         Log.W("exit");
         return 0;
-    }
-
-    static async void Handle(Hub hub, string line)
-    {
-        JsonNode msg;
-        try { msg = JsonNode.Parse(line); } catch { return; }
-        int id = 0;
-        try { id = msg?["id"]?.GetValue<int>() ?? 0; } catch { }
-        var cmd = (string)msg?["cmd"];
-        var a = msg?["args"] as JsonObject ?? new JsonObject();
-        try
-        {
-            var data = await hub.Dispatch(cmd, a);
-            Send(new { id, ok = true, data });
-        }
-        catch (Exception e)
-        {
-            Log.W($"{cmd}: {e}");
-            Send(new { id, ok = false, error = e.Message });
-        }
     }
 
     public static void Send(object o)
@@ -199,8 +180,10 @@ public static class Log
     static readonly string PathName = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HYPERSPACE", "core.log");
 
+    public static bool Off; // self-tests: the log is the real app's
     public static void W(string s)
     {
+        if (Off) return;
         lock (L)
         {
             try

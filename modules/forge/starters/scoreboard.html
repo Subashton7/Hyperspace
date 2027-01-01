@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PARTY SCOREBOARD</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:1100px;margin:0 auto;padding:16px 14px 40px}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:17px;letter-spacing:.32em;margin:0;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  .sub{color:var(--dim,#2a9d5a);font-size:11px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:6px;padding:12px}
+  input{min-height:44px;background:transparent;color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:4px;padding:6px 10px;font:inherit}
+  input:focus,button:focus-visible{outline:none;border-color:var(--accent,#00ff6e);box-shadow:0 0 8px var(--accent,#00ff6e)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:4px;padding:6px 12px;font:inherit;font-size:12px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.armed{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  button.on{background:var(--accent,#00ff6e);color:var(--bg,#000400)}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .bar .round{font-family:var(--display,Orbitron,Consolas,sans-serif);letter-spacing:.2em;font-size:15px;padding:0 10px}
+  .bar .sp{flex:1}
+  .step{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .step input{width:70px;text-align:center}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+  .card{display:flex;flex-direction:column;gap:8px;text-align:center}
+  .card.lead{border-color:var(--accent,#00ff6e);box-shadow:0 0 18px var(--edge,rgba(0,255,110,.28))}
+  .card .top{display:flex;gap:6px;align-items:center}
+  .card .nm{flex:1;min-width:0;text-align:center;font-size:16px;color:var(--accent,#00ff6e);letter-spacing:.08em}
+  .rank{font-size:10px;letter-spacing:.2em;color:var(--dim,#2a9d5a);min-height:14px}
+  .lead .rank{color:var(--warn,#ffc400)}
+  .score{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:64px;line-height:1.1;color:var(--accent,#00ff6e);text-shadow:0 0 16px var(--accent,#00ff6e);overflow-wrap:anywhere}
+  .score.neg{color:var(--bad,#ff2d55);text-shadow:none}
+  .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .btns button{padding:6px 2px;font-size:15px;letter-spacing:0}
+  .btns .big{font-size:20px}
+  .x{min-width:44px;padding:0}
+  .foot{margin-top:18px;display:flex;gap:8px;justify-content:flex-end}
+  @keyframes pop{0%{transform:scale(1.12)}100%{transform:scale(1)}}
+  .score.pop{animation:pop .18s ease-out}
+  @media (prefers-reduced-motion:reduce){.score.pop{animation:none}}
+</style>
+</head>
+<body>
+<h1>PARTY SCOREBOARD</h1>
+<div class="sub">HYPERSPACE // forge // 2 to 8 players</div>
+
+<div class="bar">
+  <button id="rm" aria-label="Previous round">&minus;</button>
+  <span class="round" id="round">ROUND 1</span>
+  <button id="rp" aria-label="Next round">NEXT ROUND +</button>
+  <span class="sp"></span>
+  <div class="step"><label for="custom">Custom step</label><input id="custom" type="number" value="10" step="1"></div>
+  <button id="sort" aria-pressed="false">RANK ORDER</button>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="foot">
+  <button id="addp">+ PLAYER</button>
+  <button id="newgame">NEW GAME</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  const MIN = 2, MAX = 8;
+
+  let players = [], round = 1, sortOn = false, nextId = 1, custom = 10;
+  const armed = {};
+
+  function defaults() { return [1, 2, 3].map((n) => ({ id: n, name: "Team " + n, score: 0 })); }
+  function save() { try { forge.save({ v: 1, players, round, sortOn, custom }); } catch (e) { /* ignore */ } }
+
+  function render(popId) {
+    const grid = $("grid"); grid.textContent = "";
+    $("round").textContent = "ROUND " + round;
+    $("sort").className = sortOn ? "on" : ""; $("sort").setAttribute("aria-pressed", String(sortOn));
+    $("addp").disabled = players.length >= MAX; $("addp").style.opacity = players.length >= MAX ? ".4" : "1";
+    const scores = players.map((p) => p.score), top = Math.max.apply(null, scores), low = Math.min.apply(null, scores);
+    const hasLeader = top !== low;      // nobody leads while everyone is level
+    const ranked = players.slice().sort((a, b) => b.score - a.score);
+    const rankOf = (p) => 1 + ranked.filter((q) => q.score > p.score).length;
+    (sortOn ? ranked : players).forEach((p) => {
+      const lead = hasLeader && p.score === top;
+      const card = el("div", "panel card" + (lead ? " lead" : ""));
+      const topRow = el("div", "top"), nm = el("input", "nm"); nm.value = p.name; nm.maxLength = 20; nm.setAttribute("aria-label", "Player name");
+      nm.addEventListener("input", () => { p.name = nm.value; save(); });
+      nm.addEventListener("keydown", (e) => { if (e.key === "Enter") nm.blur(); });
+      const del = el("button", "x" + (armed[p.id] ? " armed" : ""), armed[p.id] ? "SURE?" : "✕"); del.setAttribute("aria-label", "Remove player");
+      del.disabled = players.length <= MIN; del.style.opacity = del.disabled ? ".3" : "1";
+      del.addEventListener("click", () => {
+        if (armed[p.id]) { clearTimeout(armed[p.id]); delete armed[p.id]; players = players.filter((q) => q.id !== p.id); save(); }
+        else armed[p.id] = setTimeout(() => { delete armed[p.id]; render(); }, 2500);
+        render();
+      });
+      topRow.append(nm, del);
+      card.appendChild(topRow);
+      card.appendChild(el("div", "rank", lead ? "★ LEADING" : "#" + rankOf(p)));
+      const sc = el("div", "score" + (p.score < 0 ? " neg" : "") + (popId === p.id ? " pop" : ""), String(p.score));
+      sc.setAttribute("aria-live", "polite");
+      card.appendChild(sc);
+      const btns = el("div", "btns");
+      const step = () => Math.floor(Number($("custom").value)) || 1;
+      [["−1", () => -1], ["+1", () => 1], ["+5", () => 5], ["±", null]].forEach((def, i) => {
+        if (def[1]) { const b = el("button", i === 1 ? "big" : "", def[0]); b.addEventListener("click", () => bump(p, def[1]())); btns.appendChild(b); }
+        else {   // custom step: click adds the step; shift-click (or the minus pair below) subtracts
+          const b = el("button", "", "+N"); b.title = "Add the custom step"; b.addEventListener("click", () => bump(p, step())); btns.appendChild(b);
+        }
+      });
+      card.appendChild(btns);
+      const b2 = el("button", "", "−N (custom step)"); b2.style.fontSize = "10px";
+      b2.addEventListener("click", () => bump(p, -(Math.floor(Number($("custom").value)) || 1)));
+      card.appendChild(b2);
+      grid.appendChild(card);
+    });
+  }
+  function bump(p, n) { p.score += n; save(); render(p.id); }
+
+  $("rp").addEventListener("click", () => { round++; save(); render(); });
+  $("rm").addEventListener("click", () => { if (round > 1) round--; save(); render(); });
+  $("sort").addEventListener("click", () => { sortOn = !sortOn; save(); render(); });
+  $("custom").addEventListener("input", () => { custom = Math.floor(Number($("custom").value)) || 1; save(); });
+  $("addp").addEventListener("click", () => {
+    if (players.length >= MAX) return;
+    players.push({ id: nextId++, name: "Team " + (players.length + 1), score: 0 }); save(); render();
+  });
+
+  let nt = 0;
+  $("newgame").addEventListener("click", () => {
+    const b = $("newgame");
+    if (nt) { clearTimeout(nt); nt = 0; players.forEach((p) => { p.score = 0; }); round = 1; save(); render(); b.textContent = "NEW GAME"; b.className = ""; return; }
+    b.textContent = "SURE? SCORES TO 0"; b.className = "armed";
+    nt = setTimeout(() => { nt = 0; b.textContent = "NEW GAME"; b.className = ""; }, 3000);
+  });
+
+  async function start() {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    if (d && d.v === 1 && Array.isArray(d.players) && d.players.length >= MIN) {
+      players = d.players.slice(0, MAX).map((p, i) => ({ id: i + 1, name: String((p && p.name) || "Team " + (i + 1)).slice(0, 20), score: Math.trunc(Number(p && p.score)) || 0 }));
+      round = Math.max(1, Math.floor(Number(d.round)) || 1); sortOn = !!d.sortOn;
+      custom = Math.floor(Number(d.custom)) || 10;
+    } else players = defaults();
+    nextId = players.length + 1; $("custom").value = custom;
+    render();
+  }
+  start();
+})();
+</script>
+</body>
+</html>

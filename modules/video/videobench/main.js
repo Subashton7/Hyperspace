@@ -19,6 +19,10 @@ const MEDIA = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi', 'gif', 'mp3', 'm4a', '
 function register({ app, config, dialog, shell, win, snapshot, ffmpeg }) {
   const dir = () => (config.videobench && config.videobench.dir) || DEFAULT_DIR;
   let child = null, starting = null, lastError = '';
+  // most PCs never had the bench program: say so plainly, and never make its folders there
+  const here = () => fs.existsSync(path.join(dir(), 'server.js'));
+  const NOT_HERE = 'VIDEO BENCH needs a separate helper program that is not part of this HYPERSPACE. Nothing is broken, and there is nothing you need to fix. Everything else works without it.';
+  const need = () => { if (!here()) throw new Error(NOT_HERE); };
 
   const alive = () => new Promise((resolve) => {
     const req = http.get({ host: '127.0.0.1', port: PORT, path: '/api/files', timeout: 1500 }, (res) => { res.resume(); resolve(res.statusCode === 200); });
@@ -33,7 +37,7 @@ function register({ app, config, dialog, shell, win, snapshot, ffmpeg }) {
   async function ensureServer() {
     if (await alive()) return { ok: true, url: BASE };
     const js = path.join(dir(), 'server.js');
-    if (!fs.existsSync(js)) return { ok: false, msg: `VIDEO BENCH isn't in its folder any more (looked for ${js}).` };
+    if (!here()) return { ok: false, missing: true, msg: NOT_HERE };
     const node = nodeBin();
     if (!node) return { ok: false, msg: 'VIDEO BENCH needs Node.js, and it was not found on this PC. Install Node.js (nodejs.org, the LTS button), then press RETRY.' };
     if (!child) {
@@ -74,6 +78,7 @@ function register({ app, config, dialog, shell, win, snapshot, ffmpeg }) {
       return r;
     },
     videobenchAddFiles: async () => {
+      need();
       const r = await dialog.showOpenDialog(win(), { title: 'Add clips to VIDEO BENCH', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Video, GIF or audio', extensions: MEDIA }] });
       if (r.canceled) return [];
       const inDir = path.join(dir(), 'work', 'in'); fs.mkdirSync(inDir, { recursive: true });
@@ -87,6 +92,7 @@ function register({ app, config, dialog, shell, win, snapshot, ffmpeg }) {
       return added;
     },
     videobenchOpenFolder: async (which) => {
+      need();
       const p = path.join(dir(), 'work', which === 'in' ? 'in' : 'out'); fs.mkdirSync(p, { recursive: true });
       const e = await shell.openPath(p); if (e) throw new Error(e); return true;
     },

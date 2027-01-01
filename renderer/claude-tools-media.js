@@ -153,27 +153,27 @@
             show_presets: shows.map((p, i) => ({ slot: i + 1, name: p.name })), output_window: vjOutOpen ? 'open' : 'closed', screens: ds.map((d) => d.label),
             spout: spState, spout_fps: sp?.running ? sp.fps : undefined, live_wallpaper: wp ? (wp.enabled ? 'on' : 'off') : 'unknown' });
           const items = [
-            { label: 'VJ', value: visible ? 'On screen' : 'Not showing', sub: 'MUSIC > VJ', level: visible ? 'ok' : undefined },
+            { label: 'VISUALS', value: visible ? 'On screen' : 'Not showing', sub: 'MUSIC > VISUALS', level: visible ? 'ok' : undefined },
             { label: 'Look', value: look || '—', sub: `palette ${cfg.palette || 'matrix'}${cfg.auto ? ' · auto change on' : ''}` },
             { label: 'Show presets', value: String(shows.length), sub: shows.slice(0, 4).map((p, i) => `${i + 1}: ${p.name}`).join(', ') },
             { label: 'Output window', value: vjOutOpen ? 'Open' : 'Closed', sub: `${ds.length} screen${ds.length === 1 ? '' : 's'}`, level: vjOutOpen ? 'ok' : undefined },
             { label: 'Spout', value: !sp ? '?' : sp.enabled ? (sp.running ? 'Sending' : 'On') : 'Off', sub: sp?.error ? sp.error : sp?.enabled ? spState : '', level: sp?.error ? 'warn' : sp?.running ? 'ok' : undefined },
             { label: 'Live wallpaper', value: wp ? (wp.enabled ? 'On' : 'Off') : '?' },
           ];
-          return { text, card: { kind: 'stats', title: 'VJ', items } };
+          return { text, card: { kind: 'stats', title: 'VISUALS', items } };
         }
         case 'vj_scene': {
           const a = String(input.action || ''), A = HS.actions || {};
           if (!['next', 'random', 'recall'].includes(a)) throw new Error('action must be next, random or recall.');
           if (a === 'recall') {
             const shows = vjPresets(), slot = K.clamp(input.slot, 0, 99, 0);
-            if (!shows.length) throw new Error('There are no saved show presets yet (VJ CONTROL > SHOW PRESETS > SAVE).');
+            if (!shows.length) throw new Error('There are no saved show presets yet (VISUALS CONTROL > SHOW PRESETS > SAVE).');
             if (slot < 1 || slot > shows.length) throw new Error(`slot must be 1-${shows.length}.`);
-            if (!A.vjRecall) throw new Error('The VJ section is not loaded.');
+            if (!A.vjRecall) throw new Error('The VISUALS section is not loaded.');
             A.vjRecall(slot - 1); return `Loaded show preset ${slot}: ${shows[slot - 1].name}.`;
           }
           const f = a === 'next' ? A.vjNext : A.vjRandom;
-          if (!f) throw new Error('The VJ section is not loaded.');
+          if (!f) throw new Error('The VISUALS section is not loaded.');
           f();
           await new Promise((r) => setTimeout(r, 50));
           const look = (document.getElementById('vj-theme-name')?.textContent || '').trim();
@@ -212,7 +212,7 @@
           const s = `${n} song${n === 1 ? '' : 's'}`;
           return (i.mode === 'queue' ? `Add ${s} to the MUSIC queue` : `Play ${s} now in MUSIC (replaces the queue)`) + (first ? `, first: "${first}"` : '');
         }
-        case 'vj_scene': return i.action === 'recall' ? `Load VJ show preset ${i.slot}${vjPresets()[i.slot - 1] ? ` (${vjPresets()[i.slot - 1].name})` : ''}` : i.action === 'random' ? 'Switch the VJ to a random look' : 'Switch the VJ to the next theme';
+        case 'vj_scene': return i.action === 'recall' ? `Load VISUALS show preset ${i.slot}${vjPresets()[i.slot - 1] ? ` (${vjPresets()[i.slot - 1].name})` : ''}` : i.action === 'random' ? 'Switch the VJ to a random look' : 'Switch the VJ to the next theme';
         case 'media_control': return { play_pause: 'Play / pause the media app (Spotify, browser...)', next: 'Next track in the media app', previous: 'Previous track in the media app' }[i.action] || 'Control the media app';
       }
       return name;

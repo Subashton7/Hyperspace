@@ -109,9 +109,9 @@ static class FanHealth
                     cpu.Add(cs / n); gpu.Add(gs / n);
                 }
             }
-            finally // always back to the laptop's own control (a second try if the first is refused)
+            finally // always back to the laptop's own control
             {
-                if (!acer.SetFanBehavior(Acer.FanAuto, Acer.FanAuto)) { Thread.Sleep(300); acer.SetFanBehavior(Acer.FanAuto, Acer.FanAuto); }
+                FanSafe.ToFirmware(acer, log); // (read back, several tries)
             }
             if (why != null) return Stopped(dir, j, "stopped early: " + why, log);
 

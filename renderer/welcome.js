@@ -16,14 +16,20 @@
   const $1 = (s, r) => (r || document).querySelector(s);
 
   // ---- existing-user evidence, read NOW (this script loads before app.js, which writes 'view' on its own) ----
-  const EVIDENCE = ['view', 'hs-last-version', 'intro', 'hs-eggs', 'hs-twr-cfg', 'hs-clickfx', 'welcomed', 'navOrder', 'thermal', 'settingsTab', 'hs-twr'];
+  // (RED PILL START, 2026-12-06: 'intro' is no longer evidence. intro.js loads first and writes it on EVERY profile without
+  // 'intro-off-1122', so a brand-new install always looked like an existing one and never saw a first-run screen.
+  // A non-empty ui-state file (menu order / open tabs, read at preload) counts instead: it survives a wiped localStorage.)
+  const EVIDENCE = ['view', 'hs-last-version', 'hs-eggs', 'hs-twr-cfg', 'hs-clickfx', 'welcomed', 'navOrder', 'thermal', 'settingsTab', 'hs-twr'];
   const isDone = ls.get('hs-welcome-done') === '1';
-  const existing = EVIDENCE.some((k) => ls.get(k) != null);
+  const uiHas = (() => { try { return !!(window.hs && hs.uiState && Object.keys(hs.uiState).length); } catch { return false; } })();
+  const existing = EVIDENCE.some((k) => ls.get(k) != null) || uiHas;
   const testRun = qs.has('intro'); // dev snapshot runs pass ?intro: never pop the quiz over them
   const auto = !isDone && !existing && !testRun;
   if (!isDone && existing && !testRun) ls.set('hs-welcome-done', '1');
   // first-run stamp for the tips (rabbit.js): a brand-new install gets "now"; an existing install gets 0, which means "never auto-show tips"
-  if (ls.get('hs-first-run') == null) ls.set('hs-first-run', (existing || testRun) ? '0' : String(Date.now()));
+  // (RED PILL START: a new install is shown the film instead, so the tips tutorial must not start right behind it: stamp 0 = "never auto".
+  //  It is still one click away in Settings > ABOUT > TIPS TUTORIAL. Put String(Date.now()) back to have both.)
+  if (ls.get('hs-first-run') == null) ls.set('hs-first-run', '0');
   if (auto) ls.set('welcomed', '1'); // the older one-card welcome stays quiet; this replaces it
 
   // ---- sidebar tiles ----
@@ -79,13 +85,14 @@
     });
     T('accent', () => { if (window.setAccent && window.accentName && accentName(HS.config && HS.config.look) !== a.accent && a.accent !== 'custom') setAccent(a.accent); else return false; });
     T('tiles', () => {
+      if (!a.uses.length) return false; // only ever from a caller that passes `uses`; the quiz no longer asks, so it leaves the deck alone
       let hide = [], show = [];
       if (a.uses.length) hide = Object.keys(TILE_USE).filter((v) => !TILE_USE[v].some((u) => a.uses.includes(u)));
             ls.set('hs-nav-hidden', JSON.stringify(hide)); ls.set('hs-nav-shown', JSON.stringify(show)); ls.set('hs-gaming-tab', a.uses.includes('gaming') ? '1' : '0');
       document.querySelectorAll('.side > .nav').forEach((b) => { if (hide.includes(b.dataset.view)) b.classList.add('hidden'); else if (TILE_USE[b.dataset.view]) b.classList.remove('hidden'); if (b.dataset.view === 'games') b.classList.add('hidden'); });
       applyTiles();
     });
-    T('start', () => { const f = a.uses.find((u) => START[u]); if (f) ls.set('view', START[f]); });
+    T('start', () => { const f = a.uses.find((u) => START[u]); if (!f) return false; ls.set('view', START[f]); });
     T('eggs', () => {
       ls.set('hs-eggs', a.surprises === 'hide' ? 'off' : 'on');
       if (window.hsEggs && typeof hsEggs.setEnabled === 'function') hsEggs.setEnabled(a.surprises !== 'hide');
@@ -139,11 +146,12 @@
     surprises: [['hide', '∅', 'HIDE THEM', 'Switch hidden extras off'], ['find', '?', 'LET ME FIND THEM', 'Say nothing. Surprise me.'], ['tell', 'i', 'TELL ME ABOUT THEM', 'Show the secrets list in Settings'], ['meet', '☺', 'MEET THE WHITE RABBIT', 'Wake the helper now. Optional.']],
   };
   const T2 = { serious: { find: 'DEFAULT', tell: 'SHOW THE LIST' }, playful: {} }; // reserved for wording tweaks
-  const STEPS = ['vibe', 'uses', 'anim', 'sound', 'help', 'dock', 'accent', 'surprises'];
+  // (2026-12-06: the 'uses' question is gone: RED PILL START builds the deck from the scan and 3 taps, and a quiz run must never overwrite it)
+  const STEPS = ['vibe', 'anim', 'sound', 'help', 'dock', 'accent', 'surprises'];
 
   let root = null, st = null;
   function fillFrom(cur) {
-    const a = norm(cur);
+    const a = norm(cur); a.uses = [];
     try { const l = HS.config && HS.config.look; if (window.accentName) a.accent = accentName(l); } catch {}
     const i = ls.get('intro'); if (cur && i) { a.sound = i === 'silent' ? 'silent' : a.sound; if (i === 'off') a.anim = 'minimal'; }
     return a;
@@ -238,7 +246,6 @@
   function summary(a) {
     const lab = (k, id) => (OPT[k].find((x) => x[0] === id) || [])[2] || id;
     const rows = [['VIBE', lab('vibe', a.vibe)]];
-    rows.push(['USES', a.uses.length ? a.uses.map((u) => lab('uses', u)).join(', ') : 'EVERYTHING (nothing hidden)']);
     rows.push(['ANIMATION', lab('anim', a.anim) + (a.anim === 'minimal' ? ' (FX off, click effects off, no intro)' : a.anim === 'full' ? ' (FX high, big click bursts)' : ' (FX high, click effects normal)')]);
     if (a.anim !== 'minimal') rows.push(['STARTUP SOUND', lab('sound', a.sound)]);
     rows.push(['TIPS AND ALERTS', lab('help', a.help)]);
@@ -284,17 +291,36 @@
 
   window.hsWelcome = { open, apply: (a, o) => apply(a, o) };
 
+  // ---- RED PILL START (renderer/redpill.js + redpill.css): the first-run film. Only this small gate loads at startup; the
+  // film's own files are added on first use. It replaces the quiz for a brand-new user (never both); the quiz stays in
+  // Settings > ABOUT as the optional detailed one. A missing or failing film falls back to the quiz. ----
+  let rpLoad = null;
+  const rpImpl = () => rpLoad || (rpLoad = new Promise((res, rej) => {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'redpill.css'; document.head.appendChild(l);
+    const sc = document.createElement('script'); sc.src = 'redpill.js'; sc.onload = () => (window.hsRedPillImpl ? res(window.hsRedPillImpl) : rej(new Error('redpill'))); sc.onerror = () => rej(new Error('redpill')); document.body.appendChild(sc);
+  }));
+  window.hsRedPill = {
+    open: (o) => rpImpl().then((i) => i.open(o)),
+    settingsUi: (el) => rpImpl().then((i) => i.settingsUi(el)).catch(() => {}),
+    hasUndo: () => ls.get('hs-redpill-undo') != null,
+    undo: () => rpImpl().then((i) => i.undo()),
+  };
+
   // ---- first run: wait for the intro to finish, then show the card ----
   if (auto) {
+    // a plain black cover from the first moment, so a new user never sees the app flash up before the film (removed when the film or the quiz opens)
+    const cover = document.createElement('div'); cover.id = 'rp-cover'; cover.style.cssText = 'position:fixed;inset:0;z-index:99998;background:#000'; document.body.appendChild(cover);
+    const uncover = () => setTimeout(() => cover.remove(), 50);
     const t0 = Date.now();
     const tick = () => {
       if (root) return;
       const booting = document.body && document.body.classList.contains('booting');
-      if ((!booting && Date.now() - t0 > 2500) || Date.now() - t0 > 30000) {
-        if (window.HS && HS.solo) return;
-        open();
-      } else setTimeout(tick, 600);
+      // wait for the whole page (module tabs are added by addons.js, which loads after this file)
+      if ((!booting && document.readyState === 'complete' && Date.now() - t0 > 300) || Date.now() - t0 > 30000) {
+        if (window.HS && HS.solo) { cover.remove(); return; }
+        window.hsRedPill.open().then(uncover, () => { open(); uncover(); }); // the film, or the quiz if the film could not load
+      } else setTimeout(tick, 200);
     };
-    setTimeout(tick, 1500);
+    setTimeout(tick, 200);
   }
 })();

@@ -1,0 +1,46 @@
+{
+  "id": "guitar",
+  "label": "GUITAR",
+  "version": "1.0.0",
+  "needsCore": ">=0.33.0",
+  "status": "built",
+  "description": "GUITAR: a friendly guitar teacher. A few first-run questions build a lesson path and a three-month goal. Songs: chord sheets with one \"how close to the recording\" slider (easiest shapes with a capo up to exactly as written). Find tabs: searches tab sites (or paste any tab). Practice: metronome, one-minute chord changes, strumming patterns, scale map. Tuner: microphone, strobe and needle. Backing tracks: YouTube searches by style, key and tempo with tips for that key. Goals: milestones and a practice calendar. Progress stays on this computer. Works offline except searches and videos.",
+  "lite": true,
+  "main": "main.js",
+  "apiPrefix": "guitar",
+  "tabs": [
+    {
+      "view": "guitar",
+      "label": "GUITAR",
+      "title": "GUITAR: learn guitar step by step. A plan from a few questions, songs simplified for your level, tab search, practice tools, a tuner and backing tracks",
+      "icon": "<g transform=\"rotate(38)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M-1.1,-1.6C-3.4,-1.8 -4.5,-0.4 -4.2,1.3C-4,2.5 -3.5,2.9 -3.9,3.8C-4.4,4.8 -5.6,5.6 -5.5,7.8C-5.3,10.4 -3,11.4 0,11.4C3,11.4 5.3,10.4 5.5,7.8C5.6,5.6 4.4,4.8 3.9,3.8C3.5,2.9 4,2.5 4.2,1.3C4.5,-0.4 3.4,-1.8 1.1,-1.6\"/><path d=\"M-0.95,1.6V-8.4H0.95V1.6\" fill=\"currentColor\" stroke-width=\".5\"/><path d=\"M-1.5,-8.4L-1.9,-12H1.9L1.5,-8.4Z\" fill=\"currentColor\"/><path d=\"M-3.3,-11H-1.9M-3.1,-9.3H-1.7M3.3,-11H1.9M3.1,-9.3H1.7\"/><circle cy=\"3.4\" r=\"1.75\" fill=\"currentColor\" stroke=\"none\"/><path d=\"M-2,8.2H2\" stroke-width=\"1.5\"/></g>"
+    }
+  ],
+  "css": [
+    "page.css"
+  ],
+  "js": [
+    "theory.js",
+    "lessons.js",
+    "page.js"
+  ],
+  "settings": [],
+  "claudeTools": [],
+  "dock": [],
+  "phone": [],
+  "uses": {
+    "internet": "only for tab searches (the words typed) and links opened in the browser"
+  },
+  "files": [
+    "module.json",
+    "addon.json",
+    "main.js",
+    "theory.js",
+    "lessons.js",
+    "page.js",
+    "page.css",
+    "demo.html",
+    "test.js",
+    "MODULE.md"
+  ]
+}

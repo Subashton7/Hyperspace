@@ -117,7 +117,7 @@
         const due = parseDue(input.due), s = await load(), cname = cleanText(input.category, 30);
         let cat = cname ? findCat(s, cname) : catById(s, 'general'), missed = '';
         if (!cat) { cat = fuzzCat(s, cname); if (!cat) { cat = catById(s, 'general'); missed = cname; } } // never invent a category: stray ones piled up this way
-        const t = { id: newId(), text, done: false, at: Date.now(), cat: cat.id, star: input.star === true };
+        const t = { id: newId(), text, done: false, at: Date.now(), by: 'claude', cat: cat.id, star: input.star === true };
         setDue(t, due);
         s.tasks.push(t);
         await save(s, t.id); cache = s;

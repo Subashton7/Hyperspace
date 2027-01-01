@@ -10,7 +10,7 @@
   const fmtT = (s) => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
   const fmtB = (b) => b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
   const fmtFree = (b) => (b == null || b < 0) ? '' : ' · ' + (b / 1073741824 >= 10 ? Math.round(b / 1073741824) : (b / 1073741824).toFixed(1)) + ' GB free';
-  // MP4 (H.264) first: not a Google format (Ashton's rule) and it costs the live picture least. Measured 2026-11-29 at 1080p, fed ~30 pictures a second: app 57 of 60 fps, largest gap in the file 0.16 s (WebM VP9 fed every frame: app 42 fps). WebM only if MP4 cannot be made.
+  // MP4 (H.264) first: not a Google format (the maker's rule) and it costs the live picture least. Measured 2026-11-29 at 1080p, fed ~30 pictures a second: app 57 of 60 fps, largest gap in the file 0.16 s (WebM VP9 fed every frame: app 42 fps). WebM only if MP4 cannot be made.
   const MIMES = ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1.64002A', 'video/mp4;codecs=avc1.4D002A', 'video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4;codecs=h264', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   // about 30 pictures a second, handed over from the app's own frame loop (measured 2026-11-29: the automatic 60 fps capture stalled up to 2.5 s and slowed the app; every frame slowed it too)
   let feedTrack = null, feedAt = 0; VJ.onFrame((now) => { if (feedTrack && now - feedAt >= 32) { feedAt = now; try { feedTrack.requestFrame(); } catch (e) { feedTrack = null; } } });

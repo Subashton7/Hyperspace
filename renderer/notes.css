@@ -205,20 +205,8 @@ body.lite .nt-card, body.lite .nt-go { box-shadow: none; }
 .nt-recent span { font-size: 10px; color: var(--g-dim); }
 .nt-path { font-size: 11px; color: var(--g-dim); letter-spacing: 1px; margin-bottom: 4px; }
 
-/* journal calendar + templates */
+/* templates */
 .nt-tplbtn { grid-column: 1 / -1; height: 30px; }
-.cal-nav { display: flex; align-items: center; gap: 6px; margin: 8px 0; } .cal-nav b { flex: 1; text-align: center; letter-spacing: 2px; color: var(--g); font: 500 12px var(--display); }
-.cal-wrap { position: relative; } .cal-wrap.locked .cal-grid { filter: grayscale(1) opacity(0.35); }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.cal-w { text-align: center; font-size: 9px; letter-spacing: 1px; color: var(--g-dim); padding: 2px 0; }
-.cal-d { position: relative; height: 38px; border: 1px solid var(--panel-edge); background: rgba(0, 0, 0, 0.4); color: var(--g); font: 12px Consolas, monospace; cursor: pointer; }
-.cal-d.off { border: 0; background: none; cursor: default; } .cal-d:disabled { cursor: default; }
-.cal-d:not(.off):not(:disabled):hover { border-color: var(--g); background: color-mix(in srgb, var(--g) 18%, transparent); }
-.cal-d.today { border-color: var(--g); box-shadow: inset 0 0 0 1px var(--g); }
-.cal-d.has { color: #eafff0; } .cal-d i { position: absolute; left: 50%; bottom: 5px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--g); box-shadow: 0 0 8px 2px var(--g); }
-.cal-lock { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; } .cal-lock span { font-size: 30px; } .cal-lock p { margin: 0; }
-.cal-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0 6px; }
-.cal-stats div { border: 1px solid var(--panel-edge); padding: 8px 4px; text-align: center; } .cal-stats b { display: block; font-size: 20px; color: var(--g); text-shadow: 0 0 8px var(--g); } .cal-stats span { font-size: 9px; letter-spacing: 1px; color: var(--g-dim); }
 .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 12px; }
 .tpl-grid button { height: 40px; border: 1px solid var(--panel-edge); background: rgba(0, 0, 0, 0.4); color: var(--g); font: 500 11px var(--display); letter-spacing: 1px; cursor: pointer; }
 .tpl-grid button:hover { border-color: var(--g); background: color-mix(in srgb, var(--g) 18%, transparent); }
@@ -226,6 +214,7 @@ body.lite .nt-card, body.lite .nt-go { box-shadow: none; }
 /* section switcher: NOTEBOOK | THE VAULT | BULLET JOURNAL */
 .nt-sec { flex: none; display: flex; gap: 0; padding: 0 14px; border-bottom: 1px solid var(--panel-edge); background: rgba(0, 10, 4, 0.6); }
 .nt-sec button { height: 34px; padding: 0 20px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--g-dim); font: 500 11px var(--display); letter-spacing: 2.5px; cursor: pointer; }
+.nt-pad { width: 1em; height: 1em; margin-right: .55em; vertical-align: -.1em; fill: none; stroke: currentColor; stroke-width: 1.5; }
 .nt-sec button:hover { color: var(--g); background: var(--g-ghost); }
 .nt-sec button.on { color: var(--g-hot); border-bottom-color: var(--g); background: var(--nt-hi); text-shadow: 0 0 8px color-mix(in srgb, var(--g) 50%, transparent); }
 .nt-app.sec-bujo .nt-top, .nt-app.sec-bujo .nt-import { display: none; }
@@ -453,6 +442,7 @@ body.lite .nt-pane.nt-turn, body.lite .nt-pane.nt-turnb { animation: none; }
 .nt-cols.shelf .nt-where, .nt-cols.shelf .nt-fs, .nt-cols.shelf .nt-list, .nt-cols.shelf .nt-split, .nt-cols.shelf #nt-addpage { display: none; }
 .nt-cols.shelf .nt-newrow { grid-template-columns: auto auto; justify-content: center; gap: 8px; padding: 4px 16px 10px; }
 .nt-cols.shelf .nt-newrow button { padding: 0 18px; }
+.nt-cols.shelf .nt-tplbtn { grid-column: auto; height: 38px; }
 .nt-books.shelf { flex: 1; max-height: none; border-bottom: 0; padding: 8px 22px 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); grid-auto-rows: 168px; gap: 16px; align-content: start; }
 .nt-books.shelf > .nt-name, .nt-books.shelf > .nt-hint { grid-column: 1 / -1; margin: 0; width: auto; }
 .nt-books.shelf .nt-b.nt-cv { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 14px 16px 12px 20px; white-space: normal; border: 1px solid var(--panel-edge); background: linear-gradient(160deg, color-mix(in srgb, var(--cc) 11%, #01140a), #010a05 70%); overflow: hidden; transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s; animation: ntCardIn 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
@@ -512,3 +502,19 @@ body.lite .nt-pane.nt-turn, body.lite .nt-pane.nt-turnb { animation: none; }
 .nt-b.nt-chip em { margin: 0; font-size: 10px; }
 .nt-b.nt-chip:hover { transform: translateY(-2px); border-color: var(--g); }
 .nt-b.nt-chip.add { display: flex; align-items: center; min-width: 0; }
+
+/* WHY I BELIEVE: the folders are a plain list, top to bottom */
+.nt-app.sec-why .nt-jbar, .nt-app.sec-why .nt-newrow .nt-addbook { display: none; }
+.nt-app.sec-why .nt-newrow .nt-addpage { grid-column: 1 / -1; }
+.nt-app.sec-why .nt-books { flex-direction: column; overflow-x: hidden; overflow-y: auto; gap: 2px; max-height: 45%; }
+.nt-app.sec-why .nt-books > .nt-b { flex: none; }
+.nt-app.sec-why .nt-books > .nt-name.sec { width: auto; }
+
+/* WHY I BELIEVE: sub-categories sit under their folder */
+.nt-b.sec.sub { padding-left: 56px; font-size: 11px; color: #8fd9ab; }
+.nt-b.sec.sub .nt-bar2 { opacity: 0.6; }
+.nt-addsub { margin-left: auto; margin-right: 6px; font-style: normal; text-decoration: none; font-size: 9px; letter-spacing: 1px; color: var(--g-dim); border: 1px solid var(--panel-edge); padding: 0 5px; cursor: pointer; opacity: 0; }
+.nt-b.sec:hover .nt-addsub, .nt-b.sec.on .nt-addsub { opacity: 1; }
+.nt-addsub:hover { color: var(--g); border-color: var(--g); }
+.nt-name.sec.sub { margin-left: 56px; width: calc(100% - 66px); }
+.nt-b.sec .nt-addsub + em { margin-left: 0; }

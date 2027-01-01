@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAMP KITCHEN</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:1100px;margin:0 auto;padding:16px 12px 84px}
+  body:not(.ready){visibility:hidden}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:18px;letter-spacing:.3em;margin:0;text-align:center;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  h2{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin:0 0 10px;font-weight:normal}
+  .sub{color:var(--dim,#2a9d5a);font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px;text-align:center}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:8px;padding:12px;margin-bottom:12px;min-width:0}
+  input,select,textarea{min-height:44px;max-width:100%;min-width:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 10px;font:inherit}
+  input[type=range]{padding:0;background:transparent;border:0;accent-color:var(--accent,#00ff6e)}
+  ::placeholder{color:var(--dim,#2a9d5a)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 14px;font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.on,button.go{background:var(--accent,#00ff6e);color:var(--bg,#000400);border-color:var(--accent,#00ff6e)}
+  button.x{color:var(--dim,#2a9d5a);padding:0;border-color:transparent;font-size:16px}
+  button.x:hover{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  button:disabled{opacity:.4;cursor:default}
+  :focus-visible{outline:2px solid var(--accent,#00ff6e);outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1 1 140px}
+  .lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .empty{color:var(--dim,#2a9d5a);text-align:center;padding:18px 8px;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 20px);background:var(--bg,#000400);border:1px solid var(--warn,#ffc400);border-radius:8px;padding:6px 6px 6px 14px;z-index:50;box-shadow:0 6px 24px #000}
+  .toast button{color:var(--warn,#ffc400);border-color:var(--warn,#ffc400)}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* CAMP KITCHEN */
+.fire{display:block;margin:0 auto 4px;width:120px;height:92px;overflow:visible}
+  .flame{transform-origin:60px 74px;animation:flick 1.1s ease-in-out infinite alternate}
+  .flame.b{animation-duration:.8s}
+  .flame.c{animation-duration:.6s}
+  @keyframes flick{from{transform:scale(var(--s,1),var(--s,1)) skewX(-3deg)}to{transform:scale(var(--s,1),calc(var(--s,1) * 1.12)) skewX(3deg)}}
+  .log{stroke:var(--dim,#2a9d5a);stroke-width:8;stroke-linecap:round}
+  .trip{justify-content:center;margin-bottom:12px}
+  .trip input{width:70px;text-align:center}
+  .views{justify-content:center;margin-bottom:12px}
+  .days{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+  .day{margin:0}
+  .slot{display:block;width:100%;text-align:left;margin-top:6px;text-transform:none;letter-spacing:.02em;font-size:14px;overflow-wrap:anywhere}
+  .slot small{display:block;font-size:9px;letter-spacing:.2em;color:var(--dim,#2a9d5a);text-transform:uppercase}
+  .slot.none{border-style:dashed;color:var(--dim,#2a9d5a)}
+  .slot.sel{border-color:var(--warn,#ffc400)}
+  .editor{border-color:var(--warn,#ffc400)}
+  .editor input{width:100%;margin-top:8px}
+  .ideas{margin-top:8px}
+  .ideas button{text-transform:none;letter-spacing:.02em}
+  .shop{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;align-items:start}
+  .item{display:flex;align-items:center;gap:8px;border-top:1px solid var(--edge,rgba(0,255,110,.28))}
+  .item button.tick{flex:1;display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;text-align:left;text-transform:none;letter-spacing:.02em;font-size:15px;color:var(--fg,#9dffb8);padding:4px 2px;min-width:0}
+  .item span{overflow-wrap:anywhere}
+  .item small{color:var(--dim,#2a9d5a);white-space:nowrap}
+  .item.got span{text-decoration:line-through;opacity:.5}
+</style>
+</head>
+<body>
+<h1>CAMP KITCHEN</h1>
+<div class="sub">HYPERSPACE // forge</div>
+
+<svg class="fire" viewBox="0 0 120 92" aria-hidden="true">
+  <g id="flames">
+    <path class="flame" fill="#ff5a2d" d="M60 8C70 28 92 40 86 60C82 76 40 78 34 60C28 42 44 38 46 22C54 30 54 34 56 38C60 28 62 20 60 8Z"/>
+    <path class="flame b" fill="#ffc400" d="M62 28C68 44 80 50 74 64C69 76 48 76 45 64C42 52 52 48 53 40C57 46 58 48 59 50C62 42 63 36 62 28Z"/>
+    <path class="flame c" fill="#fff3b0" d="M60 48C64 56 70 60 66 68C63 74 55 74 53 68C51 62 58 58 60 48Z"/>
+  </g>
+  <path class="log" d="M30 72L90 86M90 72L30 86"/>
+</svg>
+<div class="sub" id="count"></div>
+<div class="row trip">
+  <label class="lbl" for="ndays">Days</label><input id="ndays" type="number" min="1" max="14">
+</div>
+<div class="row views"><button type="button" id="vplan">MEALS</button><button type="button" id="vshop">SHOPPING LIST</button></div>
+<div id="plan">
+  <div class="panel editor" id="editor" hidden>
+    <h2 id="edTitle"></h2>
+    <input id="meal" maxlength="60" placeholder="What are you eating?" aria-label="Meal name">
+    <input id="items" maxlength="300" placeholder="Things to buy, with commas: eggs, bread, cheese" aria-label="Things to buy, separated by commas">
+    <div class="row ideas" id="ideas"></div>
+    <div class="row" style="margin-top:10px"><button type="button" id="saveMeal" class="go">DONE</button><button type="button" id="clearMeal">CLEAR THIS MEAL</button></div>
+  </div>
+  <div class="days" id="days"></div>
+</div>
+<div id="shopview" hidden>
+  <div class="panel"><div class="row"><input id="extra" class="grow" maxlength="60" placeholder="Add anything else: ice, foil, coffee" aria-label="Add an item"><button type="button" id="addExtra">ADD</button><button type="button" id="untick">UNTICK ALL</button></div></div>
+  <div class="shop" id="shop"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // user text only ever goes in through textContent
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, cls, fn, label) => { const b = h("button", cls, text); b.type = "button"; if (label) b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; };
+  const num = (v, lo, hi, def) => { const n = Number(v); return v === "" || v == null || !isFinite(n) ? def : Math.min(hi, Math.max(lo, n)); };
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const clock = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = String(s % 60).padStart(2, "0"); return m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + ":" + r : String(m).padStart(2, "0") + ":" + r; };
+
+  // saving: nothing is written until the saved copy has been read
+  let ready = false, snapshot = () => null;
+  const save = () => { if (ready) forge.save(snapshot()); };
+  async function boot(apply) {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    apply(d && typeof d === "object" && d.v === 1 ? d : null);
+    ready = true; document.body.classList.add("ready");
+  }
+
+  // undo for anything that throws something away
+  const undos = [];
+  let toastTimer = 0;
+  function toastOff() { clearTimeout(toastTimer); const t = $("toast"); if (t) t.remove(); }
+  function undo() { const u = undos.pop(); toastOff(); if (u) { u(); save(); } }
+  function undoable(message, restore) {
+    undos.push(restore); if (undos.length > 20) undos.shift();
+    toastOff();
+    const t = h("div", "toast"); t.id = "toast"; t.setAttribute("role", "status");
+    t.append(h("span", "", message), btn("UNDO", "", undo));
+    document.body.appendChild(t);
+    toastTimer = setTimeout(toastOff, 9000);
+  }
+  let byMouse = false;
+  addEventListener("pointerdown", () => { byMouse = true; }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) byMouse = false; }, true);
+  const ownButton = (e) => !byMouse && e.target.tagName === "BUTTON";
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range";
+
+const SLOTS = ["Breakfast", "Lunch", "Dinner", "Snacks"];
+  const IDEAS = [
+    [["Eggs & bacon", "eggs, bacon, bread, butter"], ["Pancakes", "pancake mix, syrup, butter"], ["Oatmeal", "oats, bananas, honey"], ["Breakfast burritos", "eggs, tortillas, cheese, salsa"]],
+    [["Sandwiches", "bread, deli meat, cheese, mustard"], ["PB&J", "bread, peanut butter, jam"], ["Wraps", "tortillas, chicken, lettuce, ranch"], ["Ramen", "ramen, green onions, eggs"]],
+    [["Hot dogs", "hot dogs, buns, ketchup, mustard"], ["Foil packs", "potatoes, sausage, onions, peppers, foil"], ["Burgers", "ground beef, buns, cheese, onions"], ["Camp chili", "beans, tomatoes, ground beef, onions, chili spice"]],
+    [["S'mores", "marshmallows, graham crackers, chocolate"], ["Trail mix", "trail mix"], ["Fruit", "apples, oranges"], ["Chips & salsa", "chips, salsa"]],
+  ];
+  const COLD = /\b(eggs?|bacon|butter|cheese|meat|chicken|beef|sausages?|hot ?dogs?|milk|yogh?urts?|lettuce|ranch|cream|ham|turkey|fish|tofu|juice|ice)\b/i;
+  const SHELF = /\b(peanut|almond|cashew) butter\b/i;
+  const GEAR = /\b(foil|plates?|cups|forks?|spoons?|knife|knives|napkins?|towels?|fuel|propane|charcoal|firewood|lighter|matches|bags?|soap|sponges?|pans?|pots?)\b/i;
+  let ndays = 3, meals = {}, got = [], extras = [], view = "plan", sel = null;
+  snapshot = () => ({ v: 1, ndays, meals, got, extras, view });
+
+  const cold = (name) => COLD.test(name) && !SHELF.test(name);
+  const parts = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
+  const planned = () => Object.keys(meals).filter((k) => +k.split("-")[0] < ndays);
+  function shoppingList() {
+    const map = new Map();
+    const add = (name, extra) => {
+      const key = name.toLowerCase();
+      const it = map.get(key) || map.set(key, { key, name, uses: 0, extra: false }).get(key);
+      if (extra) it.extra = true; else it.uses++;
+    };
+    for (const k of planned()) parts(meals[k].items).forEach((p) => add(p, false));
+    extras.forEach((e) => add(e, true));
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function draw() {
+    const n = planned().length, scale = 0.62 + Math.min(1, n / (ndays * 3)) * 0.58;
+    $("flames").style.setProperty("--s", scale.toFixed(2));
+    for (const f of $("flames").children) f.style.setProperty("--s", scale.toFixed(2));
+    $("count").textContent = n ? n + (n === 1 ? " meal" : " meals") + " planned" : "Nothing planned yet. Tap a meal to start the fire.";
+    if (document.activeElement !== $("ndays")) $("ndays").value = ndays;
+    $("vplan").className = view === "plan" ? "on" : ""; $("vshop").className = view === "shop" ? "on" : "";
+    $("plan").hidden = view !== "plan"; $("shopview").hidden = view !== "shop";
+    const days = [];
+    for (let d = 0; d < ndays; d++) {
+      const card = h("div", "panel day"); card.appendChild(h("h2", "", "Day " + (d + 1)));
+      SLOTS.forEach((s, i) => {
+        const k = d + "-" + i, m = meals[k];
+        const b = btn("", "slot" + (m ? "" : " none") + (sel === k ? " sel" : ""), () => openSlot(k));
+        b.id = "slot" + k; b.append(h("small", "", s), h("span", "", m ? m.name : "+ add"));
+        card.appendChild(b);
+      });
+      days.push(card);
+    }
+    $("days").replaceChildren(...days);
+    drawShop();
+  }
+  function drawShop() {
+    const all = shoppingList();
+    const groups = [["Cooler", (x) => cold(x.name) && !GEAR.test(x.name)], ["Dry box", (x) => !cold(x.name) && !GEAR.test(x.name)], ["Camp gear", (x) => GEAR.test(x.name)]];
+    const cards = groups.map(([title, test]) => {
+      const items = all.filter(test); if (!items.length) return null;
+      const card = h("div", "panel"); card.style.margin = "0";
+      card.appendChild(h("h2", "", title + " · " + items.filter((x) => !got.includes(x.key)).length + " to get"));
+      for (const it of items) {
+        const row = h("div", "item" + (got.includes(it.key) ? " got" : ""));
+        const tick = btn("", "tick", () => {
+          got = got.includes(it.key) ? got.filter((g) => g !== it.key) : got.concat(it.key); drawShop(); save();
+        });
+        tick.setAttribute("aria-pressed", got.includes(it.key));
+        tick.append(h("span", "", (got.includes(it.key) ? "☑ " : "☐ ") + it.name), h("small", "", it.uses ? it.uses + (it.uses === 1 ? " meal" : " meals") : "extra"));
+        row.appendChild(tick);
+        if (it.extra) row.appendChild(btn("✕", "x", () => {
+          const old = extras.slice(); extras = extras.filter((e) => e.toLowerCase() !== it.key); drawShop(); save();
+          undoable("Item removed.", () => { extras = old; drawShop(); });
+        }, "Remove " + it.name));
+        card.appendChild(row);
+      }
+      return card;
+    }).filter(Boolean);
+    $("shop").replaceChildren(...(cards.length ? cards : [h("div", "empty", "Your list fills itself from the meals you plan.")]));
+  }
+  function openSlot(k) {
+    keepMeal();
+    sel = k;
+    const [d, i] = k.split("-").map(Number), m = meals[k] || { name: "", items: "" };
+    $("edTitle").textContent = "Day " + (d + 1) + " · " + SLOTS[i];
+    $("meal").value = m.name; $("items").value = m.items;
+    $("ideas").replaceChildren(...IDEAS[i].map(([name, items]) => btn(name, "", () => { $("meal").value = name; $("items").value = items; keepMeal(); draw(); save(); })));
+    $("editor").hidden = false; draw();
+    $("meal").focus(); $("editor").scrollIntoView({ block: "nearest" });
+  }
+  function keepMeal() {
+    if (!sel) return;
+    const name = $("meal").value.trim(), items = $("items").value.trim();
+    if (name || items) meals[sel] = { name: name || parts(items)[0] || "Meal", items };
+    else delete meals[sel];
+  }
+  function closeEditor() { sel = null; $("editor").hidden = true; draw(); }
+  for (const id of ["meal", "items"]) {
+    $(id).addEventListener("input", () => { keepMeal(); save(); });
+    $(id).addEventListener("change", () => draw());
+    $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { keepMeal(); closeEditor(); save(); } });
+  }
+  $("editor").addEventListener("keydown", (e) => { if (e.key === "Escape") { keepMeal(); closeEditor(); save(); } });
+  $("saveMeal").addEventListener("click", () => { keepMeal(); closeEditor(); save(); });
+  $("clearMeal").addEventListener("click", () => {
+    const k = sel, old = meals[k];
+    delete meals[k]; closeEditor(); save();
+    if (old) undoable("Meal cleared.", () => { meals[k] = old; draw(); });
+  });
+  $("ndays").addEventListener("change", () => { ndays = Math.round(num($("ndays").value, 1, 14, ndays)); closeEditor(); save(); });
+  $("vplan").addEventListener("click", () => { view = "plan"; draw(); save(); });
+  $("vshop").addEventListener("click", () => { keepMeal(); view = "shop"; closeEditor(); save(); });
+  function addExtra() {
+    const more = parts($("extra").value); if (!more.length) return;
+    extras = [...new Set(extras.concat(more))].slice(0, 80); $("extra").value = ""; drawShop(); save();
+  }
+  $("addExtra").addEventListener("click", addExtra);
+  $("extra").addEventListener("keydown", (e) => { if (e.key === "Enter") addExtra(); });
+  $("untick").addEventListener("click", () => {
+    if (!got.length) return;
+    const old = got; got = []; drawShop(); save();
+    undoable("All unticked.", () => { got = old; drawShop(); });
+  });
+  document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "z" && !typing(e)) { e.preventDefault(); undo(); } });
+
+  boot((d) => {
+    if (d) {
+      ndays = Math.round(num(d.ndays, 1, 14, 3));
+      for (const [k, m] of Object.entries(d.meals || {})) if (/^\d{1,2}-[0-3]$/.test(k) && m) meals[k] = { name: str(m.name, 60), items: str(m.items, 300) };
+      got = list(d.got, 400).filter((x) => typeof x === "string"); extras = list(d.extras, 80).filter((x) => typeof x === "string").map((x) => x.slice(0, 60));
+      view = d.view === "shop" ? "shop" : "plan";
+    }
+    draw();
+  });
+})();
+</script>
+</body>
+</html>

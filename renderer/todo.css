@@ -208,3 +208,13 @@
 .td-mhelp { max-width: none; margin: 4px 0 0; }
 .td-origin { font: 11px var(--mono); letter-spacing: 0.08em; color: var(--g-mid); opacity: 0.8; white-space: nowrap; }
 .td-origin.flag { color: #ffd54f; opacity: 1; }
+
+/* item details (click an item's text): made, by whom, category, due, last changed, done */
+.td-t .td-tx[data-info] { cursor: pointer; }
+.td-t .td-tx[data-info]:hover { color: var(--g-hot, #b6ffd2); text-decoration: underline dotted; }
+.td-info { flex-basis: 100%; margin: 2px 0 2px 34px; padding: 6px 10px; border: 1px solid rgba(0, 255, 110, .25); background: rgba(0, 0, 0, .35); font: 12px/1.6 var(--mono, monospace); cursor: default; }
+.td-ir { display: flex; gap: 10px; }
+.td-ir b { flex: 0 0 130px; color: var(--g-dim, #3a8a5a); font-weight: 400; letter-spacing: 1px; font-size: 11px; }
+.td-t .td-info .td-ir span { flex: 1; color: #d8ffe4; text-decoration: none; }
+.td-t.done .td-info .td-ir span { color: #d8ffe4; text-decoration: none; }
+.td-nr { color: var(--g-dim, #3a8a5a); font-style: normal; }

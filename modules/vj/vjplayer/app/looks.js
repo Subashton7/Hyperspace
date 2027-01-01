@@ -78,7 +78,7 @@
         for (let i = out.length - 1; i >= 0; i--) if (isVid(out[i].e.clip)) out.splice(i, 1);
       }
     }
-    const sel0 = S().sel; // a deck hop resets what he had picked: put it back afterwards
+    const sel0 = S().sel; // a deck hop resets what the user had picked: put it back afterwards
     let hops = 0; const goDeck = (d) => { if (d !== S().deck && d >= 0 && d < S().decks.length) { VJ.switchDeck(d); hops++; } };
     try {
       // outgoing: pattern tiles first, then this deck, then the other decks (one hop per deck)

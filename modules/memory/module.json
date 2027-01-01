@@ -1,0 +1,38 @@
+{
+  "id": "memory",
+  "label": "MEMORY",
+  "version": "1.0.0",
+  "os": [
+    "win32"
+  ],
+  "needsCore": ">=0.55.0",
+  "status": "built",
+  "description": "MEMORY: a page inside the CLAUDE tab that shows what builds up after hours of use. Orbit: every Claude thread around the memory core, drifting out the longer it is left alone. Timeline: the day climbing toward the point where the laptop freezes. Tick quiet threads and leftovers, press CLEAR, and get their memory back; a sleeping thread wakes up with its conversation when you write to it.",
+  "lite": false,
+  "tabs": [],
+  "main": "main.js",
+  "css": [
+    "page.css"
+  ],
+  "js": [
+    "logic.js",
+    "page.js"
+  ],
+  "settings": [],
+  "claudeTools": [],
+  "dock": [],
+  "phone": [],
+  "files": [
+    "logic.js",
+    "main.js",
+    "page.js",
+    "page.css",
+    "toast.html",
+    "toast.js",
+    "demo.html",
+    "sample.js",
+    "test.js",
+    "MODULE.md",
+    "module.json"
+  ]
+}

@@ -9,7 +9,7 @@
   const B = (text, fn, title) => { const b = h('button', 'act', text); if (title) b.title = title; b.addEventListener('click', fn); return b; };
   const row = (label, ...kids) => h('div', 'clset-row', null, [h('span', 'clset-l', label), ...kids]);
   const changed = (ev) => window.dispatchEvent(new Event(ev));
-  let apiCard = null, lookCard = null, busy = false;
+  let apiCard = null, lookCard = null, bridgeCard = null, busy = false;
 
   async function drawApi(note) {
     if (!apiCard) return;
@@ -112,11 +112,26 @@
       h('div', 'clset-row', null, [B('RESET LOOK', () => { try { localStorage.removeItem('hs-cl-look'); } catch {} changed('hs-cl-look'); drawLook(); }), B('OPEN CLAUDE TAB', () => showView('claude'))]));
   }
 
+  // ---------- CLAUDE BRIDGE ----------
+  async function drawBridge() {
+    if (!bridgeCard) return;
+    const st = await call('claudeBridgeGet'); bridgeCard.textContent = '';
+    const body = h('div', 'set-body clset');
+    const sel = h('select', 'clset-in');
+    for (const [v, l] of [['off', 'OFF'], ['todo', 'TO-DO ONLY'], ['notes', 'TO-DO AND NOTES']]) { const o = h('option', '', l); o.value = v; sel.appendChild(o); }
+    sel.value = st.mode;
+    sel.addEventListener('change', async () => { await call('claudeBridgeSet', sel.value); drawBridge(); });
+    const last = st.lastRead ? `Last read: ${st.lastRead.what}, ${new Date(st.lastRead.at).toLocaleString()}` : 'Nothing read since HYPERSPACE started.';
+    body.append(row('CLAUDE MAY READ', sel), h('div', 'dim tiny', 'Lets Claude threads outside HYPERSPACE read these while the app is open (not in LITE mode or the background phone link). Reading only. What they read is sent to Claude. The journal, dated entries and diary / password pages are never shared.'), h('div', 'dim tiny', last));
+    bridgeCard.append(h('div', 'panel-head', null, [h('span', 'glyph', '⇄'), document.createTextNode(' CLAUDE BRIDGE')]), body);
+  }
+
   function mount() {
     const host = document.querySelector('#set-general'); if (!host) return;
     if (!apiCard || !host.contains(apiCard)) { apiCard = h('div', 'panel set-card'); apiCard.id = 'cl-api-card'; host.appendChild(apiCard); }
     if (!lookCard || !host.contains(lookCard)) { lookCard = h('div', 'panel set-card'); lookCard.id = 'cl-look-card'; host.appendChild(lookCard); }
-    drawApi(); drawLook();
+    if (!bridgeCard || !host.contains(bridgeCard)) { bridgeCard = h('div', 'panel set-card'); bridgeCard.id = 'cl-bridge-card'; host.appendChild(bridgeCard); }
+    drawApi(); drawLook(); drawBridge();
   }
   HS.onView((v) => { if (v === 'settings') setTimeout(mount, 250); });
   window.hsClaudeSettings = { mount };

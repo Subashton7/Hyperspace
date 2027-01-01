@@ -26,7 +26,7 @@
   ];
   root.innerHTML = `<div class="gh-wrap">
     <div class="gh-head"><h2>GAMING</h2><span class="gh-sub">your games, your PC, your numbers · everything watches nothing until you say so</span><span class="grow"></span>
-      <button class="chip" id="gh-casino" title="Blackjack, poker and spades with play chips. No real money.">&#127920; CASINO</button>
+      <button class="chip" id="gh-casino" title="Blackjack, poker and spades with play chips. No real money.">CASINO</button>
       <div class="gh-gmtog" id="gh-gmtog" title="One switch: frees RAM, quiets the background, raises cooling. Everything is put back when you switch it off."><span>GAME MODE</span><i></i></div></div>
     <div class="gh-banner hidden" id="gh-banner"></div>
     <div class="gh-tabs">${TABS.map((t) => `<button data-t="${t[0]}"><svg viewBox="-12 -12 24 24" fill="none" stroke="currentColor" stroke-width="1.4">${t[3]}</svg><b>${t[1]}</b><em>${t[2]}</em></button>`).join('')}</div>

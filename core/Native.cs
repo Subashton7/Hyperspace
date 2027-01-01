@@ -213,8 +213,8 @@ static class UserApi
 
     public static void Key(byte vk)
     {
-        keybd_event(vk, 0, 0, UIntPtr.Zero);
-        keybd_event(vk, 0, 2, UIntPtr.Zero);
+        keybd_event(vk, 0, Extended(vk) ? 1u : 0u, UIntPtr.Zero);
+        keybd_event(vk, 0, Extended(vk) ? 3u : 2u, UIntPtr.Zero);
     }
 
     // arrows, nav cluster, Windows keys, media keys need the extended flag to mean what they say

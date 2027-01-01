@@ -1,7 +1,7 @@
 // AFTERBURNER: live readouts, telemetry trace, presets, tuning, fan-curve node editor, overheat protocol, VRAM, core.
 (() => {
   // HARDWARE now lives inside OPERATIONS (#view-nexus): its panels sit in #ab-zone, the deep ones in drawers that open from a button bar
-  const view = $('#ab-zone');
+  const view = $('#view-nexus'); // (its panels move between the board's widgets, opsboard.js)
   const abOn = () => HS.view === 'nexus' && !document.hidden;
   const shown = (sel) => { const el = $(sel); return !!el && el.offsetParent !== null; }; // false while its drawer is closed
   let status = null; // core "status" payload (limits, presets, curves)

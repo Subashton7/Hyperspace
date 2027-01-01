@@ -150,6 +150,7 @@ class Remote {
     // in "can't provide a secure connection". The first byte tells them apart (22 starts every TLS hello), and an
     // encrypted request is handed to the secure door's server, so it gets exactly the same rules as port 7778.
     const plain = http.createServer(handler(false));
+    plain.on('upgrade', (req, sock, head) => this.onUpgrade(req, sock, head, false)); // PHONE MOUSE (see the block at the end)
     this.server = net.createServer((sock) => {
       sock.on('error', () => {});
       sock.setTimeout(20000, () => sock.destroy()); // (connected but silent: let it go)
@@ -189,6 +190,7 @@ class Remote {
         this.sni = (name, cb) => cb(null, this.tailCtx && String(name || '').toLowerCase() === this.tailHost ? this.tailCtx : this.tlsCtx);
         const base = tls.pfx ? { pfx: tls.pfx, passphrase: tls.passphrase } : { cert: tls.tail.cert, key: tls.tail.key };
         this.secure = https.createServer({ ...base, minVersion: 'TLSv1.2', SNICallback: this.sni }, handler(true));
+        this.secure.on('upgrade', (req, sock, head) => this.onUpgrade(req, sock, head, true));
         const s = await listen(this.secure, tls.port);
         if (gen !== this.gen) return { ok: false, error: 'restarted' };
         if (!s.ok) { this.secure = null; r.secureError = s.error; }
@@ -231,6 +233,8 @@ class Remote {
 
   stop() {
     clearInterval(this.beat); this.beat = null;
+    this.screen?.closeAll(4006, 'the phone link stopped'); // PHONE SCREEN: the same
+    this.mouse?.closeAll(4006, 'the phone link stopped'); // PHONE MOUSE: a live mouse session never outlives the link
     for (const c of this.clients) c.res.end();
     this.clients.clear();
     if (this.server) { this.server.close(); this.server = null; }
@@ -285,6 +289,19 @@ class Remote {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Frame-Options', 'DENY');
+    // OTHER LAPTOPS: the phone app (served by the laptop it was installed from) may also talk to this laptop, but only
+    // from a page on one of your own Tailscale devices; the key/token in the header is still what lets it in.
+    // (before the lockout, so a locked-out phone can read why instead of seeing a dead connection)
+    const origin = String(req.headers.origin || '');
+    if (origin && (secure || isLoopback(ip) || viaTailnet(req)) && this.otherLaptopOrigin(origin, req)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-HS-Key, X-HS-Code');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+      res.setHeader('Access-Control-Expose-Headers', 'Content-Length, X-HS-Name');
+      res.setHeader('Access-Control-Max-Age', '600');
+      if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    }
     if (this.lockedOut(req)) return this.json(res, 429, { ok: false, error: 'too many wrong pairing keys: try again in 15 minutes' });
     // Encrypted only: the plain door (what a brand-new phone's QR code opens) hands out the certificate, the
     // setup guide and the app's files, nothing private. The pairing key, music and controls only travel
@@ -297,28 +314,16 @@ class Remote {
     if (!secure && !isLoopback(ip) && !tailnet && (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/') || url.pathname.startsWith('/files/') || url.pathname.startsWith('/send/') || url.searchParams.has('k'))) {
       return this.json(res, 403, { ok: false, error: 'encrypted connection required' });
     }
-    // OTHER LAPTOPS: the phone app (served by the laptop it was installed from) may also talk to this laptop, but only
-    // from a page on one of your own Tailscale devices; the key/token in the header is still what lets it in
-    const origin = String(req.headers.origin || '');
-    if (origin && this.otherLaptopOrigin(origin, req)) {
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-HS-Key, X-HS-Code');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
-      res.setHeader('Access-Control-Expose-Headers', 'Content-Length, X-HS-Name');
-      res.setHeader('Access-Control-Max-Age', '600');
-      if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-    }
     // ADD THIS LAPTOP TO A PHONE: the short code shown in PHONE LINK swaps for this laptop's own long-lived token.
     // One use, 10 minutes; wrong codes count toward the same lockout as wrong keys
     if (url.pathname === '/api/pair-code' && req.method === 'POST') {
       const c = String(req.headers['x-hs-code'] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-      const pc = this.pairCodeNow, ok = !!pc && pc.until > Date.now() && c.length === pc.code.length && crypto.timingSafeEqual(Buffer.from(c), Buffer.from(pc.code));
+      const pc = this.pairCodeNow, live = !!pc && pc.until > Date.now(), ok = live && c.length === pc.code.length && crypto.timingSafeEqual(Buffer.from(c), Buffer.from(pc.code));
       if (!ok) {
         const now = Date.now(), f = this.fails.get(ip), g = f && now - f.first < FAIL_WINDOW ? f : { n: 0, first: now, until: 0 };
         if (++g.n >= FAIL_MAX) g.until = now + LOCKOUT;
         this.fails.set(ip, g);
-        return this.json(res, 401, { ok: false, error: 'that code is wrong or too old: make a new one on the laptop' });
+        return this.json(res, 401, { ok: false, error: live ? 'that code is wrong: check it against the laptop' : 'that code has run out (each works once, for 10 minutes): tap NEW CODE on the laptop' });
       }
       this.pairCodeNow = null;
       try { return this.json(res, 200, { ok: true, laptop: os.hostname(), ...this.trustPhone(ip, String(req.headers['user-agent'] || '')) }); }
@@ -457,14 +462,25 @@ class Remote {
     // PHOTO BACKUP: one photo or video into Pictures / iPhone Backup / <month>, each only once. Takes the pairing key
     // (the BACK UP PHOTOS button) or the backup-only key (X-HS-Photo, the iPhone Shortcut), which can do nothing else.
     // Name and date can come in headers (X-HS-Name / X-HS-Taken): easier to set in Shortcuts than a query.
+    // ONE-TAP BACKUP (photoSince in src/phone-files.js): the Shortcut asks first which photos are new. Plain text, so Shortcuts turns it
+    // into a date with "Get Dates from Input". Same two keys as the upload below; it answers nothing but a date.
+    if (url.pathname === '/files/photo/since' && req.method === 'GET' && this.files?.photoSince) {
+      const pk = req.headers['x-hs-photo'], viaKey = !!(pk && this.files.photoTokenOk(String(pk)));
+      if (!viaKey && !this.authed(req)) return this.json(res, 401, { ok: false, error: 'bad key' });
+      if (viaKey) try { this.files.photoShortcutSeen?.(false); } catch {}
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(this.files.photoSince().text);
+    }
     if (url.pathname === '/files/photo' && req.method === 'POST' && this.files?.uploadPhoto) {
       const pk = req.headers['x-hs-photo'];
       if (!(pk && this.files.photoTokenOk(String(pk))) && !this.authed(req)) return this.json(res, 401, { ok: false, error: 'bad key' });
       req.setTimeout(60e3, () => req.destroy());
       const hv = (h) => { try { return decodeURIComponent(String(req.headers[h] || '')); } catch { return String(req.headers[h] || ''); } };
       try {
-        return this.json(res, 200, await this.files.uploadPhoto(url.searchParams.get('name') || hv('x-hs-name'), url.searchParams.get('taken') || hv('x-hs-taken'),
-          req.headers['content-type'], req, +req.headers['content-length'] || 0));
+        const out = await this.files.uploadPhoto(url.searchParams.get('name') || hv('x-hs-name'), url.searchParams.get('taken') || hv('x-hs-taken'),
+          req.headers['content-type'], req, +req.headers['content-length'] || 0);
+        if (pk && out && out.ok && this.files.photoTokenOk(String(pk))) try { this.files.photoShortcutSeen?.(!out.dup); } catch {}
+        return this.json(res, 200, out);
       } catch (e) {
         // (stopped before the whole photo arrived: answer, then let go of the connection instead of waiting it out)
         res.setHeader('Connection', 'close');
@@ -531,6 +547,10 @@ class Remote {
       catch (e) { return this.json(res, 200, { ok: false, error: e.message }); }
     }
 
+    // RESTART / POWER OFF (src/laptop-power.js holds the rules): its own door and not one of the calls below, because those don't know
+    // who asks and the pairing key opens them. Here only a trusted phone's own token counts, from a page this laptop served itself.
+    if (url.pathname === '/api/power') return this.powerDoor(req, res, secure);
+
     if (url.pathname === '/api/call' && req.method === 'POST') {
       if (!this.authed(req)) return this.json(res, 401, { ok: false, error: 'bad pairing key' });
       let body = '';
@@ -559,6 +579,8 @@ class Remote {
       req.on('close', () => this.clients.delete(client));
       return;
     }
+
+    if (url.pathname.startsWith('/modules/')) return require('./phone-modules').serve(this.root, req, url.pathname, res); // (a module's page inside the phone app)
 
     // static files: only the renderer folder and the bundled fonts
     const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
@@ -626,6 +648,10 @@ class Remote {
     const suffix = this.tailHost && this.tailHost.includes('.') ? this.tailHost.slice(this.tailHost.indexOf('.')) : '';
     if (u.protocol === 'https:' && suffix && h.endsWith(suffix) && /^[a-z0-9-]+$/.test(h.slice(0, -suffix.length))) return true;
     return false; // (http pages are never let in: the phone only adds other laptops from the secure app)
+  }
+  // every name this laptop goes by, so a paired phone can tell it apart from a second laptop
+  names() {
+    return [...new Set([os.hostname(), this.tailHost, this.tailHost?.split('.')[0], this.tailName, Remote.HOST, ...tailscaleAddresses().map((a) => a.address)].filter(Boolean).map((x) => String(x).toLowerCase()))];
   }
   // ADD THIS LAPTOP TO A PHONE (PHONE LINK on the laptop): a fresh 8-character code, one use, 10 minutes
   pairCode() {
@@ -710,6 +736,9 @@ Object.assign(Remote.prototype, {
   forgetAllPhones() { this._phones = []; this.savePhones(); this.dropClients(); return []; },
   // (hash: only that phone's live feed; none: every one)
   dropClients(hash) {
+    this.screen?.revalidate();
+    this.mouse?.revalidate(); // PHONE MOUSE: a phone that is no longer trusted loses its mouse session now
+    this.power?.revalidate(); // (and its question to restart this laptop)
     for (const c of [...this.clients]) {
       if (hash && c.who !== hash) continue;
       try { c.res.end(); } catch {}
@@ -797,6 +826,58 @@ Object.assign(Remote.prototype, {
     if (this.loginFails.size > 1000) this.loginFails.delete(this.loginFails.keys().next().value);
     const a = now - this.loginAll.first < LOGIN_ALL.window ? this.loginAll : (this.loginAll = { n: 0, first: now, until: 0 });
     if (++a.n >= LOGIN_ALL.max) a.until = now + LOGIN_ALL.lock;
+  },
+});
+
+// ---- PHONE MOUSE door (src/phone-mouse.js holds the rules): a WebSocket upgrade on /api/mouse, same-origin only ----
+// An upgrade skips handle(), so the same gates are applied here again: this Wi-Fi or your own Tailscale devices only, the
+// encrypted door (or Tailscale's private plain one, or this laptop itself), the wrong-key lockout. The key is never in the
+// address: the first frame carries it, and only a trusted phone's own token counts (not the pairing key).
+Object.assign(Remote.prototype, {
+  onUpgrade(req, sock, head, secure) {
+    sock.on('error', () => {});
+    try { this.mouseUpgrade(req, sock, head, secure); } catch { sock.destroy(); }
+  },
+  mouseUpgrade(req, sock, head, secure) {
+    const ip = peer(req);
+    const deny = (code, msg) => { try { sock.end(`HTTP/1.1 ${code} ${msg}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); } catch {} const t = setTimeout(() => sock.destroy(), 400); t.unref?.(); };
+    const door = req.url === '/api/screen' ? this.screen : this.mouse; // PHONE SCREEN (src/phone-screen.js) stands behind the same gates
+    if (!door || !this.server) return sock.destroy();
+    if (!isLocal(ip) && !viaTailnet(req)) return sock.destroy();
+    if (!isTailnetIp(ip) && tailscaleAddresses().some((a) => a.address === here(req))) return sock.destroy();
+    if (req.url !== '/api/mouse' && req.url !== '/api/screen') return deny(404, 'Not Found');
+    if (this.lockedOut(req)) return deny(429, 'Too Many Requests');
+    if (!secure && !isLoopback(ip) && !viaTailnet(req)) return deny(403, 'Forbidden');
+    // same origin only: the page that opens this door is one this laptop served, at the address it was reached by
+    if (!this.ownOrigin(req, secure)) return deny(403, 'Forbidden');
+    door.accept(req, sock, head, { ip, auth: (k) => this.mouseAuth(req, String(k)) });
+  },
+  ownOrigin(req, secure) {
+    const host = String(req.headers.host || '').toLowerCase(), origin = String(req.headers.origin || '').toLowerCase();
+    return !!host && origin === `${secure ? 'https' : 'http'}://${host}` && this.hostKnown(host);
+  },
+  // POST /api/power { a, k, id }, after handle()'s gates (this Wi-Fi or Tailscale, encrypted, not locked out)
+  async powerDoor(req, res, secure) {
+    if (req.method !== 'POST' || !this.power) return this.json(res, 404, { ok: false, error: 'no such call' });
+    if (!this.ownOrigin(req, secure) || !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return this.json(res, 403, { ok: false, error: 'refused' });
+    if (!this.authed(req)) return this.json(res, 401, { ok: false, error: 'bad pairing key' }); // (a wrong key counts towards the usual lockout)
+    const who = this.mouseAuth(req, String(req.headers['x-hs-key'] || '')); if (!who) return this.json(res, 403, { ok: false, error: 'only a trusted phone can do this' }); // (the pairing key itself)
+    let body = '', b = null;
+    for await (const chunk of req) { body += chunk; if (body.length > 300) { res.setHeader('Connection', 'close'); return this.json(res, 413, { ok: false, error: 'too large' }); } }
+    try { b = JSON.parse(body); } catch {}
+    if (!this.phones().some((p) => p.hash === who.hash)) return this.json(res, 401, { ok: false, error: 'bad pairing key' }); // (forgotten while its words were still coming)
+    return this.json(res, 200, this.power.call(who, b));
+  },
+  hostKnown(host) {
+    const h = host.replace(/:\d+$/, '');
+    return ['127.0.0.1', 'localhost', '[::1]', ...this.names(), ...lanAddresses().map((a) => a.address)].some((n) => String(n).toLowerCase() === h);
+  },
+  // a trusted phone's own token, checked like every other call (same lockout); the pairing key itself is refused here
+  mouseAuth(req, k) {
+    const asked = { headers: { 'x-hs-key': k, 'user-agent': String(req.headers['user-agent'] || '') }, socket: req.socket, url: '/' };
+    if (!this.authed(asked) || k.length !== 43) return null;
+    const hash = sha(k).toString('hex'), p = this.phones().find((x) => x.hash === hash);
+    return p ? { hash, name: p.name, id: p.id } : null;
   },
 });
 

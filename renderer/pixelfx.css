@@ -27,12 +27,23 @@ body.hs-term, body.hs-crt, body.hs-px {
 body.hs-term *, body.hs-crt *, body.hs-px * { border-radius: 0 !important; letter-spacing: normal; }
 body.hs-term .glitch, body.hs-crt .glitch, body.hs-px .glitch { letter-spacing: 2px; }
 body.hs-term input, body.hs-term textarea, body.hs-crt input, body.hs-crt textarea, body.hs-px input, body.hs-px textarea { caret-color: var(--g); caret-shape: block; }
-body.hs-crt, body.hs-px { text-shadow: 0 0 2px rgba(var(--hs-px-rgb, 0, 255, 110), .35); }
+body.hs-crt { text-shadow: 0 0 2px rgba(var(--hs-px-rgb, 0, 255, 110), .35); }
+body.hs-px, body.hs-ccp { text-shadow: none; } /* no glow or blur on letters in the pixel looks: small text has to stay crisp */
 body.hs-crt .panel, body.hs-px .panel { box-shadow: none; }
 
-/* chunky pixels: the filter is applied to the big surfaces, never to body (it would break position: fixed) */
-body.hs-px .titlebar, body.hs-px nav.side, body.hs-px main, body.hs-px .tabstrip { filter: url(#hs-pixelate); }
-body.lite.hs-px .titlebar, body.lite.hs-px nav.side, body.lite.hs-px main, body.lite.hs-px .tabstrip { filter: none; }
+/* chunky pixels (2026-12-04 rework): the pixelate filter used to cover the whole title bar, side menu and page, which turned every
+   small label into mush. Now it only touches pictures: graphs and canvases, images and icon drawings (not drawings that hold
+   letters). All text stays at full resolution, so it is crisp at any size. Never on body (it would break position: fixed). */
+body.hs-px main canvas, body.hs-px main img, body.hs-px main svg:not(:has(text)), body.hs-px nav.side svg, body.hs-px .titlebar .brand-logo { filter: url(#hs-pixelate); }
+body.lite.hs-px main canvas, body.lite.hs-px main img, body.lite.hs-px main svg, body.lite.hs-px nav.side svg, body.lite.hs-px .titlebar .brand-logo { filter: none; }
+/* small text: a plain mono face (never the big pixel font, which falls apart below ~14 px), a touch of weight, and no scanline or grid
+   dimming laid over the letters */
+body.hs-px, body.hs-ccp { --small: 'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace; }
+body.hs-px .nav span, body.hs-ccp .nav span, body.hs-px .chip, body.hs-ccp .chip, body.hs-px .statusbar, body.hs-ccp .statusbar, body.hs-px .tabstrip, body.hs-ccp .tabstrip, body.hs-px .titlebar-mid, body.hs-ccp .titlebar-mid { font-family: var(--small); }
+body.hs-px .nav span, body.hs-ccp .nav span { font-size: 10px; letter-spacing: 0; font-weight: 700; color: var(--g-hot, #b6ffd2); }
+body.hs-px #hs-pxfx::before { background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, .10) 0, rgba(0, 0, 0, .10) 1px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(to right, rgba(255, 255, 255, .015) 0, rgba(255, 255, 255, .015) 1px, transparent 1px, transparent 3px); }
 
 /* Claude Code colours: orange on near-black, the way the CLI shows them */
 body.hs-cc {
@@ -46,16 +57,12 @@ body.hs-cc {
 /* CLAUDE CODE preset (hs-ccp, 2026-12-02): the retro terminal Claude Code runs in. Most of the app's greens are written straight into
    many style sheets, so instead of swapping variables the big surfaces (and the rain) get a one-colour Claude orange tint
    (a one-colour orange tint on the same layers the pixel filter uses, like a one-colour terminal). The SUBASHTON medallions (title bar and side menu) are left out of the tint, so the real logo keeps its own colours.
-   Font: the PxPlus IBM VGA pixel font if the PC has it (Ashton's does), else Cascadia Mono. True black, 1 px frames, steady scanlines. */
+   Font: the PxPlus IBM VGA pixel font if the PC has it (the maker's does), else Cascadia Mono. True black, 1 px frames, steady scanlines. */
 body.hs-ccp {
   --display: 'PxPlus IBM VGA 9x16', 'PxPlus IBM VGA9', 'Cascadia Mono', Consolas, monospace;
-  --mono: 'PxPlus IBM VGA 9x16', 'PxPlus IBM VGA9', 'Cascadia Mono', Consolas, monospace;
+  --mono: 'Cascadia Mono', 'Cascadia Code', Consolas, monospace; /* small text: the pixel font stays for big headings only */
   --void: #000; --bg: #000; background-color: #000; font-size: 14px; --hs-px-rgb: 0, 255, 110; }
-body.hs-ccp .titlebar > :not(.brand), body.hs-ccp .brand > :not(.brand-logo), body.hs-ccp main, body.hs-ccp .tabstrip, body.hs-ccp #bg, body.hs-ccp .statusbar, body.hs-ccp nav.side > :not(.side-foot), body.hs-ccp .side-foot > :not(.mini-sigil) { filter: grayscale(1) sepia(1) hue-rotate(-32deg) saturate(2.4) brightness(1.12); }
-body.hs-ccp.hs-px main, body.hs-ccp.hs-px .tabstrip { filter: url(#hs-pixelate) grayscale(1) sepia(1) hue-rotate(-32deg) saturate(2.4) brightness(1.12); }
-body.hs-ccp.hs-px nav.side, body.hs-ccp.hs-px .titlebar { filter: url(#hs-pixelate); }
-body.lite.hs-ccp.hs-px main, body.lite.hs-ccp.hs-px .tabstrip { filter: grayscale(1) sepia(1) hue-rotate(-32deg) saturate(2.4) brightness(1.12); }
-body.lite.hs-ccp.hs-px nav.side, body.lite.hs-ccp.hs-px .titlebar { filter: none; }
+body.hs-ccp .titlebar > :not(.brand):not(.titlebar-ctrl), body.hs-ccp .titlebar-ctrl > :not(#cc-btn), body.hs-ccp .brand > :not(.brand-logo), body.hs-ccp main, body.hs-ccp .tabstrip, body.hs-ccp #bg, body.hs-ccp .statusbar, body.hs-ccp nav.side > :not(.side-foot), body.hs-ccp .side-foot > :not(.mini-sigil) { filter: grayscale(1) sepia(1) hue-rotate(-32deg) saturate(2.4) brightness(1.12); }
 
 body.hs-ccp .titlebar, body.hs-ccp nav.side, body.hs-ccp .tabstrip { background: #040604; box-shadow: none; border-color: #3a2418; }
 body.hs-ccp .panel, body.hs-ccp .set-card { background: rgba(4, 7, 5, .92); border: 1px solid var(--g-dim); box-shadow: none; }
@@ -63,9 +70,13 @@ body.hs-ccp .panel-head::before { content: '»B '; color: var(--g-hot); }
 body.hs-ccp .brand .glitch { letter-spacing: 3px; font-weight: 400; }
 body.hs-ccp .nav.active::before { box-shadow: none; }
 body.hs-ccp #hs-pxfx::before { background:
-    repeating-linear-gradient(to bottom, rgba(0, 0, 0, .38) 0, rgba(0, 0, 0, .38) 1px, transparent 1px, transparent 3px),
-    repeating-linear-gradient(to right, rgba(255, 140, 90, .03) 0, rgba(255, 140, 90, .03) 1px, transparent 1px, transparent 3px); }
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, .12) 0, rgba(0, 0, 0, .12) 1px, transparent 1px, transparent 3px),
+    repeating-linear-gradient(to right, rgba(255, 140, 90, .02) 0, rgba(255, 140, 90, .02) 1px, transparent 1px, transparent 3px); }
 body.hs-ccp #hs-pxfx::after { animation: none; background: radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, .5) 100%); }
-#cc-btn.on, #cc-btn.on:hover { color: var(--g-hot); background: var(--g-ghost); border-color: var(--g-hot); box-shadow: 0 0 0 1px var(--g) inset; }
+/* the CLAUDE CODE button is always matrix green (2026-12-04), on or off: fixed colours, so neither the orange preset nor the
+   CLAUDE CODE ORANGE colour option (which swap --g) can turn it orange. It is left out of the orange tint above. */
+#cc-btn, #cc-btn:hover { color: #00c853; border-color: rgba(0, 255, 110, .45); background: rgba(0, 255, 110, .06); }
+#cc-btn:hover { color: #b6ffd2; border-color: #00ff6e; box-shadow: 0 0 10px rgba(0, 255, 110, .45); }
+#cc-btn.on, #cc-btn.on:hover { color: #b6ffd2; background: rgba(0, 255, 110, .16); border-color: #00ff6e; box-shadow: 0 0 0 1px #00ff6e inset, 0 0 10px rgba(0, 255, 110, .35); }
 #px-ccp { width: 100%; margin-bottom: 4px; }
 #px-ccp.on { color: var(--g-hot); background: var(--g-ghost); border-color: var(--g-hot); box-shadow: 0 0 0 1px var(--g) inset; }

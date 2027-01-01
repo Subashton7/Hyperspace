@@ -1,7 +1,7 @@
 # HYPERSPACE Core: module plan (started 2026-11-23)
 
 HYPERSPACE Core = the free base app everyone downloads. Everything else is a **module** (like DLC) you add
-for what you do: VJ/DJ, office, gaming, Claude, and more over time. Ashton's own build = Core + every module +
+for what you do: VJ/DJ, office, gaming, Claude, and more over time. the maker's own build = Core + every module +
 the private `personal/` add-ons.
 
 The loader is built and **gaming** is the first module that really lives here (2026-11-23). The other folders are
@@ -11,19 +11,22 @@ still plans: their draft `module.json` lists no code, so the loader skips them. 
 | Folder | What it is | Status |
 |---|---|---|
 | `_core/` | What ships in the free base app | planned |
-| `_personal/` | Ashton-only parts, never shipped | planned |
+| `_personal/` | the maker-only parts, never shipped | planned |
 | `music-lib/` | Shared music library base (store + deck engine, `window.MusicLib`); PLAYER and DJ need it, VJ uses it if there | **renderer side moved** (2026-11-23), background side next (see its MODULE.md) |
 | `player/` | MUSIC PLAYER: library screen, player, Settings > CRATE player cards (needs music-lib) | **screen moved** (2026-11-24); tagger / covers / SoundCloud background still in Core. SUBASHTON bootleg covers **undecided**. GET A TRACK is now the private `personal/grab` add-on (`"embed": "none"`: no menu button) |
 | `dj/` | DJ PERFORMANCE decks, beat-grid waveforms (needs music-lib + player) | **moved** (2026-11-24), see its MODULE.md |
 | `vj/` | VJ visualizer, PHOTO FX, VJ PLAYER (Spout out still in Core) | **renderer side + VJ PLAYER moved** (2026-11-23), see its MODULE.md |
 | `claude/` | CLAUDE tab, agent tools, PROMPTER, THREADS, X-RAY | planned |
 | `gaming/` | GAMING hub, game mode, overlay, controller test, CASINO | **moved (first real module)** |
-| `markets/` | MARKETS: watchlist, live prices, charts, price alerts, dock card, Claude tools (his Market Compass deck joins as a sub-tab) | **built** (public; each user's own free price key, decided 2026-11-24) |
+| `markets/` | MARKETS: watchlist, live prices, charts, price alerts, dock card, Claude tools (a private Market Compass deck joins as a sub-tab) | **built** (public; each user's own free price key, decided 2026-11-24) |
 | `fans-power/` | Fan curves, power presets, background regulator (Acer first, one sub-module per brand) | planned |
 | `privacy/` | VPN dock card, Tailscale, camera hard kill, USB history | planned |
 | `office/` | FILE ROUTER, OneNote import, (later) PDF/batch rename tools | planned |
 | `video/` | VIDEO BENCH (ffmpeg tools), the video pipeline (routed videos -> HAP .mov, offered as `ctx.shared.videoPipe`), a generic reel cutter later. ffmpeg comes from Core's one helper (`src/ffmpeg.js`, `ctx.shared.ffmpeg`), shared with VJ PLAYER | **moved** (2026-11-24), see its MODULE.md. REEL EDITOR stays personal but joins the VIDEO BENCH button |
 | `fun/` | White Rabbit, easter eggs + SECRETS, fan eggs, click/action effects, hacker terminal (free) | **moved** (2026-11-24). SUBASHTON Logo Rain egg -> private `personal/eggs-subashton` via the new `hsEggs.add` / `hsEggsQueue`; navfx.js stays Core; see its MODULE.md |
+| `jackin/` | JACK IN: guests on the same Wi-Fi scan a QR code and their phones join a shared live visual and party games. Off until START | **built** (2026-12-06), see its MODULE.md |
+| `forge/` | THE FORGE: say what you want in plain words and Claude writes it as a new tab in a locked box with no internet (your own API key). Sixteen free starters | **built** (2026-12-07), see its MODULE.md |
+| `geography/` | GEOGRAPHY: pin-the-place game, study with memory tips and spaced reviews, time map from 3400 BC with an illustrated textbook. Also a page in the phone app. Offline | **built** (2026-12-19), see its MODULE.md |
 
 ## How a module works (built 2026-11-23)
 `src/addons.js` `loadModules()` reads every `modules/<id>/module.json` next to `personal/` (the `personal/` add-ons work
@@ -113,7 +116,7 @@ page that isn't there.
 5. Scrub `personal` references out of core files (list in `_personal/PERSONAL.md`).
 6. Public export = Core only; modules ship as separate downloads from the subashton.com HYPERSPACE page.
 
-## Decided 2026-11-23 (Ashton)
+## Decided 2026-11-23 (the maker)
 - Eggs + White Rabbit: free FUN module; SUBASHTON-themed eggs stay personal.
 - Phone app with offline NOTES + LISTS: part of Core; modules add phone pages.
 - Music splits into three modules: VJ, DJ, MUSIC PLAYER.

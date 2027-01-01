@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>HYPERSPACE memory warning</title>
+  <link rel="stylesheet" href="../../renderer/fonts/fonts.css">
+  <style>
+    html, body { margin: 0; height: 100%; background: #000400; overflow: hidden; user-select: none; }
+    body { font: 14px/1.4 'Share Tech Mono', ui-monospace, Consolas, monospace; color: #eafff0; box-sizing: border-box; border: 1px solid #ff2d55; padding: 14px 16px; display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: center; }
+    b { font: 700 25px 'Orbitron', 'Share Tech Mono', sans-serif; color: #ff8aa0; text-align: center; }
+    strong { display: block; font: 700 14px 'Orbitron', 'Share Tech Mono', sans-serif; letter-spacing: .04em; margin-bottom: 4px; }
+    button { font: 700 12px 'Orbitron', 'Share Tech Mono', sans-serif; letter-spacing: .06em; height: 30px; padding: 0 12px; margin: 8px 8px 0 0; cursor: pointer; background: #c6ff00; color: #000400; border: 0; }
+    button + button { background: none; color: #b8ffd0; border: 1px solid rgba(0, 255, 110, .28); }
+  </style>
+</head>
+<body>
+  <b id="pct"></b>
+  <div><strong>Close to freezing</strong><span id="line"></span><div><button id="open">OPEN MEMORY</button><button id="close">NOT NOW</button></div></div>
+  <script src="toast.js"></script>
+</body>
+</html>

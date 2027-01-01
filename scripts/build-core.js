@@ -5,6 +5,7 @@
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { unpacked } = require('./bundle-files');
 
 const root = path.join(__dirname, '..');
 const arches = process.argv.slice(2).length ? process.argv.slice(2) : ['x64'];
@@ -16,9 +17,12 @@ for (const arch of arches) {
   const out = path.join(root, 'core', 'dist', arch);
   console.log(`HyperCore for ${arch} -> ${path.relative(root, out)}`);
   const r = spawnSync(dotnet, ['publish', 'core', '-c', 'Release', '-r', `win-${arch}`, '--self-contained', 'true',
-    '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
+    // never IncludeNativeLibrariesForSelfExtract: it unpacks into the user's Temp folder, also as admin (core/RbSql.cs)
+    '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=false',
     // HS_NO_R2R=1 skips the ReadyToRun speed-up: crossgen2 kept crashing (access violation) on 2026-11-20 when memory was tight
     `-p:PublishReadyToRun=${process.env.HS_NO_R2R ? 'false' : 'true'}`, '-o', out], { cwd: root, stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status || 1);
+  const bad = unpacked(path.join(out, 'HyperCore.exe'));
+  if (bad.length) { console.error(`STOP: this HyperCore.exe would unpack ${bad.join(', ')} into the user's Temp folder, where any program can swap them before it runs as admin. See core/RbSql.cs.`); process.exit(1); }
   if (arch === 'x64') fs.copyFileSync(path.join(out, 'HyperCore.exe'), path.join(root, 'core', 'dist', 'HyperCore.exe'));
 }

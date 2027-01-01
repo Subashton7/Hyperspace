@@ -1,0 +1,52 @@
+/* MOUSE page (renderer/phone-mouse.js): a touchpad that never scrolls, zooms or selects, with a margin at the screen edges
+   (the iPhone's own back swipe starts there), safe areas respected, portrait and landscape. */
+body.ms-on main { overflow: hidden; overscroll-behavior: none; padding: 0; touch-action: none; }
+body.ms-on .player, body.ms-on #setup { display: none !important; }
+body.ms-on #rain { display: none; } /* the falling code stays off this page: it drew over the buttons */
+.ms-btns, .ms-set { position: relative; z-index: 2; background: #000a04; }
+.page[data-page="mouse"] { position: absolute; left: 0; right: 0; top: 0; bottom: calc(66px + var(--safe-b)); }
+.page[data-page="mouse"].on { display: block; animation: none; }
+.ms-wrap { height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 8px calc(30px + env(safe-area-inset-right, 0px)) 8px calc(30px + env(safe-area-inset-left, 0px));
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ms-top { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ms-top b { font: 800 13px var(--display); letter-spacing: 4px; color: var(--g); text-shadow: 0 0 8px rgba(0, 255, 110, 0.6); }
+#ms-st { font: 500 10px var(--display); letter-spacing: 2px; color: var(--g-hot); }
+#ms-st.bad { color: var(--red); }
+.ms-msg { flex: none; border: 1px solid var(--red); background: rgba(255, 45, 85, 0.1); padding: 8px 10px; font-size: 12px; line-height: 1.35; color: #ffd0d8; }
+.ms-msg b { display: block; font: 500 11px var(--display); letter-spacing: 1.5px; color: #ffb3c1; margin-bottom: 3px; }
+.ms-msg button { margin-top: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--edge); color: var(--g-hot); font: 500 11px var(--display); letter-spacing: 1.5px; }
+.ms-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.ms-pad { position: relative; flex: 1; min-height: 120px; overflow: hidden; border: 1px solid var(--g); background:
+  linear-gradient(rgba(0, 255, 110, 0.07) 1px, transparent 1px) 0 0 / 36px 36px, linear-gradient(90deg, rgba(0, 255, 110, 0.07) 1px, transparent 1px) 0 0 / 36px 36px, rgba(0, 18, 7, 0.88);
+  box-shadow: inset 0 0 28px rgba(0, 255, 110, 0.12), 0 0 14px rgba(0, 255, 110, 0.18); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); transition: opacity 0.2s, box-shadow 0.12s; }
+.ms-pad.off { opacity: 0.35; box-shadow: none; border-color: var(--edge); }
+.ms-pad.hit { box-shadow: inset 0 0 34px rgba(0, 255, 110, 0.45), 0 0 18px rgba(0, 255, 110, 0.5); }
+.ms-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; pointer-events: none;
+  font: 500 11px/2 var(--display); letter-spacing: 2px; color: var(--g-hot); text-shadow: 0 0 6px rgba(0, 0, 0, 0.9), 0 0 2px #000; }
+.ms-dot { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--g); background: rgba(0, 255, 110, 0.12); pointer-events: none; opacity: 0; transition: opacity 0.12s; }
+.ms-dot.on { opacity: 1; }
+.ms-btns { flex: none; display: flex; gap: 8px; height: 76px; }
+.ms-btns button { flex: 1; min-width: 0; border: 1px solid var(--edge); background: rgba(0, 255, 110, 0.05); color: var(--g-hot); font: 500 13px var(--display); letter-spacing: 3px;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.ms-btns #ms-hold { flex: 0.8; font-size: 10px; letter-spacing: 2px; }
+.ms-btns button.down, .ms-btns button.on { color: #001a08; background: var(--g); border-color: var(--g); box-shadow: 0 0 14px rgba(0, 255, 110, 0.6); }
+.ms-btns button.dis, .ms-set :disabled { opacity: 0.35; }
+.ms-set { flex: none; display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.ms-set label { flex: 1; display: flex; align-items: center; gap: 10px; font: 500 10px var(--display); letter-spacing: 2px; color: var(--g-dim); }
+.ms-set input[type=range] { flex: 1; min-width: 0; height: 36px; accent-color: var(--g); touch-action: pan-x; }
+.ms-set button { flex: none; min-height: 40px; padding: 0 12px; border: 1px solid var(--edge); color: var(--g-dim); font: 500 9px var(--display); letter-spacing: 1.5px; }
+.ms-set button.on { color: var(--g-hot); border-color: var(--g); }
+
+/* landscape: the pad takes the left, the buttons stand in a column on the right (the other thumb) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ms-wrap { gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+  .ms-body { flex-direction: row; }
+  .ms-btns { flex-direction: column; width: min(30%, 170px); height: auto; }
+  .ms-btns #ms-hold { flex: 0.7; }
+  .ms-hint { font-size: 10px; line-height: 1.7; }
+  .ms-set { min-height: 36px; }
+  .ms-set button { min-height: 34px; }
+  .ms-set input[type=range] { height: 28px; }
+}

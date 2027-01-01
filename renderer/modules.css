@@ -96,7 +96,7 @@ body.booting .titlebar, body.booting .side, body.booting main, body.booting .sta
 .thead, .row { grid-template-columns: minmax(160px, 1fr) 70px 150px 170px 90px 78px; }
 /* settings */
 .set-wrap { display: flex; flex-direction: column; gap: 12px; }
-.set-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--panel-edge); }
+.set-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--panel-edge); }
 .set-tabs button {
   padding: 8px 18px; font: 500 11px var(--display); letter-spacing: 3px; color: var(--g-mid); position: relative; top: 1px;
   border: 1px solid rgba(0,255,110,.22); border-bottom: none; background: rgba(0,255,110,.04);
@@ -760,3 +760,9 @@ html.remote #link-btn, html.remote .wbtn { display: none; }
 .hw-flash { outline: 2px solid var(--g); outline-offset: 3px; box-shadow: 0 0 24px rgba(0, 255, 110, 0.35); transition: outline-color 0.6s, box-shadow 0.6s; }
 /* SEND TO PHONE drop box (renderer/remote.js) */
 #link-send.drop { outline: 2px dashed rgba(0,255,110,.7); outline-offset: 3px; background: rgba(0,255,110,.06); }
+/* BACKUP HEALTH > RESTORE CALENDAR OR TO-DOS */
+#bk-modal .nt-mbox { background: #020a05; width: min(680px, 94vw); }
+#bk-modal { background: rgba(0, 4, 0, 0.88); }
+.bk-list div > span:first-child { min-width: 168px; }
+.bk-list .act { color: var(--g); border: 1px solid var(--panel-edge); padding: 4px 10px; font-size: 10px; }
+.bk-list .act.sure { color: var(--amber); border-color: var(--amber); }

@@ -1,7 +1,7 @@
 /* BUDGET: black glass, phosphor green, sacred geometry. Everything is scoped under #view-budget. */
 #view-budget { --bz-g: #00FF88; --bz-t: #BEFFD7; --bz-tb: #E6FFF1; --bz-dim: #1A5C38; --bz-mid: #2FA866; --bz-c: #3FF2FF; --bz-p: #FF2E9A; --bz-y: #FFDC3C;
   --bz-font: 'PxPlus IBM VGA 9x16', 'Share Tech Mono', 'Courier New', monospace; }
-#view-budget .bz { color: var(--bz-t); font-family: var(--bz-font); background: #000; border: 1px solid var(--bz-dim); min-height: calc(100vh - 130px); display: flex; flex-direction: column; font-size: 13px; }
+#view-budget .bz { color: var(--bz-t); font-family: var(--bz-font); background: #000; border: 1px solid var(--bz-dim); min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; font-size: 13px; }
 #view-budget button, #view-budget input, #view-budget select, #view-budget textarea { font-family: var(--bz-font); font-size: 12px; }
 #view-budget input, #view-budget select, #view-budget textarea { background: #000; color: var(--bz-tb); border: 1px solid var(--bz-dim); padding: 3px 6px; min-width: 0; color-scheme: dark; }
 #view-budget input:focus, #view-budget select:focus, #view-budget textarea:focus { outline: none; border-color: var(--bz-g); }
@@ -266,3 +266,192 @@
 #view-budget .bz-ybar i.m { background: var(--bz-g); opacity: .6; }
 #view-budget .bz-ybar i.w { background: var(--bz-c); }
 #view-budget .bz-ybar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
+
+/* =====================================================================================================================
+   INSTRUMENT SKIN (0.57, 2026-12-04): a piece of test gear, not a web template. Flat panels split by 1px hairlines,
+   three background steps instead of shadows, one accent (the STYLE colour), amber ONLY for over-cap / over-budget,
+   glow only on live state, mono everywhere with tabular figures, numbers right-aligned, 20-segment meters with a
+   "today's pace" tick, one RUNWAY readout in place of the old ring. Everything above still applies unless restated here.
+   ===================================================================================================================== */
+#view-budget { --bz-font: var(--mono, 'Share Tech Mono'), ui-monospace, Consolas, monospace; --bz-a: #FFB000; }
+#view-budget .bz.bz {
+  --bz-t100: color-mix(in srgb, var(--bz-g) 10%, #fff); --bz-t60: color-mix(in srgb, var(--bz-t100) 60%, #000); --bz-t35: color-mix(in srgb, var(--bz-t100) 38%, #000);
+  --bz-l1: color-mix(in srgb, var(--bz-g) 15%, #000); --bz-l2: color-mix(in srgb, var(--bz-g) 42%, #000);
+  --bz-bg1: color-mix(in srgb, var(--bz-g) 3%, #000); --bz-bg2: color-mix(in srgb, var(--bz-g) 7%, #000);
+  --bz-tb: var(--bz-t100); --bz-t: color-mix(in srgb, var(--bz-t100) 86%, #000); --bz-mid: var(--bz-t60); --bz-dim: var(--bz-l1);
+  --bz-p: var(--bz-a); --bz-c: var(--bz-t100); --bz-y: var(--bz-t60);
+  font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; border-color: var(--bz-l1); }
+#view-budget .bz *, #view-budget .bz *::before { text-shadow: none; }
+#view-budget .bz-cur { display: none; }
+/* labels: 11px caps, tracked; hierarchy by brightness */
+#view-budget h3, #view-budget .bz-lbl { font-size: 11px; letter-spacing: .08em; color: var(--bz-t60); font-weight: 400; margin: 0 0 8px; display: flex; align-items: baseline; gap: 8px; }
+#view-budget h3 small { color: var(--bz-t35); letter-spacing: 0; }
+#view-budget .bz-brand { color: var(--bz-t100); font-size: 14px; letter-spacing: .12em; }
+/* controls: rectangular, outlined, 24px; filled = the one that is on */
+#view-budget .bz-b, #view-budget .bz-tab, #view-budget .bz-side { height: 24px; line-height: 22px; padding: 0 8px; font-size: 11px; letter-spacing: .08em; border-radius: 0; background: transparent; color: var(--bz-t60); border: 1px solid var(--bz-l2); transition: color 100ms linear, border-color 100ms linear; box-sizing: border-box; }
+#view-budget .bz-b:hover, #view-budget .bz-tab:hover { background: transparent; color: var(--bz-t100); border-color: var(--bz-t60); }
+#view-budget .bz-b:focus-visible, #view-budget .bz-tab:focus-visible, #view-budget .bz-part:focus-visible { outline: 1px solid var(--bz-g); outline-offset: 1px; }
+#view-budget .bz-b.go, #view-budget .bz-tab.on, #view-budget .bz-b.on { background: var(--bz-g); border-color: var(--bz-g); color: #000; }
+#view-budget .bz-b.ghost, #view-budget .bz-b.fold { border-color: transparent; }
+#view-budget .bz-b.danger { color: var(--bz-t35); border-color: var(--bz-l1); }
+#view-budget .bz-b.danger:hover { color: var(--bz-a); border-color: var(--bz-a); }
+#view-budget .bz-b.big { height: 32px; line-height: 30px; font-size: 12px; }
+#view-budget input, #view-budget select, #view-budget textarea { background: var(--bz-bg1); border-color: var(--bz-l1); color: var(--bz-t100); border-radius: 0; }
+#view-budget input:focus, #view-budget select:focus, #view-budget textarea:focus { border-color: var(--bz-l2); }
+/* the three parts: a mode switch with an LED, not glowing tabs */
+#view-budget .bz-top { padding: 8px 12px; gap: 12px; border-bottom-color: var(--bz-l1); }
+#view-budget .bz-parts { gap: 0; border: 1px solid var(--bz-l1); }
+#view-budget .bz-part { border: 0; border-right: 1px solid var(--bz-l1); background: transparent; color: var(--bz-t60); padding: 5px 14px 5px 24px; font-size: 12px; letter-spacing: .08em; position: relative; box-shadow: none; }
+#view-budget .bz-part:last-child { border-right: 0; }
+#view-budget .bz-part::before { content: ''; position: absolute; left: 10px; top: 10px; width: 6px; height: 6px; background: var(--bz-l2); }
+#view-budget .bz-part.on { background: var(--bz-bg2); color: var(--bz-t100); box-shadow: none; }
+#view-budget .bz-part.on::before { background: var(--bz-g); box-shadow: 0 0 6px var(--bz-g); }
+#view-budget .bz-part small { color: var(--bz-t35); opacity: 1; letter-spacing: 0; }
+#view-budget .bz-subbar { background: var(--bz-bg1); border-bottom-color: var(--bz-l1); padding: 4px 12px; }
+#view-budget .bz-subbar .bz-tab { height: 22px; line-height: 20px; }
+/* header: one readout strip with hairline separators instead of boxed tiles */
+#view-budget .bz-head { background: none; border-bottom-color: var(--bz-l1); padding: 8px 12px; }
+#view-budget .bz-stats, #view-budget .bz-hero-stats { gap: 0; border: 1px solid var(--bz-l1); background: var(--bz-bg1); }
+#view-budget .bz-stat { border: 0; border-right: 1px solid var(--bz-l1); padding: 6px 12px; text-align: right; }
+#view-budget .bz-stat:last-child { border-right: 0; }
+#view-budget .bz-stat span { font-size: 11px; letter-spacing: .08em; color: var(--bz-t35); text-align: left; }
+#view-budget .bz-stat b { font-size: 14px; color: var(--bz-t100); text-shadow: none; }
+#view-budget .bz-stat.hot b { color: var(--bz-t100); }
+#view-budget .bz-stat.bad b { color: var(--bz-a); }
+#view-budget .bz-stat input { font-size: 14px; text-align: right; background: transparent; border: 0; border-bottom: 1px solid var(--bz-l2); color: var(--bz-g); }
+#view-budget .bz.compact .bz-stat b { font-size: 13px; }
+/* panels: flat, hairline, registration marks in two corners, no gradient */
+#view-budget .bz-body { padding: 8px 12px 24px; }
+#view-budget .bz-cols { gap: 12px; }
+#view-budget .bz-card { background: var(--bz-bg1); border: 1px solid var(--bz-l1); padding: 12px; position: relative; border-radius: 0; }
+#view-budget .bz-card::before, #view-budget .bz-card::after { content: ''; position: absolute; width: 6px; height: 6px; pointer-events: none; }
+#view-budget .bz-card::before { left: -1px; top: -1px; border-left: 1px solid var(--bz-t60); border-top: 1px solid var(--bz-t60); }
+#view-budget .bz-card::after { right: -1px; bottom: -1px; border-right: 1px solid var(--bz-t60); border-bottom: 1px solid var(--bz-t60); }
+#view-budget .bz-card.hero { align-items: stretch; gap: 12px; }
+#view-budget .bz-card .bz-card { background: transparent; }
+/* ledger rows: one mono table look, right-aligned figures, hover = 1px outline, no dashes, no zebra */
+#view-budget .bz-list { margin: 0 0 8px; }
+#view-budget .bz-line { min-height: 26px; padding: 3px 4px; gap: 8px; border-bottom: 1px solid var(--bz-l1); }
+#view-budget .bz-line:hover { outline: 1px solid var(--bz-l2); outline-offset: -1px; }
+#view-budget .bz-what b { color: var(--bz-t100); }
+#view-budget .bz-what small { color: var(--bz-t35); }
+#view-budget .bz-money { color: var(--bz-t100); min-width: 76px; text-align: right; }
+#view-budget .bz-line.done .bz-money { color: var(--bz-t35); }
+#view-budget .bz-runbal { color: var(--bz-t35); min-width: 76px; text-align: right; font-size: 11px; white-space: nowrap; }
+#view-budget .bz-line.bz-spent .bz-money { font-size: 12px; }
+#view-budget .bz-day { color: var(--bz-t60); font-size: 11px; letter-spacing: .08em; padding: 10px 4px 2px; margin: 0; border-bottom: 1px solid var(--bz-l2); }
+#view-budget .bz-empty { color: var(--bz-t60); }
+#view-budget .bz-item { border-bottom: 1px solid var(--bz-l1); }
+#view-budget .bz-tag, #view-budget .bz-note, #view-budget .bz-chip { border: 0; padding: 0; margin: 0 8px 0 0; font-size: 11px; color: var(--bz-t35); }
+#view-budget .bz-chip.cat { color: var(--bz-t60); }
+#view-budget .bz-chip.area { color: var(--bz-t60); border: 0; }
+#view-budget .bz-tag { color: var(--bz-t60); }
+#view-budget .bz-tag::before { content: '#'; color: var(--bz-t35); }
+#view-budget .bz-side { color: var(--bz-t35); }
+#view-budget .bz-side.want { color: var(--bz-t100); border-color: var(--bz-t60); }
+#view-budget .bz-amt { text-align: right; }
+/* categories: hairline tree, the left rule says over / not over */
+#view-budget .bz-cat { border-left: 1px solid var(--bz-l1); }
+#view-budget .bz-cat.top { border: 1px solid var(--bz-l1); border-left: 2px solid var(--bz-l2); background: var(--bz-bg1); }
+#view-budget .bz-cat.over.top { border-left-color: var(--bz-a); }
+#view-budget .bz-row.head .bz-name { font-size: 13px; color: var(--bz-t100); letter-spacing: .06em; }
+#view-budget .bz-sum b { color: var(--bz-t100); }
+/* 20-segment meter (every .bz-bar): spent = lit segments, planned = dim segments, a pace tick, amber when over */
+#view-budget .bz-bar { height: 10px; border: 0; background: var(--bz-l1); position: relative; overflow: hidden; display: flex; }
+/* the 20 segments are cut by gaps in the colour behind the meter (--bz-gap), drawn over the fill, under the pace tick */
+#view-budget .bz-bar::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 2px), var(--bz-gap, #000) calc(5% - 2px) 5%); }
+#view-budget .bz-card, #view-budget .bz-cat.top, #view-budget .bz-stats { --bz-gap: var(--bz-bg1); }
+#view-budget .bz-bar i { transition: width 120ms linear; }
+#view-budget .bz-bar .s { background: var(--bz-g); box-shadow: none; }
+#view-budget .bz-bar .p { background: var(--bz-l2); }
+#view-budget .bz-bar.over { border: 0; }
+#view-budget .bz-bar.over .s, #view-budget .bz-bar.over .p { background: var(--bz-a); }
+#view-budget .bz-bar.over .p { opacity: .55; }
+#view-budget .bz-bar .pace { position: absolute; z-index: 2; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--bz-t100); }
+#view-budget .bz-head > .bz-bar { margin-top: 8px; }
+/* RUNWAY readout (THIS MONTH): the one big number on the page */
+#view-budget .bz-ro { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--bz-l1); }
+#view-budget .bz-ro .bz-lbl { margin: 0; }
+#view-budget .bz-ro-big { font: inherit; font-size: 30px; line-height: 1.1; color: var(--bz-t100); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; letter-spacing: .02em; }
+#view-budget .bz-ro-big:hover { color: var(--bz-g); }
+#view-budget .bz-ro-big.bad { color: var(--bz-a); }
+#view-budget .bz-ro-line { font-size: 11px; letter-spacing: .08em; color: var(--bz-t60); }
+#view-budget .bz-ro-line b { color: var(--bz-t100); font-weight: 400; }
+#view-budget .bz-ro .bz-bar { height: 14px; flex: none; }
+#view-budget .bz-ro-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--bz-t35); }
+#view-budget .bz-led { display: inline-block; width: 7px; height: 7px; background: var(--bz-g); box-shadow: 0 0 6px var(--bz-g); }
+#view-budget .bz-led.bad { background: var(--bz-a); box-shadow: 0 0 6px var(--bz-a); }
+/* label / figure ledger */
+#view-budget .bz-kv { display: grid; grid-template-columns: 1fr auto; margin: 0; }
+#view-budget .bz-kv dt, #view-budget .bz-kv dd { margin: 0; padding: 4px 0; border-bottom: 1px solid var(--bz-l1); }
+#view-budget .bz-kv dt { font-size: 11px; letter-spacing: .08em; color: var(--bz-t35); }
+#view-budget .bz-kv dd { text-align: right; color: var(--bz-t100); }
+/* caps: name | figures | meter | percent */
+#view-budget .bz-cap { display: grid; grid-template-columns: minmax(70px, 1fr) auto; gap: 4px 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--bz-l1); font-size: 12px; }
+#view-budget .bz-cap .bz-capn { color: var(--bz-t100); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-budget .bz-cap .bz-capv { color: var(--bz-t60); text-align: right; }
+#view-budget .bz-cap .bz-bar { min-width: 0; }
+#view-budget .bz-cap .bz-capp { color: var(--bz-t60); text-align: right; font-size: 11px; min-width: 64px; }
+#view-budget .bz-cap.over .bz-capn { color: var(--bz-a); }
+#view-budget .bz-field { color: var(--bz-t60); font-size: 11px; letter-spacing: .04em; }
+#view-budget .bz-field input { text-align: right; }
+#view-budget .bz-mnav b { font-size: 14px; letter-spacing: .08em; color: var(--bz-t100); }
+#view-budget .bz-mnav .bz-b { width: 24px; padding: 0; text-align: center; }
+/* SPENT form and the side bars */
+#view-budget .bz-quick { border-color: var(--bz-l2); }
+#view-budget .bz-f span { font-size: 11px; letter-spacing: .08em; color: var(--bz-t35); }
+#view-budget .bz-spend .bz-f.amt input { font-size: 18px; color: var(--bz-t100); text-align: right; }
+#view-budget .bz-kbar { min-height: 22px; }
+#view-budget .bz-kbar i { height: 8px; background: var(--bz-t60); box-shadow: none; }
+#view-budget .bz-kbar b { color: var(--bz-t100); }
+#view-budget .bz-edit { background: var(--bz-bg2); border-color: var(--bz-l2); }
+#view-budget .bz-line.bz-spent.open { border-bottom-color: var(--bz-l2); }
+#view-budget .bz-add { border-color: var(--bz-l1); background: var(--bz-bg2); }
+#view-budget .bz-add b { color: var(--bz-t60); letter-spacing: .08em; font-size: 11px; }
+/* wish areas + months */
+#view-budget .bz-area { border-left: 2px solid var(--bz-l2); }
+#view-budget .bz-area.over { border-left-color: var(--bz-a); }
+#view-budget .bz-areafig b { font-size: 20px; color: var(--bz-t100); text-shadow: none; }
+#view-budget .bz-areafig b.bad { color: var(--bz-a); }
+#view-budget .bz-mo { border-color: var(--bz-l1); }
+#view-budget .bz-mo.paid { border-color: var(--bz-l2); box-shadow: none; background: var(--bz-bg2); }
+#view-budget .bz-drop { border-color: var(--bz-l1); }
+#view-budget .bz-drop.on { border-color: var(--bz-g); box-shadow: none; background: var(--bz-bg2); }
+#view-budget .bz-ybar { border-radius: 0; background: var(--bz-l1); height: 12px; }
+#view-budget .bz-ybar i.m { background: var(--bz-g); opacity: .7; }
+#view-budget .bz-ybar i.w { background: var(--bz-t60); }
+#view-budget .bz-yr.m, #view-budget .bz-yr.w, #view-budget .bz-yr.t { border-color: var(--bz-l1); }
+#view-budget .bz-yrow.now b { color: var(--bz-t100); }
+#view-budget .bz-style { border-bottom: 1px solid var(--bz-l1); }
+#view-budget .bz-warn, #view-budget .bad { color: var(--bz-a); }
+#view-budget .bz-msg { color: var(--bz-t60); }
+/* archived: struck through, dim (not red: red/amber is for real alerts only) */
+#view-budget .bz-item.archived .bz-name, #view-budget .bz-item.archived .bz-amt, #view-budget .bz-cat.archived .bz-name, #view-budget .bz-cat.archived .bz-amt,
+#view-budget .bz-line.archived .bz-what b, #view-budget .bz-line.archived .bz-amt, #view-budget .bz-area.archived .bz-name { text-decoration-color: var(--bz-t60); text-decoration-thickness: 1px; color: var(--bz-t35); }
+@media (prefers-reduced-motion: reduce) { #view-budget .bz * { transition: none !important; animation: none !important; } }
+#view-budget .bz-card > .bz-b.go { margin: 4px 0 12px; }
+
+/* a note has lines the budget does not: the strip, and the line-by-line review */
+#view-budget .bz-strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 12px; border-bottom: 1px solid var(--bz-mid); }
+#view-budget .bz-strip span { flex: 1; min-width: 220px; }
+#view-budget .bz-review { max-width: 900px; }
+#view-budget .bz-review h3 { margin-top: 14px; }
+#view-budget .bz-rv { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed #0c3320; }
+#view-budget .bz-rv .bz-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#view-budget .bz-rv small { display: block; }
+#view-budget .bz-rv .bz-why { color: var(--bz-y); }
+#view-budget .bz-rvp { width: 84px; text-align: right; }
+#view-budget .bz-rvd { margin-top: 14px; }
+#view-budget .bz-rvd summary { cursor: pointer; color: var(--bz-g); letter-spacing: 1px; }
+
+/* a note on any item: button on the row, a roomy box in place, links shown safely */
+#view-budget .bz-notebtn { font-size: 10px; padding: 2px 6px; color: var(--bz-mid); white-space: nowrap; }
+#view-budget .bz-notebtn.has { color: var(--bz-c); border-color: var(--bz-c); }
+#view-budget .bz-b.bz-notebtn.on, #view-budget .bz-b.bz-notebtn.on:hover { background: var(--bz-g); border-color: var(--bz-g); color: #001a0b; text-shadow: none; }
+#view-budget .bz-notebox { margin: 3px 0 6px 40px; display: flex; flex-direction: column; gap: 2px; flex: 1 0 100%; }
+#view-budget .bz-notebox textarea { width: 100%; box-sizing: border-box; min-height: 56px; max-height: 280px; resize: vertical; background: #000; color: var(--bz-t); border: 1px solid var(--bz-c); font: inherit; font-size: 12px; padding: 5px 7px; white-space: pre-wrap; }
+#view-budget .bz-notebox small { color: var(--bz-mid); font-size: 10px; }
+#view-budget .bz-notetext { margin: 2px 0 4px 40px; padding: 2px 8px; border-left: 2px solid var(--bz-dim); color: var(--bz-mid); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; flex: 1 0 100%; }
+#view-budget .bz-notetext:hover { border-left-color: var(--bz-c); }
+#view-budget .bz-notetext a.bz-link { color: var(--bz-c); text-decoration: underline; cursor: pointer; }
+#view-budget .bz-line.hasnote { flex-wrap: wrap; }

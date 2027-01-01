@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000800">
+<meta name="referrer" content="no-referrer">
+<title>JACK IN</title>
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<main id="app">
+  <section id="join" class="screen">
+    <h1>JACK IN</h1>
+    <p class="sub">You are about to join the big screen. No app, no account.</p>
+    <label for="nm">YOUR NAME</label>
+    <input id="nm" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NAME">
+    <button id="go" class="big">JACK IN</button>
+    <p id="joinmsg" class="msg"></p>
+  </section>
+
+  <section id="play" class="screen" hidden>
+    <header id="bar">
+      <span id="me"><b id="glyph"></b><span id="name"></span></span>
+      <span id="stat"></span>
+    </header>
+    <div id="body">
+      <div id="v-vis" class="mode">
+        <canvas id="pad"></canvas>
+        <div id="padhint">DRAW WITH YOUR FINGER · FLICK TO THROW A WAVE</div>
+        <div id="wallbar" hidden><i id="wallfill"></i><span id="walltxt"></span></div>
+      </div>
+      <div id="v-tug" class="mode" hidden>
+        <div id="rope"><i id="ropefill"></i><u></u></div>
+        <div id="tugmsg" class="note"></div>
+        <button id="tugbtn" class="tapbig">TAP!</button>
+      </div>
+      <div id="v-beat" class="mode" hidden>
+        <div id="beatmsg" class="note"></div>
+        <div id="beatscore"></div>
+        <button id="beatbtn" class="tapbig"></button>
+      </div>
+      <div id="v-last" class="mode" hidden>
+        <div id="lastmsg" class="note"></div>
+        <div id="shapes"></div>
+      </div>
+      <div id="v-draw" class="mode" hidden>
+        <div id="drawmsg" class="note"></div>
+        <div id="drawpic" hidden></div>
+        <div id="drawbox" hidden><canvas id="drawpad"></canvas></div>
+        <div id="drawgrid" hidden></div>
+      </div>
+      <div id="v-zap" class="mode" hidden>
+        <div id="zapmsg" class="note"></div>
+        <div id="zapscore"></div>
+        <button id="zapbtn" class="tapbig"></button>
+      </div>
+      <div id="v-res" class="mode" hidden>
+        <h2 id="restitle"></h2>
+        <ol id="reslines"></ol>
+      </div>
+      <div id="v-wait" class="mode" hidden><div id="waitmsg" class="note"></div></div>
+    </div>
+    <footer id="dock">
+      <div id="votes" hidden><div id="votehead"></div><div id="votegrid"></div></div>
+      <button id="drop" class="big">HOLD TO CHARGE A DROP<i id="dropfill"></i></button>
+    </footer>
+  </section>
+
+  <section id="gone" class="screen" hidden>
+    <h1 id="gonetitle"></h1>
+    <p id="gonemsg" class="sub"></p>
+  </section>
+  <div id="lost" hidden>RECONNECTING...</div>
+</main>
+<script src="phone2.js"></script>
+<script src="phone.js"></script>
+</body>
+</html>

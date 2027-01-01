@@ -7,6 +7,9 @@
   const $ = (s, el) => (el === undefined && PANE_IDS.test(s) && paneEl() ? paneEl().querySelector(s) : $0(s, el));
   if (!root || hs.remote) { if (root) root.innerHTML = '<div class="nt-center"><p>NOTES only opens on the laptop itself.</p></div>'; return; }
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // the drawn padlocks (closed, open): same line as the text, in its colour
+  const pad = (d) => `<svg class="nt-pad" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/><rect x="3" y="7" width="10" height="7"/></svg>`;
+  const LOCK = pad('M5 7V5a3 3 0 0 1 6 0v2'), LOCKO = pad('M5 7V5a3 3 0 0 1 5.8-1');
   // two editor panes (the second only shows in SPLIT mode). S.cur / S.dirty always mean the ACTIVE pane's page.
   const PANES = [{ cur: null, dirty: false }, { cur: null, dirty: false }];
   const PK = 'hs-notes-panes'; // open tabs + split layout: page ids and numbers only, nothing secret
@@ -142,9 +145,10 @@
         e.target.disabled = true; e.target.textContent = 'LOCKING IT DOWN…';
         try {
           const mirrors = $$('#nt-drives input:checked').map((x) => x.value);
+          S.setup = true; // the recovery key comes next: nothing may draw over it until OPEN MY NOTES
           const r = await call('notesCreate', data.pw, mirrors);
           setup(3, { recovery: r.recovery });
-        } catch (er) { toast(er.message, true); e.target.disabled = false; e.target.textContent = 'CREATE MY NOTES ›'; }
+        } catch (er) { S.setup = false; toast(er.message, true); e.target.disabled = false; e.target.textContent = 'CREATE MY NOTES ›'; }
       });
     } else {
       root.innerHTML = `<div class="nt-center"><div class="nt-card">
@@ -156,7 +160,7 @@
         <button class="nt-go" id="nt-done" disabled>OPEN MY NOTES ›</button></div></div>`;
       $('#nt-copy').addEventListener('click', () => { navigator.clipboard.writeText(data.recovery); twr({ do: 'react', name: 'copied' }); toast('COPIED · PASTE IT SOMEWHERE SAFE, THEN CLEAR IT'); });
       $('#nt-saved').addEventListener('change', (e) => { $('#nt-done').disabled = !e.target.checked; });
-      $('#nt-done').addEventListener('click', () => { data.recovery = null; refresh(); });
+      $('#nt-done').addEventListener('click', () => { data.recovery = null; S.setup = false; root.innerHTML = ''; refresh(); });
     }
   }
 
@@ -164,7 +168,7 @@
   // themselves and only the journal asks for the password.
   function lockScreen() {
     root.innerHTML = `<div class="nt-center"><div class="nt-card">
-      <div class="nt-kicker">🔒 NOTES · ENCRYPTED</div><h2>Type your password once</h2>
+      <div class="nt-kicker">${LOCK}NOTES · ENCRYPTED</div><h2>Type your password once</h2>
       <p class="dim">After this, your notes open by themselves on this laptop. Only the <b>journal</b> asks for the password.</p>
       <div id="nt-unl" class="nt-unl"></div></div></div>`;
     unlockForm($('#nt-unl'), () => { S.cur = null; root.innerHTML = ''; refresh(); });
@@ -197,7 +201,7 @@
     S.cur = null;
     if (S.sec === 'bujo') { S.sec = 'vault'; pref.set({ sec: 'vault' }); applySec(); renderBooks(); renderList(); }
     paneEl().innerHTML = `<div class="nt-center"><div class="nt-card">
-      <div class="nt-kicker">🔒 JOURNAL</div><h2>Your journal is locked</h2>
+      <div class="nt-kicker">${LOCK}JOURNAL</div><h2>Your journal is locked</h2>
       <p class="dim">${S.state.lockedJournal ? `${S.state.lockedJournal} journal ${S.state.lockedJournal === 1 ? 'entry is' : 'entries are'} hidden until you type your password. ` : ''}Only the dated journal entries are locked. Your everyday notes in the NOTES tab never need the password.</p>
       ${S.state.why ? `<p class="dim">Locked because ${esc(S.state.why)}.</p>` : ''}
       <div id="nt-junl" class="nt-unl"></div></div></div>`;
@@ -205,8 +209,8 @@
   }
   function lockButton() {
     try { const u = !!S.state?.unlocked; if (S.lastUnlocked !== undefined && S.lastUnlocked !== u) twr({ do: 'react', name: u ? 'unlock' : 'locked' }); S.lastUnlocked = u; } catch {}    const b = $('#nt-lock');
-    if (b) b.textContent = S.state?.unlocked ? '🔒 LOCK JOURNAL' : '🔓 UNLOCK JOURNAL';
-    const jt = $('#nt-jtab'); if (jt) jt.textContent = S.state?.unlocked ? '🔓 JOURNAL' : '🔒 JOURNAL';
+    if (b) b.textContent = S.state?.unlocked ? 'LOCK JOURNAL' : 'UNLOCK JOURNAL';
+    const jt = $('#nt-jtab'); if (jt) jt.innerHTML = `${S.state?.unlocked ? LOCKO : LOCK}JOURNAL`;
     const c = $('#nt-jchip');
     if (c) c.textContent = S.state?.unlocked ? 'JOURNAL OPEN' : 'JOURNAL LOCKED';
     topLabel();
@@ -217,7 +221,7 @@
     if (!t || !bar) return;
     bar.classList.toggle('closed', !S.top);
     t.classList.toggle('on', !!S.top);
-    t.textContent = `⚙ MORE ${S.top ? '▴' : '▾'}`;
+    t.textContent = `MORE ${S.top ? '▴' : '▾'}`;
   }
 
   // ---------------- the screen ----------------
@@ -249,10 +253,40 @@
   };
   const isLockPlace = (b, s) => JP.get().some(([pb, ps]) => pb === b && (s ? (ps === s || ps === '') : ps === ''));
   const lockedNow = (b, s) => b === 'journal' || (!S.state?.unlocked && isLockPlace(b, s));
-  Object.assign(S, { sort: 'edited-new', filter: 'all', preview: false, adding: null, fresh: null, tok: 0 }, (() => { const v = pref.get(); return { sort: SORTS.some((x) => x[0] === v.sort) ? v.sort : 'edited-new', filter: FILTERS.some((x) => x[0] === v.filter) ? v.filter : 'all', preview: false, top: v.top === 'open', sec: ['notebook', 'vault', 'bujo'].includes(v.sec) ? v.sec : 'notebook', beside: v.beside === true, bw: v.bw >= 25 && v.bw <= 75 ? v.bw : 50 }; })());
+  Object.assign(S, { sort: 'edited-new', filter: 'all', preview: false, adding: null, fresh: null, tok: 0 }, (() => { const v = pref.get(); return { sort: SORTS.some((x) => x[0] === v.sort) ? v.sort : 'edited-new', filter: FILTERS.some((x) => x[0] === v.filter) ? v.filter : 'all', preview: false, top: v.top === 'open', sec: ['notebook', 'why', 'vault', 'bujo', 'cal'].includes(v.sec) ? v.sec : 'notebook', beside: v.beside === true, bw: v.bw >= 25 && v.bw <= 75 ? v.bw : 50 }; })());
   // The Notes page has two tabs: NOTES (everyday pages, never locked) and JOURNAL (internally 'vault', with the bullet journal
   // ('bujo') as its second view). JOURNAL holds every password-locked page and every page titled with a date.
-  const inVault = (n) => !!n.journal || !!n.dated;
+  // WHY I BELIEVE (tab 'why'): reasons you collect, filed in folders. It is one reserved notebook whose sections are the
+  // folders, so saving, pictures, history, trash and the phone work like any other page. NOTES leaves it off the shelf.
+  const WHY = 'Why I Believe';
+  const SUB = ' › '; // a sub-category is stored as the page's section "Vegan › Health" (the same sign the rest of NOTES uses for "notebook › section")
+  const isWhy = (n) => n.notebook === WHY && !n.journal;
+  // folder names are remembered so an empty folder stays; a folder that holds pages always shows
+  const WF = {
+    get() { try { const a = JSON.parse(localStorage.getItem('hs-notes-why') || 'null'); if (Array.isArray(a)) return a.filter((x) => typeof x === 'string' && x); } catch {} return ['Politics', 'Vegan']; },
+    set(a) { try { localStorage.setItem('hs-notes-why', JSON.stringify([...new Set(a)])); } catch {} },
+    split(s) { const i = String(s).indexOf(SUB); return i < 0 ? [String(s), ''] : [s.slice(0, i), s.slice(i + SUB.length)]; },
+    // [[folder, [sub-categories]]]: stored (empty ones stay) plus whatever the pages use; a sub-category always has its folder
+    tree() {
+      const t = new Map(), add = (s) => { const [a, b] = WF.split(s); if (!a) return; if (!t.has(a)) t.set(a, new Set()); if (b) t.get(a).add(b); };
+      WF.get().forEach(add); S.list.filter((n) => isWhy(n) && !n.deleted && n.section).forEach((n) => add(n.section));
+      const by = (x, y) => x.localeCompare(y);
+      return [...t].sort((x, y) => by(x[0], y[0])).map(([a, set]) => [a, [...set].sort(by)]);
+    },
+    all() { return WF.tree().flatMap(([a, subs]) => [a, ...subs.map((b) => a + SUB + b)]); },
+    tops() { return WF.tree().map((x) => x[0]); },
+    subs(top) { return (WF.tree().find((x) => x[0] === top) || [0, []])[1]; },
+    // a name the vault would lock as a journal / password section, or one that is taken, is refused (folders and sub-categories alike)
+    word(v) {
+      if (/journal|diary|password/i.test(v)) return 'THAT WORD WOULD LOCK THE FOLDER AS A JOURNAL · PICK ANOTHER NAME';
+      return v.includes('›') ? 'THE › SIGN IS KEPT FOR SUB-CATEGORIES · PICK ANOTHER NAME' : '';
+    },
+    bad(v, not) { return WF.word(v) || (WF.tops().some((x) => x !== not && plainName(x) === plainName(v)) ? 'YOU ALREADY HAVE A FOLDER WITH THAT NAME' : ''); },
+    badSub(top, v, not) { return WF.word(v) || WF.word(top) || (WF.subs(top).some((x) => x !== not && plainName(x) === plainName(v)) ? 'THAT FOLDER ALREADY HAS A SUB-CATEGORY WITH THAT NAME' : ''); },
+    // the pages that sit in a folder or sub-category (a folder includes its sub-categories)
+    has(n, s) { const x = n.section || ''; return x === s || x.startsWith(s + SUB); },
+  };
+  const inVault = (n) => !isWhy(n) && (!!n.journal || !!n.dated);
   // the JOURNAL keeps its own order, by the date in each entry's title (newest first unless you pick otherwise)
   const JSORTS = [['date-new', 'ENTRY DATE · NEWEST'], ['date-old', 'ENTRY DATE · OLDEST'], ...SORTS];
   S.jsort = JSORTS.some((x) => x[0] === pref.get().jsort) ? pref.get().jsort : 'date-new';
@@ -272,22 +306,22 @@
     if ((x === null) !== (y === null)) return x === null ? 1 : -1;
     return -sign * String(b.created || '').localeCompare(String(a.created || ''));
   }
-  const pool = () => S.list.filter((n) => (S.sec === 'vault' ? inVault(n) : !inVault(n)));
+  const pool = () => S.list.filter((n) => (S.sec === 'vault' ? inVault(n) : S.sec === 'why' ? isWhy(n) : !inVault(n) && (!isWhy(n) || !!S.hits))); // (searching in NOTES finds reasons too)
 
   function shell() {
     root.innerHTML = `<div class="nt-app sec-${S.sec}">
-      <div class="nt-sec" id="nt-sec"><button data-sec="notebook" title="Your everyday notes. Never locked.">✎ NOTES</button><button data-sec="vault" id="nt-jtab" title="Your dated journal entries, the calendar and the bullet journal. Needs your password."></button><span class="grow"></span><button class="nt-topt" id="nt-topt" title="Show or hide the vault status, accent colours, OneNote import and vault settings"></button></div>
+      <div class="nt-sec" id="nt-sec"><button data-sec="notebook" title="Your everyday notes. Never locked.">NOTES</button><button data-sec="why" title="Arguments, facts and screenshots that back up what you believe, in folders">WHY I BELIEVE</button><button data-sec="vault" id="nt-jtab" title="Your dated journal entries and the bullet journal. Needs your password."></button><button data-sec="cal" title="Your events, to-dos and journal days">CALENDAR</button><span class="grow"></span><button class="nt-topt" id="nt-topt" title="Show or hide the vault status, accent colours, OneNote import and vault settings"></button></div>
       <div class="nt-jbar" id="nt-jbar">
         <div class="nt-jsub" id="nt-jsub"><button data-jsub="vault" title="Your dated journal entries, newest first">DATED ENTRIES</button><button data-jsub="bujo" title="Cards for daily logs, habits, moods and lists">BULLET JOURNAL</button></div>
-        <button class="act" id="nt-journal" title="Start today's journal entry">✎ NEW ENTRY</button>
-        <button class="act" id="nt-cal" title="Month view of your journal entries">▦ CALENDAR</button>
+        <button class="act" id="nt-journal" title="Start today's journal entry">NEW ENTRY</button>
+        <button class="act" id="nt-cal" title="Your journal days in the CALENDAR">CALENDAR</button>
         <button class="act nt-jnav" id="nt-older" title="Open the entry before this one">‹ OLDER</button><button class="act nt-jnav" id="nt-newer" title="Open the entry after this one">NEWER ›</button>
         <span class="grow"></span>
         <button class="nt-besideb" id="nt-beside" title="Show a notebook page next to the bullet journal, both usable at once"></button>
-        <button class="act" id="nt-lock">🔒 LOCK JOURNAL</button>
+        <button class="act" id="nt-lock">LOCK JOURNAL</button>
       </div>
       <div class="nt-top closed">
-        <span class="nt-lockchip">🔒 ENCRYPTED</span><span class="nt-lockchip" id="nt-jchip"></span><span id="nt-copies" class="nt-copies"></span>
+        <span class="nt-lockchip">${LOCK}ENCRYPTED</span><span class="nt-lockchip" id="nt-jchip"></span><span id="nt-copies" class="nt-copies"></span>
         <span class="grow"></span>
         <span class="nt-accl">ACCENT</span><div class="acc-row" id="nt-acc"></div>
         <button class="act" id="nt-import">⇩ IMPORT ONENOTE</button><button class="act" id="nt-vault">⚙ VAULT SETTINGS</button>
@@ -295,7 +329,7 @@
       <div class="nt-import hidden" id="nt-imp"></div>
       <div class="nt-main" id="nt-main"><div class="nt-cols">
         <div class="nt-side">
-          <div class="nt-newrow"><button class="nt-addpage" id="nt-addpage">+ NEW PAGE</button><button class="nt-addbook" id="nt-addbook">+ NEW NOTEBOOK</button><button class="nt-addbook nt-tplbtn" id="nt-tpl" title="Start a page from a ready-made layout">▾ NEW FROM TEMPLATE</button></div>
+          <div class="nt-newrow"><button class="nt-addpage" id="nt-addpage">+ NEW PAGE</button><button class="nt-addbook" id="nt-addbook">+ NEW NOTEBOOK</button><button class="nt-addbook nt-tplbtn" id="nt-tpl" title="Start a page from a ready-made layout">NEW FROM TEMPLATE</button></div>
           <div class="nt-books" id="nt-books"></div>
           <div class="nt-split" id="nt-split" title="Drag up or down to resize the notebook list and the page list (double-click resets)"></div>
           <div class="nt-phead">
@@ -312,7 +346,7 @@
         </div>
       </div>
       <div class="nt-bdiv" id="nt-bdiv" title="Drag to resize the bullet journal and the page (double-click resets)"></div>
-      <div class="nt-bujo hidden" id="nt-bujo"></div></div></div>`;
+      <div class="nt-bujo hidden" id="nt-bujo"></div></div><div class="nt-calhost hidden" id="nt-calhost"></div></div>`;
     $('#nt-filter').value = S.filter; fillSort();
     // two tabs only: NOTES, and JOURNAL (which holds the dated entries and the bullet journal underneath it)
     $('#nt-sec').addEventListener('click', (e) => { const b = e.target.closest('button[data-sec]'); if (!b) return; if (b.dataset.sec === 'vault' && S.sec === 'bujo') return; setSec(b.dataset.sec); });
@@ -327,7 +361,7 @@
     $('#nt-addpage').addEventListener('click', () => newNote());
     $('#nt-addbook').addEventListener('click', async () => { await flush(); S.adding = 'book'; renderBooks(); $('#nt-books').scrollTop = 0; });
     $('#nt-journal').addEventListener('click', () => newJournal());
-    $('#nt-cal').addEventListener('click', () => calendar());
+    $('#nt-cal').addEventListener('click', () => { window.hsCal?.journal(true); setSec('cal'); });
     $('#nt-tpl').addEventListener('click', () => templatePicker());
     $('#nt-lock').addEventListener('click', async () => {
       if (!S.state.unlocked) { if (S.sec !== 'vault') return setSec('vault'); return journalPrompt(); }
@@ -358,7 +392,7 @@
   }
 
   async function loadList() {
-    S.list = await call('notesList'); rememberPlaces();
+    S.list = await call('notesList'); rememberPlaces(); window.hsCal?.redraw?.(); // (journal days in CALENDAR)
     if (S.book === 'journal' && S.state.unlocked) { S.book = 'all'; S.section = null; }
     if (!S.lastTried) {
       S.lastTried = true;
@@ -414,17 +448,17 @@
       for (const b of names) {
         const secs = Object.keys(books[b].sec).length, lk = jlocked(b) && !S.state?.unlocked;
         const age = (Date.now() - Date.parse(info[b]?.t || '')) / 864e5;
-        h += card('book', b, `${lk ? '🔒 ' : ''}${esc(b)}`, lk ? '' : `<b>${books[b].n}</b>`,  `${secs ? `${secs} section${secs === 1 ? '' : 's'} · ` : ''}${when(info[b]?.t)}`, 'book', color(b), info[b]?.titles || [], same.has(b) ? '<button class="nt-twin book" data-twinbook title="Another notebook has almost this name. Click to merge them.">SAME NAME</button>' : '', lk ? 0 : Math.round(books[b].n / top * 100), age < 1 ? 0.4 : age < 7 ? 0.18 : 0);
+        h += card('book', b, `${lk ? LOCK : ''}${esc(b)}`, lk ? '' : `<b>${books[b].n}</b>`,  `${secs ? `${secs} section${secs === 1 ? '' : 's'} · ` : ''}${when(info[b]?.t)}`, 'book', color(b), info[b]?.titles || [], same.has(b) ? '<button class="nt-twin book" data-twinbook title="Another notebook has almost this name. Click to merge them.">SAME NAME</button>' : '', lk ? 0 : Math.round(books[b].n / top * 100), age < 1 ? 0.4 : age < 7 ? 0.18 : 0);
       }
       h = adding + h;
-      h += card('all', 'all', '◈ ALL NOTES', `<b>${live.length}</b>`, 'every page, newest first', '', 'var(--g)', []);
-      h += card('trash', 'trash', '⌫ TRASH', `<b>${pool().filter((n) => n.deleted).length}</b>`, 'deleted pages wait here', 'trash', 'var(--g-dim)', []);
+      h += card('all', 'all', 'ALL NOTES', `<b>${live.length}</b>`, 'every page, newest first', '', 'var(--g)', [...live].sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || ''))).map((n) => (n.title || '').trim()).filter(Boolean).slice(0, 3));
+      h += card('trash', 'trash', 'TRASH', `<b>${pool().filter((n) => n.deleted).length}</b>`, 'deleted pages wait here', 'trash', 'var(--g-dim)', []);
       if (!Object.keys(books).length && !adding) h = '<div class="nt-hint">No notebooks yet. Press <b>+ NEW NOTEBOOK</b> above.</div>' + h;
     } else if (!['all', 'journal', 'trash'].includes(S.book)) {
       const b = S.book, bk = books[b] || { n: 0, sec: {} };
       const on = (s) => (S.section || null) === s;
       const chip = (s, label, count, drop) => `<div class="nt-b nt-chip ${on(s) ? 'on' : ''}" data-book="${esc(b)}" data-sec="${esc(s || '')}" data-drop="${drop}" ${s ? 'draggable="true"' : ''}>${label}<em>${count}</em></div>`;
-      h = chip(null, 'ALL', bk.n, 'book') + Object.keys(bk.sec).sort().map((s) => chip(s, `<i class="nt-bar2" style="background:${color(b + s)}"></i><span>${isLockPlace(b, s) ? '🔒 ' : ''}${esc(s)}</span>`, bk.sec[s], 'sec')).join('')
+      h = chip(null, 'ALL', bk.n, 'book') + Object.keys(bk.sec).sort().map((s) => chip(s, `<i class="nt-bar2" style="background:${color(b + s)}"></i><span>${isLockPlace(b, s) ? LOCK : ''}${esc(s)}</span>`, bk.sec[s], 'sec')).join('')
         + (S.adding === 'sec' ? '<input class="nt-name sec" id="nt-name" maxlength="60" placeholder="name the section, press Enter">' : '<div class="nt-b nt-chip add" id="nt-addsec" title="Add a section to this notebook">+ SECTION</div>');
     }
     box.innerHTML = h;
@@ -455,7 +489,83 @@
       });
     });
   }
+  function renderWhy() {
+    if (S.book !== WHY && S.book !== 'trash') { S.book = WHY; S.section = null; }
+    S.shelf = false; S.navMode = undefined;
+    const all = pool(), live = all.filter((n) => !n.deleted), box = $('#nt-books');
+    const row = (b, s, label, count, drop, sub) => `<div class="nt-b ${s ? 'sec' : ''}${sub ? ' sub' : ''} ${S.book === b && (S.section || null) === s ? 'on' : ''}" data-book="${esc(b)}" data-sec="${esc(s || '')}" data-drop="${drop}">${label}<em>${count}</em></div>`;
+    box.classList.remove('shelf');
+    const adder = (top) => (S.adding === 'sub' && S.addTop === top ? '<input class="nt-name sec sub" id="nt-name" maxlength="60" placeholder="name the sub-category, press Enter">' : '');
+    box.innerHTML = row(WHY, null, '<span>ALL REASONS</span>', live.length, 'book')
+      + WF.tree().map(([top, subs]) => row(WHY, top, `<i class="nt-bar2" style="background:${color(WHY + top)}"></i><span>${esc(top)}</span><u class="nt-addsub" data-addsub="${esc(top)}" title="Add a sub-category inside ${esc(top)}">+ SUB</u>`, live.filter((n) => WF.has(n, top)).length, 'sec')
+        + subs.map((sub) => row(WHY, top + SUB + sub, `<i class="nt-bar2" style="background:${color(WHY + top + sub)}"></i><span>${esc(sub)}</span>`, live.filter((n) => n.section === top + SUB + sub).length, 'sec', true)).join('') + adder(top)).join('')
+      + (S.adding === 'sec' ? '<input class="nt-name sec" id="nt-name" maxlength="60" placeholder="name the folder, press Enter">' : '<div class="nt-b sec add" id="nt-addsec">+ NEW FOLDER</div>')
+      + row('trash', null, '<span>TRASH</span>', all.length - live.length, 'trash');
+    wireBooks();
+    box.querySelectorAll('[data-addsub]').forEach((u) => u.addEventListener('click', async (e) => { e.stopPropagation(); await flush(); S.adding = 'sub'; S.addTop = u.dataset.addsub; renderBooks(); }));
+  }
+  // a few names to pick from (empty until you put reasons in them); nothing is added unless you click it
+  const SUB_IDEAS = ['Health', 'Animals', 'Environment', 'Ethics', 'Economics', 'Personal', 'Sources', 'Questions'];
+  function suggestSubs(top) {
+    modal(`<h3>Suggested sub-categories for ${esc(top)}</h3><p class="dim">They start empty. Click one to add it; add as many as you like.</p><div id="sg-box" class="nt-startbtns"></div>`, (box) => {
+      const draw = () => {
+        const have = WF.subs(top).map(plainName), left = SUB_IDEAS.filter((x) => !have.includes(plainName(x)));
+        box.querySelector('#sg-box').innerHTML = left.length ? left.map((x) => `<button class="nt-go" data-sg="${esc(x)}">+ ${esc(x)}</button>`).join('') : '<span class="dim">All of them are already there.</span>';
+        box.querySelectorAll('[data-sg]').forEach((b) => b.addEventListener('click', () => { const no = WF.badSub(top, b.dataset.sg); if (no) return toast(no, true); WF.set([...WF.get(), top + SUB + b.dataset.sg]); renderBooks(); draw(); }));
+      };
+      draw();
+    });
+  }
+  async function renameWhy(s) {
+    const [top, sub] = WF.split(s);
+    modal(`<h3>Rename ${sub ? 'sub-category' : 'folder'}</h3><input id="rn-v" maxlength="60" value="${esc(sub || top)}"><button class="nt-go" id="rn-go">RENAME</button>`, (box) => {
+      const inp = box.querySelector('#rn-v'); inp.focus(); inp.select();
+      const go = async () => {
+        const v = inp.value.trim().replace(/\s+/g, ' ');
+        if (!v || v === (sub || top)) return closeModal();
+        const no = sub ? WF.badSub(top, v, sub) : WF.bad(v, top); if (no) return toast(no, true);
+        const next = sub ? top + SUB + v : v, map = (x) => (x === s ? next : !sub && x.startsWith(s + SUB) ? next + x.slice(s.length) : x);
+        WF.set([...WF.get().map(map), next]);
+        await flush(); closeModal(); toast('RENAMING…');
+        for (const m of S.list.filter((n) => isWhy(n) && n.section && map(n.section) !== n.section)) {
+          const n = await call('notesGet', m.id); if (!n) continue;
+          await call('notesSave', { id: n.id, title: n.title, body: n.body, blobs: n.blobs, notebook: n.notebook, section: map(n.section), journal: n.journal, jm: n.jm, keepDates: true, updated: n.updated });
+        }
+        if (S.book === WHY && S.section) S.section = map(S.section);
+        clearPanes(); loadList();
+      };
+      box.querySelector('#rn-go').addEventListener('click', go);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    });
+  }
+  function whyMenu(e, s) {
+    const go = () => { S.book = WHY; S.section = s; renderBooks(); renderList(); };
+    const [top, sub] = s ? WF.split(s) : ['', ''];
+    const pages = S.list.filter((n) => isWhy(n) && !n.deleted && (sub ? n.section === s : s ? WF.has(n, s) : n.section === s));
+    const addSub = async () => { await flush(); S.adding = 'sub'; S.addTop = top; renderBooks(); };
+    hsMenu(e, [
+      { label: 'Open', run: go },
+      { label: 'Add a reason here', run: () => { go(); newNote(); } },
+      s && !sub ? { label: 'New sub-category…', run: addSub } : null,
+      s && !sub ? { label: 'Suggested sub-categories…', run: () => suggestSubs(top) } : null,
+      s ? { label: sub ? 'Rename sub-category…' : 'Rename folder…', run: () => renameWhy(s) } : { label: 'New folder', run: async () => { await flush(); S.adding = 'sec'; renderBooks(); } },
+      sub ? { label: `Move its ${pages.length} ${pages.length === 1 ? 'reason' : 'reasons'} up to “${top}”`, off: !pages.length, run: async () => {
+        await flush();
+        for (const m of pages) { const n = await call('notesGet', m.id); if (n) await call('notesSave', { id: n.id, title: n.title, body: n.body, blobs: n.blobs, notebook: n.notebook, section: top, journal: n.journal, jm: n.jm, keepDates: true, updated: n.updated }); }
+        toast(`MOVED UP TO ${top.toUpperCase()}`); loadList();
+      } } : null,
+      sub ? { label: pages.length ? 'Delete sub-category (empty it first)' : 'Delete sub-category', danger: true, off: pages.length > 0, run: () => {
+        WF.set(WF.get().filter((x) => x !== s)); if (S.section === s) S.section = top; toast(`${sub.toUpperCase()} DELETED`); renderBooks(); renderList();
+      } } : s ? { label: `Delete folder${pages.length ? ` (${pages.length} to trash)` : ''}`, danger: true, run: async () => {
+        if (pages.length && !confirm(`Delete the folder “${s}”${WF.subs(s).length ? ` and its sub-categories` : ''}? The ${pages.length} ${pages.length === 1 ? 'reason' : 'reasons'} inside go to the trash, where you can restore them.`)) return;
+        await flush(); for (const n of pages) { clearNote(n.id); await call('notesDelete', n.id); }
+        WF.set(WF.get().filter((x) => x !== s && !x.startsWith(s + SUB))); if (S.section && WF.has({ section: S.section }, s)) S.section = null;
+        toast(`${s.toUpperCase()} DELETED`); loadList();
+      } } : null,
+    ].filter(Boolean), sub ? `${top} › ${sub}` : s || 'ALL REASONS');
+  }
   function renderBooks() {
+    if (S.sec === 'why') return renderWhy();
     const live = pool().filter((n) => !n.deleted);
     const books = {};
     for (const n of live) { const b = (books[n.notebook || 'Notes'] ||= { n: 0, sec: {} }); b.n++; if (n.section) b.sec[n.section] = (b.sec[n.section] || 0) + 1; }
@@ -469,19 +579,19 @@
     const row = (cls, b, s, label, count, drop = '') => `<div class="nt-b ${cls} ${on(b, s) ? 'on' : ''}" data-book="${esc(b)}" data-sec="${esc(s || '')}" ${drop ? `data-drop="${drop}"` : ''} ${drop === 'book' || drop === 'sec' ? 'draggable="true"' : ''}>${label}<em>${count}</em></div>`;
     // only when this laptop has never seen where the locked pages live does a single locked row stand in for them
     if (S.sec === 'notebook') return renderShelf(live, books, jlocked, same, row);
-    let h = row('', 'all', null, S.sec === 'vault' ? '◈ ALL JOURNAL ENTRIES' : '◈ ALL NOTES', live.length)
-      + (S.sec === 'vault' && !S.state?.unlocked && S.state?.lockedJournal && !JP.get().length ? row('', 'journal', null, '🔒 LOCKED PAGES', S.state.lockedJournal) : '')
+    let h = row('', 'all', null, S.sec === 'vault' ? 'ALL JOURNAL ENTRIES' : 'ALL NOTES', live.length)
+      + (S.sec === 'vault' && !S.state?.unlocked && S.state?.lockedJournal && !JP.get().length ? row('', 'journal', null, `${LOCK}LOCKED PAGES`, S.state.lockedJournal) : '')
       + '<div class="nt-bhead">NOTEBOOKS</div>'
       + (S.adding === 'book' ? '<input class="nt-name" id="nt-name" maxlength="60" placeholder="name your notebook, press Enter">' : '');
     if (!Object.keys(books).length && S.adding !== 'book') h += '<div class="nt-hint">No notebooks yet. Press <b>+ NEW NOTEBOOK</b> above.</div>';
     for (const b of Object.keys(books).sort()) {
       const open = S.book === b;
-      h += row('book', b, null, `<i class="nt-caret">${open ? '▾' : '▸'}</i><i class="nt-dot" style="background:${color(b)}"></i><span>${jlocked(b) ? '🔒 ' : ''}${esc(b)}</span>${same.has(b) ? '<button class="nt-twin book" data-twinbook title="Another notebook has almost this name. Click to merge them.">SAME NAME</button>' : ''}`, jlocked(b) && !S.state?.unlocked ? '' : books[b].n, 'book');
+      h += row('book', b, null, `<i class="nt-caret">${open ? '▾' : '▸'}</i><i class="nt-dot" style="background:${color(b)}"></i><span>${jlocked(b) ? LOCK : ''}${esc(b)}</span>${same.has(b) ? '<button class="nt-twin book" data-twinbook title="Another notebook has almost this name. Click to merge them.">SAME NAME</button>' : ''}`, jlocked(b) && !S.state?.unlocked ? '' : books[b].n, 'book');
       if (!open) continue;
-      h += Object.keys(books[b].sec).sort().map((s) => row('sec', b, s, `<i class="nt-bar2" style="background:${color(b + s)}"></i><span>${isLockPlace(b, s) ? '🔒 ' : ''}${esc(s)}</span>`, jlocked(b, s) && !S.state?.unlocked ? '' : books[b].sec[s], 'sec')).join('');
+      h += Object.keys(books[b].sec).sort().map((s) => row('sec', b, s, `<i class="nt-bar2" style="background:${color(b + s)}"></i><span>${isLockPlace(b, s) ? LOCK : ''}${esc(s)}</span>`, jlocked(b, s) && !S.state?.unlocked ? '' : books[b].sec[s], 'sec')).join('');
       h += S.adding === 'sec' ? '<input class="nt-name sec" id="nt-name" maxlength="60" placeholder="name the section, press Enter">' : '<div class="nt-b sec add" id="nt-addsec">+ new section in this notebook</div>';
     }
-    h += row('trash', 'trash', null, '⌫ TRASH', pool().filter((n) => n.deleted).length, 'trash');
+    h += row('trash', 'trash', null, 'TRASH', pool().filter((n) => n.deleted).length, 'trash');
     $('#nt-books').classList.remove('shelf'); S.navMode = undefined;
     $('#nt-books').innerHTML = h;
     wireBooks();
@@ -547,6 +657,16 @@
   // A notebook or section only exists once it holds a page, so making one starts its first page for you.
   async function startContainer(kind, name) {
     await flush(); await dropIfEmpty();
+    if (S.sec === 'why' && kind === 'sub') { // a sub-category may stay empty too
+      const top = S.addTop; S.addTop = null;
+      const no = WF.badSub(top, name); if (no) { toast(no, true); return renderBooks(); }
+      WF.set([...WF.get(), top + SUB + name]); S.book = WHY; S.section = top + SUB + name; renderBooks(); return renderList();
+    }
+    if (S.sec === 'why') { // a folder may stay empty until you add a reason
+      const no = WF.bad(name); if (no) { toast(no, true); return renderBooks(); }
+      WF.set([...WF.get(), name]); S.book = WHY; S.section = name; renderBooks(); return renderList();
+    }
+    if (kind === 'book' && plainName(name) === plainName(WHY)) return setSec('why');
     if (kind === 'book') { // never start a second notebook that only differs in capitals or spaces
       const has = [...new Set(S.list.filter((n) => !n.deleted).map((n) => n.notebook || 'Notes'))].find((b) => plainName(b) === plainName(name));
       if (has) { S.shelf = false; S.book = has; S.section = null; renderBooks(); renderList(); return toast(`YOU ALREADY HAVE “${has.toUpperCase()}” · OPENED IT`); }
@@ -610,8 +730,10 @@
     await loadList();
   }
   // "Move to…": pick a notebook (and optionally a section) from the ones that exist
-  function moveDialog(title, { top = false, skipBook = null } = {}, pick) {
+  function moveDialog(title, { top = false, skipBook = null, why = false } = {}, pick) {
     const live = pool().filter((n) => !n.deleted), books = new Map();
+    if (S.sec === 'why') for (const n of S.list) if (!n.deleted && !inVault(n) && !isWhy(n)) live.push(n); // a reason can go back to an everyday notebook
+    if (why) books.set(WHY, new Set(WF.all()));
     for (const n of live) { const b = n.notebook || 'Notes'; if (!books.has(b)) books.set(b, new Set()); if (n.section) books.get(b).add(n.section); }
     if (!books.size) books.set('Notes', new Set());
     const names = [...books.keys()].filter((b) => b !== skipBook).sort();
@@ -630,12 +752,18 @@
   function applySec() {
     const app = root.querySelector('.nt-app');
     if (!app) return;
-    app.classList.remove('sec-notebook', 'sec-vault', 'sec-bujo'); app.classList.add(`sec-${S.sec}`);
+    const why = S.sec === 'why';
+    $('#nt-addpage').textContent = why ? '+ ADD A REASON' : '+ NEW PAGE';
+    $0('#nt-q', root).placeholder = why ? 'search your reasons…' : 'search every note…';
+    app.classList.remove('sec-notebook', 'sec-why', 'sec-vault', 'sec-bujo', 'sec-cal'); app.classList.add(`sec-${S.sec}`);
     $$('#nt-sec button[data-sec]').forEach((b) => b.classList.toggle('on', b.dataset.sec === (S.sec === 'bujo' ? 'vault' : S.sec)));
     $$('#nt-jsub button').forEach((b) => b.classList.toggle('on', b.dataset.jsub === S.sec));
     fillSort();
     const beside = S.sec === 'bujo' && S.beside;
-    $('.nt-cols').classList.toggle('hidden', S.sec === 'bujo' && !S.beside);
+    $('.nt-cols').classList.toggle('hidden', (S.sec === 'bujo' && !S.beside) || S.sec === 'cal');
+    const ch = $('#nt-calhost'); // CALENDAR (notes-cal.js) in its own box next to the notes
+    ch.classList.toggle('hidden', S.sec !== 'cal'); $('#nt-main')?.classList.toggle('hidden', S.sec === 'cal');
+    if (S.sec === 'cal') { if (window.hsCal?.mount) window.hsCal.mount(ch); else ch.innerHTML = '<div class="nt-empty">The calendar did not load.</div>'; }
     $('#nt-main')?.classList.toggle('beside', beside); app.classList.toggle('beside', beside);
     $('#nt-main')?.style.setProperty('--bw', S.bw);
     const bb = $('#nt-beside'); if (bb) bb.textContent = S.beside ? '✕ CLOSE THE SIDE PAGE' : '📖 OPEN A PAGE BESIDE';
@@ -649,6 +777,14 @@
   async function setSec(sec) {
     if (sec === S.sec) return;
     await flush();
+    // CALENDAR keeps the notes as they were: open pages stay open, and going back to the same tab shows them again
+    if (sec === 'cal') { S.beforeCal = S.sec; S.sec = 'cal'; pref.set({ sec: 'cal' }); applySec(); lockButton(); return; }
+    if (S.sec === 'cal' && S.beforeCal === sec && sec !== 'bujo') {
+      S.sec = sec; pref.set({ sec }); applySec(); lockButton();
+      renderBooks(); renderList(); renderAll();
+      if (sec === 'vault' && !S.state?.unlocked) journalPrompt();
+      return;
+    }
     S.sec = sec; pref.set({ sec });
     S.book = 'all'; S.shelf = true; S.section = null; S.q = ''; S.hits = null; PANES.forEach((p) => { p.cur = null; p.dirty = false; }); S.adding = null;
     if ($('#nt-q')) $('#nt-q').value = '';
@@ -763,7 +899,7 @@
   function visible() {
     let l = pool().filter((n) => (S.book === 'trash' ? n.deleted : !n.deleted));
     if (S.book === 'journal') l = l.filter((n) => n.journal);
-    else if (!['all', 'trash'].includes(S.book)) l = l.filter((n) => n.notebook === S.book && (!S.section || n.section === S.section));
+    else if (!['all', 'trash'].includes(S.book)) l = l.filter((n) => n.notebook === S.book && (!S.section || n.section === S.section || (S.book === WHY && WF.has(n, S.section))));
     if (S.hits) l = l.filter((n) => S.hits.has(n.id));
     const day = new Date(); day.setHours(0, 0, 0, 0);
     if (S.filter === 'files') l = l.filter((n) => n.pics > 0);
@@ -785,13 +921,13 @@
     const l = visible(), twins = twinPages(), pins = new Set(TOP.get().pins);
     let pdfHead = false;
     const locked = S.sec === 'vault' && !S.state?.unlocked && S.state?.lockedJournal;
-    const banner = locked ? `<div class="nt-lockbanner">🔒 <b>${S.state.lockedJournal}</b> ${S.state.lockedJournal === 1 ? 'entry is' : 'entries are'} locked in your journal. <button id="nt-banner-unlock">UNLOCK</button></div>` : '';
+    const banner = locked ? `<div class="nt-lockbanner">${LOCK}<b>${S.state.lockedJournal}</b> ${S.state.lockedJournal === 1 ? 'entry is' : 'entries are'} locked in your journal. <button id="nt-banner-unlock">UNLOCK</button></div>` : '';
     $('#nt-list').innerHTML = banner + (l.length ? l.slice(0, 400).map((n) => {
       const pdf = isSectionPdf(n);
       const head = pdf && !pdfHead && l.length > 1 ? ((pdfHead = true), '<div class="nt-lhead">SECTION PDFS · BACKUP PICTURES FROM ONENOTE</div>') : '';
       const twin = twins.get(n.id) || 0;
       // two pages with the same name always say where they live, so they can be told apart
-      const where = twin ? ` · ${esc(placeOf(n))}` : S.book === 'all' || S.q ? ` · ${esc(n.notebook || '')}` : !S.section && n.section ? ` · ${esc(n.section)}` : '';
+      const where = twin ? ` · ${esc(placeOf(n))}` : S.book === 'all' || S.q ? ` · ${esc(n.notebook || '')}` : (!S.section || (S.book === WHY && n.section !== S.section)) && n.section ? ` · ${esc(n.section)}` : '';
       const pin = n.deleted || n.journal || pdf ? '' : `<button class="nt-pin ${pins.has(n.id) ? 'on' : ''}" data-pin title="${pins.has(n.id) ? 'Unpin from the top' : 'Pin to the top'}">${pins.has(n.id) ? '📌' : '☆'}</button>`;
       const same = twin ? `<button class="nt-twin" data-twin title="Another page has this name. Click to merge them, or to see which is which.">SAME NAME ×${twin} · MERGE…</button>` : '';
       const date = sortNow().startsWith('created') ? `new ${when(n.created)}` : when(n.updated);
@@ -883,7 +1019,7 @@
       { label: isPinned(id) ? 'Unpin from top' : 'Pin to top', off: !isPinned(id) && !canPinId(id), run: () => pinTop(id) },
       { label: 'Open in the other pane', run: () => sendToOther(id) },
       { label: 'Rename', run: async () => { await openNote(id); focusTitle()?.select(); } },
-      { label: 'Move to…', run: () => moveDialog(`“${title}”`, {}, (d) => dropPage(id, d.s ? 'sec' : 'book', d.b, d.s || '')) },
+      { label: 'Move to…', run: () => moveDialog(`“${title}”`, { why: S.sec !== 'vault' }, (d) => dropPage(id, d.s ? 'sec' : 'book', d.b, d.s || '')) },
       { label: 'Merge into…', run: () => mergePageDialog(id) },
       { label: 'Move / lock options…', run: async () => { await openNote(id); if (S.cur) move(S.cur); } },
       { label: 'Earlier versions…', run: async () => { await openNote(id); if (S.cur) history(S.cur); } },
@@ -898,9 +1034,10 @@
   }
   // a notebook, a section or the trash, right-clicked in the tree
   function bookMenu(e, b, s) {
+    if (S.sec === 'why' && b === WHY) return whyMenu(e, s);
     if (b === 'all' || b === 'journal') return hsMenu(e, [{ label: 'New page', run: () => newNote() }], b === 'all' ? 'ALL NOTES' : 'LOCKED PAGES');
     if (b === 'trash') {
-      const gone = S.list.filter((n) => n.deleted);
+      const gone = pool().filter((n) => n.deleted); // only what this tab's trash shows
       return hsMenu(e, [{ label: `Restore everything (${gone.length})`, off: !gone.length, run: async () => { for (const n of gone) await call('notesRestore', n.id); toast('RESTORED'); loadList(); } },
         { label: 'Empty the trash forever', danger: true, off: !gone.length, run: async () => { if (!confirm(`Delete ${gone.length} pages forever? They also disappear from the SSD and server copies.`)) return; for (const n of gone) await call('notesDelete', n.id, true); clearPanes(); loadList(); } }], 'TRASH');
     }
@@ -924,11 +1061,13 @@
     ].filter(Boolean), s ? `${b} › ${s}` : b);
   }
   function renameContainer(b, s) {
-    modal(`<h3>Rename ${s ? 'section' : 'notebook'}</h3><input id="rn-v" maxlength="60" value="${esc(s || b)}"><button class="nt-go" id="rn-go">RENAME</button>`, (box) => {
+    modal(`<h3>Rename ${b === WHY ? 'folder' : s ? 'section' : 'notebook'}</h3><input id="rn-v" maxlength="60" value="${esc(s || b)}"><button class="nt-go" id="rn-go">RENAME</button>`, (box) => {
       const inp = box.querySelector('#rn-v'); inp.focus(); inp.select();
       const go = async () => {
         const v = inp.value.trim();
         if (!v || v === (s || b)) return closeModal();
+        if (b === WHY) { const no = WF.bad(v, s); if (no) return toast(no, true); WF.set([...WF.get().filter((x) => x !== s), v]); }
+        else if (!s && plainName(v) === plainName(WHY)) return toast('THAT NAME BELONGS TO THE WHY I BELIEVE TAB', true);
         await flush(); closeModal(); toast('RENAMING…');
         for (const m of S.list.filter((n) => n.notebook === b && (!s || n.section === s))) {
           const n = await call('notesGet', m.id); if (!n) continue;
@@ -1048,6 +1187,7 @@
   // S.cur is THE page on screen, and it is never swapped for a copy: typing changes it in place, saving only adds
   // what the vault decides (dates). (The old code swapped it after each save, so later typing went into a stale copy.)
   async function openNote(id) {
+    if (S.sec === 'cal') { const m = S.list.find((x) => x.id === id); await setSec(m && inVault(m) ? 'vault' : m && isWhy(m) ? 'why' : 'notebook'); } // (a page opened from the calendar or FIND: show it)
     const other = PANES.findIndex((p, i) => i !== S.ap && p.cur?.id === id && (i === 0 || S.split));
     if (other >= 0) { setActive(other); $('#nt-body')?.focus(); return; } // already open in the other pane: go there
     if (S.cur?.id === id) { $('#nt-body')?.focus(); return; }
@@ -1386,7 +1526,7 @@
   // Ctrl+Tab / Ctrl+Shift+Tab cycle the note tabs, Alt+1..9 jump to one (only on the NOTES tab, and only when there are 2+ note tabs,
   // otherwise Ctrl+Tab keeps switching HYPERSPACE's own tabs)
   window.addEventListener('keydown', (e) => {
-    if (HS.view !== 'notes' || (S.sec === 'bujo' && !S.beside) || !root.querySelector('.nt-app') || document.getElementById('nt-modal')) return;
+    if (HS.view !== 'notes' || (S.sec === 'bujo' && !S.beside) || S.sec === 'cal' || !root.querySelector('.nt-app') || document.getElementById('nt-modal')) return;
     if (e.ctrlKey && !e.altKey && !e.metaKey && ((e.shiftKey && /^Digit[1-3]$/.test(e.code)) || (!e.shiftKey && (e.key === 'PageDown' || e.key === 'PageUp')))) {
       const t3 = pinned(); if (!t3.length) return;
       e.preventDefault(); e.stopImmediatePropagation();
@@ -1412,10 +1552,11 @@
 
   // nothing open: a start page with your latest pages, not a blank prompt
   function emptyHTML() {
+    if (S.sec === 'why') return `<div class="nt-empty big nt-start"><h2>Why I believe</h2><div class="nt-startbtns"><button class="nt-go" id="nt-empty-new">+ ADD A REASON</button></div><p class="dim">Pick a folder first and the reason goes in it. Text, links and screenshots all work.</p></div>`;
     const recent = S.list.filter((n) => !n.deleted && !isSectionPdf(n)).sort((x, y) => String(y.updated).localeCompare(String(x.updated))).slice(0, 8);
     const locked = !S.state?.unlocked && S.state?.lockedJournal;
     return `<div class="nt-empty big nt-start"><h2>Your notes</h2>
-      <div class="nt-startbtns"><button class="nt-go" id="nt-empty-new">+ NEW PAGE</button>${locked ? `<button class="nt-go ghost" id="nt-empty-unlock">🔒 UNLOCK ${S.state.lockedJournal} HIDDEN ${S.state.lockedJournal === 1 ? 'PAGE' : 'PAGES'}</button>` : ''}</div>
+      <div class="nt-startbtns"><button class="nt-go" id="nt-empty-new">+ NEW PAGE</button>${locked ? `<button class="nt-go ghost" id="nt-empty-unlock">UNLOCK ${S.state.lockedJournal} HIDDEN ${S.state.lockedJournal === 1 ? 'PAGE' : 'PAGES'}</button>` : ''}</div>
       ${recent.length ? `<div class="nt-bhead">RECENT</div><div class="nt-recent">${recent.map((n) => `<button data-open="${n.id}"><b>${esc(n.title || 'Untitled')}</b><span>${when(n.updated)} · ${esc(n.notebook || 'Notes')}${n.section ? ' › ' + esc(n.section) : ''}</span></button>`).join('')}</div>` : '<p class="dim">No pages yet. Press <b>+ NEW PAGE</b>, or import your OneNote from the VAULT &amp; TOOLS bar.</p>'}
       <p class="dim">Everything you type is saved by itself and encrypted.</p></div>`;
   }
@@ -1863,9 +2004,11 @@
   const ov = (n) => { const e = n && PEND.get(n.id); if (e) Object.assign(n, { title: e.snap.title, body: e.snap.body, blobs: e.snap.blobs }); return n; };
   // a new page opens ready to type: in the title, or in the text for the first page of a new notebook / section
   async function newNote(o = {}) {
+    if (S.sec === 'cal') await setSec('notebook');
     if ((S.book === 'journal' || S.sec === 'vault') && !o.title) return newJournal();
     await flush(); await dropIfEmpty();
-    const book = !['all', 'journal', 'trash'].includes(S.book) ? S.book : 'Notes';
+    const book = S.sec === 'why' ? WHY : !['all', 'journal', 'trash'].includes(S.book) ? S.book : 'Notes';
+    if (S.sec === 'why') S.book = WHY;
     S.q = ''; S.hits = null; S.filter = 'all'; if ($('#nt-q')) $('#nt-q').value = ''; if ($('#nt-filter')) $('#nt-filter').value = 'all';
     const n = await call('notesSave', { title: o.title || '', body: o.body || '', notebook: book, section: S.section || '' }).catch((e) => { toast(`COULDN'T START A PAGE: ${String(e.message).replace(/^Error invoking remote method 'api': (Error: )?/, '')}`, true); return null; });
     if (!n) return;
@@ -1968,7 +2111,16 @@
       <label>Spell check</label><label class="nt-tick"><input type="checkbox" id="vs-spell" ${window.hsSpell?.enabled() === false ? '' : 'checked'}> underline misspelled words in notes and offer corrections when you right-click them</label>
       <label>Change master password</label><input type="password" id="vs-old" placeholder="current password (or recovery key)"><input type="password" id="vs-new" placeholder="new password (10+ characters)"><input type="password" id="vs-new2" placeholder="new password again">
       <button class="nt-go" id="vs-pw">CHANGE PASSWORD</button>
+      <label>Recovery key</label><p class="dim">The other way in if you forget your password. Lost it, or never saw one? Make a new one. It replaces the old key, but old backup copies of the vault may still open with the old one.</p>
+      <input type="password" id="vs-rpw" placeholder="current password" autocomplete="current-password">
+      <button class="nt-go" id="vs-rec">MAKE A NEW RECOVERY KEY</button>
       <p class="dim">The main copy lives in ${esc(s.dir)}.</p>`, (box) => {
+      box.querySelector('#vs-rec').addEventListener('click', async (e) => {
+        const b = e.target, pw = box.querySelector('#vs-rpw').value;
+        if (!pw) return toast('TYPE YOUR CURRENT PASSWORD FIRST', true);
+        b.disabled = true;
+        try { newKeyBox((await call('notesNewRecovery', pw)).recovery); } catch (er) { toast(er.message.toUpperCase(), true); b.disabled = false; }
+      });
       const setM = async (list) => { await call('notesMirrors', list); closeModal(); vaultSettings(); };
       box.querySelectorAll('[data-rm]').forEach((b) => b.addEventListener('click', () => setM(s.mirrors.filter((_, k) => k !== +b.dataset.rm).map((m) => m.dir))));
       box.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => setM([...s.mirrors.map((m) => m.dir), b.dataset.add])));
@@ -1982,6 +2134,18 @@
         if (a !== b) return toast("THE NEW PASSWORDS DON'T MATCH", true);
         try { await call('notesPassword', o, a); toast('PASSWORD CHANGED · THE COPIES UPDATE ON THEIR NEXT SYNC'); closeModal(); } catch (e) { toast(e.message.toUpperCase(), true); }
       });
+    });
+  }
+
+  // the new key, shown once (closed by accident = make another one)
+  function newKeyBox(key) {
+    modal(`<h3>Your new recovery key</h3>
+      <p><b>Write it on paper</b> and keep it somewhere safe, away from this laptop. It is not shown again. It replaces your old key, but keep the old one private too: old backup copies may still open with it.</p>
+      <div class="nt-recovery">${esc(key)}</div>
+      <label class="nt-tick"><input type="checkbox" id="rk-saved"> I've written it down somewhere safe</label>
+      <button class="nt-go" id="rk-done" disabled>DONE</button>`, (box) => {
+      box.querySelector('#rk-saved').addEventListener('change', (e) => { box.querySelector('#rk-done').disabled = !e.target.checked; });
+      box.querySelector('#rk-done').addEventListener('click', closeModal);
     });
   }
 
@@ -2027,35 +2191,24 @@
     for (const k of keys) { const d = new Date(k + 'T00:00:00'); run = prev && Math.round((d - prev) / 864e5) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = d; }
     return { cur, best };
   }
-  function calendar(view) {
-    const now = new Date(); now.setHours(0, 0, 0, 0);
-    const v = view || { y: now.getFullYear(), m: now.getMonth() };
-    const open = !!S.state?.unlocked, days = open ? journalDays() : new Map(), st = streaks(days);
-    const first = new Date(v.y, v.m, 1), lead = (first.getDay() + 6) % 7, dim = new Date(v.y, v.m + 1, 0).getDate();
-    const inMonth = [...days.keys()].filter((k) => k.startsWith(`${v.y}-${String(v.m + 1).padStart(2, '0')}-`)).length;
-    let cells = '';
-    for (let i = 0; i < lead; i++) cells += '<span class="cal-d off"></span>';
-    for (let d = 1; d <= dim; d++) {
-      const k = ymd(new Date(v.y, v.m, d)), has = days.has(k);
-      cells += `<button class="cal-d${has ? ' has' : ''}${k === ymd(now) ? ' today' : ''}" data-k="${k}" ${open ? '' : 'disabled'}>${d}${has ? '<i></i>' : ''}</button>`;
-    }
-    modal(`<h3>JOURNAL CALENDAR</h3>
-      <div class="cal-nav"><button class="act" id="cal-py" title="Previous year">«</button><button class="act" id="cal-pm">‹</button><b>${first.toLocaleDateString([], { month: 'long', year: 'numeric' }).toUpperCase()}</b><button class="act" id="cal-nm">›</button><button class="act" id="cal-ny" title="Next year">»</button><button class="act" id="cal-today">TODAY</button></div>
-      <div class="cal-wrap${open ? '' : ' locked'}"><div class="cal-grid">${['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'].map((w) => `<span class="cal-w">${w}</span>`).join('')}${cells}</div>
-        ${open ? '' : '<div class="cal-lock"><span>🔒</span><p>The journal is locked.</p><button class="nt-go" id="cal-unlock">UNLOCK</button></div>'}</div>
-      <div class="cal-stats"><div><b>${open ? st.cur : '–'}</b><span>DAY STREAK</span></div><div><b>${open ? st.best : '–'}</b><span>BEST STREAK</span></div><div><b>${open ? inMonth : '–'}</b><span>THIS MONTH</span></div><div><b>${open ? days.size : '–'}</b><span>ENTRIES</span></div></div>
-      <p class="dim">A glowing dot is a day with an entry. Click a day to open it, or to start that day's entry.</p>`, (box) => {
-      const go = (dm, dy) => { const d = new Date(v.y + dy, v.m + dm, 1); calendar({ y: d.getFullYear(), m: d.getMonth() }); };
-      box.querySelector('#cal-py').onclick = () => go(0, -1); box.querySelector('#cal-ny').onclick = () => go(0, 1);
-      box.querySelector('#cal-pm').onclick = () => go(-1, 0); box.querySelector('#cal-nm').onclick = () => go(1, 0);
-      box.querySelector('#cal-today').onclick = () => calendar();
-      box.querySelector('#cal-unlock')?.addEventListener('click', () => { closeModal(); journalPrompt(() => calendar(v)); });
-      box.querySelectorAll('.cal-d[data-k]').forEach((b) => b.addEventListener('click', () => {
-        const id = days.get(b.dataset.k); closeModal();
-        if (id) openNote(id); else newJournal(new Date(b.dataset.k + 'T00:00:00'));
-      }));
-    });
-  }
+  // what CALENDAR (notes-cal.js) may see of the notes: which days have a journal entry (only while the journal is
+  // unlocked), opening pages, and making a page for an event. The calendar file never holds any of it.
+  window.hsNotesBridge = {
+    ready: () => !!root.querySelector('.nt-app'),
+    unlocked: () => !!S.state?.unlocked,
+    days: () => (S.state?.unlocked ? journalDays() : new Map()),
+    streaks: () => { const d = S.state?.unlocked ? journalDays() : new Map(); return { ...streaks(d), all: d.size }; },
+    async openDay(day) { if (!S.state?.unlocked) return; const id = journalDays().get(day); if (id) { await setSec('vault'); openNote(id); } else newJournal(new Date(`${day}T00:00:00`)); },
+    async unlock() { await setSec('vault'); journalPrompt(() => { setSec('cal'); }); },
+    show: () => setSec('cal'),
+    has: (id) => S.list.some((n) => n.id === id && !n.deleted),
+    open: (id) => openNote(id),
+    async make({ title, body }) {
+      const n = await call('notesSave', { title, body, notebook: 'Notes', section: '' });
+      if (n && !S.list.some((x) => x.id === n.id)) S.list.push(metaOf(n));
+      return n ? n.id : null;
+    },
+  };
 
   // ---------------- note templates ----------------
   const TPL_KEY = 'hs-notes-templates';
@@ -2114,6 +2267,7 @@
   hs.on('notes-state', async (s) => {
     const was = S.state?.unlocked, count = S.state?.count;
     S.state = s;
+    if (S.setup) return;
     if (!s.open) { PANES.forEach((p) => { p.cur = null; p.dirty = false; }); S.list = []; S.blobs.clear(); closeModal(); if (s.exists) lockScreen(); return; }
     if (!root.querySelector('.nt-app')) { refresh(); return; } // opened from somewhere else: show the notes
     copies(); lockButton();

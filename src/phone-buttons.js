@@ -23,7 +23,7 @@ const RUN_MAX = 15 * 60e3; // a script still going after this long is stopped
 const KINDS = {
   lock: { label: 'LOCK LAPTOP', icon: '🔒', note: 'locks Windows' },
   sleep: { label: 'SLEEP', icon: '☾', note: 'the laptop goes to sleep' },
-  backup: { label: 'BACK UP NOTES', icon: '⇪', note: 'copies NOTES to its backup folders' },
+  backup: { label: 'BACK UP NOTES', icon: '⇪', note: 'copies NOTES, the calendar and your to-dos to the backup folders' },
   diskcheck: { label: 'DISK CHECK', icon: '◔', note: 'disk space report, deletes nothing' },
   open: { label: 'OPEN', icon: '↗', note: 'opens what you pick', pick: true },
   script: { label: 'RUN SCRIPT', icon: '▶', note: 'runs the script you pick, unchanged', pick: true },
@@ -105,7 +105,7 @@ module.exports = function phoneButtons({ getCfg, setCfg, jobs, actions, notify =
   async function press(j, b) {
     const k = b.kind;
     if (k === 'lock') { await actions.lock(); return { note: 'locked' }; }
-    if (k === 'backup') { await actions.backupNotes(); return { note: 'NOTES copied' }; }
+    if (k === 'backup') { await actions.backupNotes(); return { note: 'NOTES, calendar and to-dos copied' }; }
     if (k === 'sleep') {
       // a few seconds to change your mind (CANCEL in JOBS), then the phone hears DONE, then the laptop sleeps
       jobs.progress(j, null, 'sleeping in a few seconds · CANCEL to stop');

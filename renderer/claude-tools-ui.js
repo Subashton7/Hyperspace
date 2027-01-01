@@ -10,7 +10,7 @@
   const TABS = { operations: 'nexus', fans: 'afterburner', music: 'crate', deck: 'deck', gaming: 'gamehub', router: 'router', senses: 'senses', todo: 'todo', hardware: 'hardware', settings: 'settings' };
   const NAMES = Object.keys(TABS);
   // never read or touched: the notes vault, this chat, the API key card, anything secret-looking
-  const OFF = '#view-notes, #view-claude, #cl-api-card, [data-private], .nt-lock, [type=password]';
+  const OFF = '#view-notes, #view-claude, #cl-api-card, #cl-bridge-card, [data-private], .nt-lock, [type=password]';
   const SECRETY = /pass(word|phrase)?|api.?key|secret|token|vault|journal|diary|pin\b|recovery|credential|rabbit|twr|easter|egg/i; // the White Rabbit and eggs stay a surprise
   const CTRL = 'button, input, select, textarea, [role=button], [role=switch], [role=tab], [contenteditable=true], .seg > *[data-v]';
 

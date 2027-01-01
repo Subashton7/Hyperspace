@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TAP TEMPO</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:900px;margin:0 auto;padding:16px 12px 84px}
+  body:not(.ready){visibility:hidden}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:18px;letter-spacing:.3em;margin:0;text-align:center;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  h2{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin:0 0 10px;font-weight:normal}
+  .sub{color:var(--dim,#2a9d5a);font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px;text-align:center}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:8px;padding:12px;margin-bottom:12px;min-width:0}
+  input,select,textarea{min-height:44px;max-width:100%;min-width:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 10px;font:inherit}
+  input[type=range]{padding:0;background:transparent;border:0;accent-color:var(--accent,#00ff6e)}
+  ::placeholder{color:var(--dim,#2a9d5a)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 14px;font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.on,button.go{background:var(--accent,#00ff6e);color:var(--bg,#000400);border-color:var(--accent,#00ff6e)}
+  button.x{color:var(--dim,#2a9d5a);padding:0;border-color:transparent;font-size:16px}
+  button.x:hover{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  button:disabled{opacity:.4;cursor:default}
+  :focus-visible{outline:2px solid var(--accent,#00ff6e);outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1 1 140px}
+  .lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .empty{color:var(--dim,#2a9d5a);text-align:center;padding:18px 8px;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 20px);background:var(--bg,#000400);border:1px solid var(--warn,#ffc400);border-radius:8px;padding:6px 6px 6px 14px;z-index:50;box-shadow:0 6px 24px #000}
+  .toast button{color:var(--warn,#ffc400);border-color:var(--warn,#ffc400)}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* TAP TEMPO */
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+  .orbbox{display:flex;justify-content:center;padding:14px 0}
+  .orb{width:min(270px,74vw);aspect-ratio:1;border-radius:50%;border:2px solid var(--accent,#00ff6e);display:flex;flex-direction:column;align-items:center;justify-content:center;letter-spacing:.2em;box-shadow:0 0 calc(10px + 46px * var(--p,0)) var(--accent,#00ff6e),inset 0 0 calc(20px + 60px * var(--p,0)) var(--edge,rgba(0,255,110,.28));transform:scale(calc(1 + .045 * var(--p,0)));user-select:none}
+  .orb:active{background:var(--panel,rgba(0,22,9,.62))}
+  .orb b{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:58px;font-weight:normal;letter-spacing:0;text-shadow:0 0 16px var(--accent,#00ff6e)}
+  .orb span{font-size:11px;color:var(--dim,#2a9d5a)}
+  .beats{display:flex;gap:8px;justify-content:center;margin-bottom:12px}
+  .beats i{width:14px;height:14px;border-radius:50%;border:1px solid var(--dim,#2a9d5a)}
+  .beats i.on{background:var(--accent,#00ff6e);border-color:var(--accent,#00ff6e);box-shadow:0 0 10px var(--accent,#00ff6e)}
+  .tools{justify-content:center}
+  .tools input{width:92px;text-align:center}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:10px;letter-spacing:.18em;color:var(--dim,#2a9d5a);font-weight:normal;text-align:right;padding:0 0 6px}
+  th:first-child{text-align:left}
+  td{text-align:right;padding:7px 0;border-top:1px solid var(--edge,rgba(0,255,110,.28));font-size:15px}
+  td:first-child{text-align:left;color:var(--dim,#2a9d5a);font-size:13px}
+  .song{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .song button:first-child{flex:1;display:flex;justify-content:space-between;gap:10px;text-align:left;text-transform:none;letter-spacing:.04em;font-size:14px;min-width:0}
+  .song span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (max-width:700px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<h1>TAP TEMPO</h1>
+<div class="sub">HYPERSPACE // forge</div>
+
+<div class="cols">
+  <div>
+    <div class="orbbox"><button type="button" class="orb" id="tap" aria-label="Tap the beat"><b id="bpm">--</b><span id="taphint">TAP HERE</span></button></div>
+    <div class="beats" id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="row tools">
+      <button type="button" id="half">÷ 2</button>
+      <input id="manual" type="number" min="30" max="300" step="0.1" placeholder="BPM" aria-label="Type a tempo">
+      <button type="button" id="dbl">× 2</button>
+      <button type="button" id="click" aria-pressed="false">CLICK OFF</button>
+    </div>
+    <div class="sub" style="margin-top:10px">Keys: space or T taps</div>
+  </div>
+  <div>
+    <div class="panel">
+      <h2>Delay and reverb times</h2>
+      <div class="empty" id="noTempo">Tap four beats, or type a tempo, to fill this in.</div>
+      <table id="table" hidden><thead><tr><th>NOTE</th><th>MS</th><th>HZ</th></tr></thead><tbody id="rows"></tbody></table>
+    </div>
+    <div class="panel">
+      <h2>Saved songs</h2>
+      <div class="row"><input id="title" class="grow" maxlength="60" placeholder="Song or track name" aria-label="Song name"><button type="button" id="keep">SAVE TEMPO</button></div>
+      <div id="songs"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // user text only ever goes in through textContent
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, cls, fn, label) => { const b = h("button", cls, text); b.type = "button"; if (label) b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; };
+  const num = (v, lo, hi, def) => { const n = Number(v); return v === "" || v == null || !isFinite(n) ? def : Math.min(hi, Math.max(lo, n)); };
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const clock = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = String(s % 60).padStart(2, "0"); return m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + ":" + r : String(m).padStart(2, "0") + ":" + r; };
+
+  // saving: nothing is written until the saved copy has been read
+  let ready = false, snapshot = () => null;
+  const save = () => { if (ready) forge.save(snapshot()); };
+  async function boot(apply) {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    apply(d && typeof d === "object" && d.v === 1 ? d : null);
+    ready = true; document.body.classList.add("ready");
+  }
+
+  // undo for anything that throws something away
+  const undos = [];
+  let toastTimer = 0;
+  function toastOff() { clearTimeout(toastTimer); const t = $("toast"); if (t) t.remove(); }
+  function undo() { const u = undos.pop(); toastOff(); if (u) { u(); save(); } }
+  function undoable(message, restore) {
+    undos.push(restore); if (undos.length > 20) undos.shift();
+    toastOff();
+    const t = h("div", "toast"); t.id = "toast"; t.setAttribute("role", "status");
+    t.append(h("span", "", message), btn("UNDO", "", undo));
+    document.body.appendChild(t);
+    toastTimer = setTimeout(toastOff, 9000);
+  }
+  let byMouse = false;
+  addEventListener("pointerdown", () => { byMouse = true; }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) byMouse = false; }, true);
+  const ownButton = (e) => !byMouse && e.target.tagName === "BUTTON";
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range";
+  // sound is made here, and only starts after a press
+  let AC = null;
+  function audio() { try { if (!AC) AC = new AudioContext(); if (AC.state === "suspended") AC.resume(); } catch (e) { AC = null; } return AC; }
+  function beep(freq, dur = 0.12, type = "sine", vol = 0.2, when = 0) {
+    const a = AC; if (!a) return;
+    const t = when || a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+
+const NOTES = [["1 bar", 4], ["1/2", 2], ["1/4", 1], ["1/8 dotted", 0.75], ["1/8", 0.5], ["1/8 triplet", 1 / 3], ["1/16", 0.25], ["1/32", 0.125], ["8 bars", 32], ["16 bars", 64], ["32 bars", 128]];
+  let bpm = 0, songs = [], taps = [], click = false, anchor = 0, lastBeat = -1;
+  snapshot = () => ({ v: 1, bpm, songs });
+  const show = (n) => (Math.round(n * 10) / 10).toString();
+
+  function setBpm(v, keepPhase) {
+    bpm = v ? Math.round(Math.min(300, Math.max(30, v)) * 10) / 10 : 0;
+    if (!keepPhase) { anchor = performance.now(); lastBeat = -1; }
+    draw(); save();
+  }
+  function tap() {
+    const now = performance.now();
+    if (click) audio();
+    if (taps.length && now - taps[taps.length - 1] > 2200) taps = [];
+    taps.push(now); if (taps.length > 12) taps.shift();
+    anchor = now; lastBeat = -1;
+    if (taps.length > 1) setBpm(60000 / ((now - taps[0]) / (taps.length - 1)), true);
+    else draw();
+  }
+  function draw() {
+    $("bpm").textContent = bpm ? show(bpm) : "--";
+    $("taphint").textContent = taps.length === 1 ? "KEEP TAPPING" : bpm ? "BPM" : "TAP HERE";
+    if (document.activeElement !== $("manual")) $("manual").value = bpm || "";
+    $("noTempo").hidden = !!bpm; $("table").hidden = !bpm;
+    if (bpm) $("rows").replaceChildren(...NOTES.map(([name, q]) => {
+      const tr = h("tr"), ms = (60000 / bpm) * q;
+      tr.append(h("td", "", name), h("td", "", ms >= 10000 ? clock(ms / 1000) : ms.toFixed(1)), h("td", "", (1000 / ms).toFixed(2)));
+      return tr;
+    }));
+    $("keep").disabled = !bpm;
+    $("click").textContent = click ? "CLICK ON" : "CLICK OFF"; $("click").className = click ? "on" : ""; $("click").setAttribute("aria-pressed", click);
+    $("songs").replaceChildren(...(songs.length ? songs.map((s) => {
+      const row = h("div", "song"), use = btn("", "", () => { taps = []; setBpm(s.bpm); });
+      use.append(h("span", "", s.name), h("b", "", show(s.bpm)));
+      row.append(use, btn("✕", "x", () => {
+        const i = songs.indexOf(s); songs.splice(i, 1); draw(); save();
+        undoable("Song removed.", () => { songs.splice(i, 0, s); draw(); });
+      }, "Remove " + s.name));
+      return row;
+    }) : [h("div", "empty", "No songs saved yet.")]));
+  }
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // the orb breathes on the beat, counted from the clock
+  setInterval(() => {
+    if (!bpm) return;
+    const beats = (performance.now() - anchor) / (60000 / bpm), n = Math.floor(beats), phase = beats - n;
+    $("tap").style.setProperty("--p", calm ? "0" : Math.pow(1 - phase, 3).toFixed(3));
+    if (n !== lastBeat) {
+      lastBeat = n;
+      [...$("beats").children].forEach((d, i) => d.classList.toggle("on", i === n % 4));
+      if (click) beep(n % 4 === 0 ? 1600 : 1000, 0.05, "square", 0.12);
+    }
+  }, 16);
+
+  $("tap").addEventListener("pointerdown", (e) => { e.preventDefault(); $("tap").focus(); tap(); });
+  $("tap").addEventListener("click", (e) => { if (e.detail === 0) tap(); });
+  $("tap").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (!e.repeat) tap(); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.key === "z") { e.preventDefault(); undo(); return; }
+    if (typing(e) || e.ctrlKey || e.metaKey) return;
+    if ((e.key === " " && (!ownButton(e) || e.target.id === "tap")) || e.key === "t" || e.key === "T") { e.preventDefault(); if (!e.repeat) tap(); }
+  });
+  document.addEventListener("keyup", (e) => { if (e.key === " " && !typing(e) && (!ownButton(e) || e.target.id === "tap")) e.preventDefault(); });
+  $("manual").addEventListener("change", () => { taps = []; const v = Number($("manual").value); setBpm(v > 0 ? v : 0); });
+  $("half").addEventListener("click", () => { if (bpm) { taps = []; setBpm(bpm / 2); } });
+  $("dbl").addEventListener("click", () => { if (bpm) { taps = []; setBpm(bpm * 2); } });
+  $("click").addEventListener("click", () => { click = !click; if (click) audio(); draw(); });
+  function keep() {
+    if (!bpm) return;
+    songs.unshift({ id: uid(), name: $("title").value.trim() || "Untitled", bpm });
+    songs = songs.slice(0, 100); $("title").value = ""; draw(); save();
+  }
+  $("keep").addEventListener("click", keep);
+  $("title").addEventListener("keydown", (e) => { if (e.key === "Enter") keep(); });
+
+  boot((d) => {
+    if (d) {
+      bpm = d.bpm ? num(d.bpm, 30, 300, 0) : 0;
+      songs = list(d.songs, 100).filter((s) => s && s.bpm).map((s) => ({ id: str(s.id, 12) || uid(), name: str(s.name, 60) || "Untitled", bpm: num(s.bpm, 30, 300, 120) }));
+    }
+    anchor = performance.now(); draw();
+  });
+})();
+</script>
+</body>
+</html>

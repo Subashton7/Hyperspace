@@ -8,6 +8,12 @@
   // so new slides for one tab do not re-show every other tab's old ones.
   const tv = (v) => (TABS[v] && TABS[v].ver) || VER;
   const TABS = {
+    geography: { name: 'GEOGRAPHY', ver: '0.63.1', slides: [
+      { t: 'STATE MAP', b: ['The map now draws the lines of the US states, with their names after you answer.', 'Every answer says where your pin landed: the state or country, and a city nearby.', 'Pick your map with one tap on the first screen, or with the map button beside the plus and minus.'] },
+      { t: 'NEW MAPS', b: ['Pick your map: the classic green, a satellite photograph, terrain, night lights or a clean atlas.', 'The photograph maps stay sharp as you zoom in, on the flat map and on the globe.', 'On the phone they come from the laptop. You can keep one on the phone for when the laptop is off.'] },
+      { t: 'MAKE IT YOURS', b: ['The sliders button opens PERSONALISE: six colour themes, pin colour and shape, text size, how much motion.', 'Build your own game: rounds, a clock, kinds of questions, how hard, hints. Keep up to six under your own names.', 'Your choices stay when you reset your progress.'] },
+      { t: 'PIN THE PLACE', b: ['A place comes up, you click where you think it is. Points go by how many miles off you are.', 'STUDY teaches the same places with memory tips. What you miss in the game comes back there.', 'TIME MAP: slide from 3400 BC to today and watch the borders change.'] },
+    ] },
     nexus: { name: 'OPERATIONS', slides: [
       { t: 'THE GRAPH LIVES', b: ['The graph backdrop now reacts to each line you watch.', 'SENSES and FILE ROUTER are sections below, not separate tabs.'] },
       { t: 'SMALL THINGS', b: ['Double-click the HYPERSPACE title to skip the intro.', 'New side dock module: memory vacuum, to free up RAM in one click.'] },
@@ -47,12 +53,45 @@
       { t: 'RABBIT TIPS', b: ['A short tips tutorial from the rabbit. Replay it any time from ABOUT.'] },
     ] },
   };
-  const GLOBAL = ["DEEP SCAN: new neon HEAT FLOW and GRAPHICS ENGINE ROOM that follow the real temperatures, fan speeds and graphics load. RAM sticks drawn like your real modules, GPU list words no longer cut off, the verdict glows for 2 seconds when it changes.",
-    "ROUTING MAP: the new button by DEEP SCAN opens a box showing what work goes to the CPU, the built-in graphics or the graphics card, what moved, and why.",
-    "NOTES: the shelf. With no notebook open you see only notebook cards; open one to see just its pages, with a link back. Recent notebooks glow, drag cards to reorder, right-click for a cover colour.",
-    "LISTS: add a category right on the page; TIDY UP marks categories you did not make so you can clear them out (nothing goes without your OK).",
-    "SEARCH: Ctrl+Space and FIND now find every page and section (DEEP SCAN, BUDGET, phone, settings), even with typos or half words.",
-    "LOOK: one-click CLAUDE CODE look on the PIXEL chip, and a bigger, sharper SUBASHTON logo in the corner."];
+  const GLOBAL = [
+    "STORAGE is new: your drives as colored boxes. Drag a big chunk onto another drive; it is copied, compared, then moved, and you can move it back.",
+    "MEMORY (in the CLAUDE tab): see which Claude threads fill up memory and clear the quiet ones with one click.",
+    "OPERATIONS looks like the old page again, with widgets that close gaps by themselves. EDIT BOARD opens a shelf of widgets.",
+    "WATCH: answer Claude from your watch, and restart or power off the laptop from watch or phone.",
+    "FANS are looked after at all times now, also when HYPERSPACE closes, crashes or updates.",
+    "WATCH: your watch shows your HYPERSPACE pages, ticks to-dos live, sets the fans and works as a mouse. TEST MODE does it over the USB cable, on the WATCH page.",
+    "PHONE SCREEN: see and use this laptop's screen from your phone. Tap to click, pinch to zoom, type. Off until you switch it on in PHONE LINK > PHONE SCREEN.",
+    "GEOGRAPHY is new: pin places on a map, study them with memory tips, and slide through history. On the phone too.",
+    "NOTES > CALENDAR: a calendar on the laptop and the phone, with reminders. Journal days show up on it.",
+    "BACKUP: your calendar and to-do lists travel locked with every copy of NOTES. RESTORE CALENDAR OR TO-DOS is in BACKUP HEALTH.",
+    "PHONE: HOME is the middle button and opens first. BACK UP PHOTOS is one tap.",
+    "WATCH is easier to find. HACKING tools show their real logos. A plainer look in places.",
+    "NOTES: the recovery key now stays on screen when you set up the vault. Lost yours? Vault settings > MAKE A NEW RECOVERY KEY.",
+    "FIND: results that did nothing when clicked now work. Small fixes on the phone, VIDEO BENCH and MUSIC.",
+    "AUTO-TAGGER starts off on a brand-new install. Yours stays as it was.",
+    "PHONE MOUSE: your phone is a touchpad for the laptop. Off until you switch it on in PHONE LINK > PHONE MOUSE.",
+    "PHONE: new pages for DEEP SCAN, OPERATIONS, MAPS, GIG DESK, MARKETS, WATCH, HARDWARE, CAMP, WHITEBOARD and GUITAR. MORE is grouped and searchable.",
+    "PHONE: CHECK MY PHOTOS compares the photos you pick with the ones already on the laptop.",
+    "DEEP SCAN: click into CPU, GPU, MEMORY, DRIVES, NETWORK or COOLING, open it in its own window, or add it to the side dock.",
+    "VISUALS: a meter shows whether it hears your music, and it follows your sound output. Sensitivity is reset once.",
+    "JACK IN is under GAMING now, and nothing covers the QR code.",
+    "BUDGET: a NOTE button on every item. WHY I BELIEVE: sub-categories inside folders.",
+    "CLAUDE: drag the tabs into your own order. The timeline fills in live during the day.",
+    "The new SUBASHTON logo is in the header, VJ player, covers and icons.",
+    "LEFT MENU: related pages share one button, with a slim bar at the top to switch between them. Right-click a menu button to give a page its own button, or to turn the groups off.",
+    "JACK IN (under GAMING): guests join your visuals and play games from their own phones on the same Wi-Fi.",
+    "THE FORGE (under CLAUDE): say what you want and Claude builds you a tab, using your own API key. 16 starter tabs are free.",
+    "THE RED PILL: a new first-run film made from your own laptop.",
+    "OPERATIONS is a board of widgets you can move, size and swap (EDIT BOARD), with MAPS inside it. DEEP SCAN shows heat and airflow, CHIP MAP shows the RAM.",
+    "GIG RADAR is a DJ manager: from first message to paid.",
+    "BUDGET reads your whole budget note. MARKETS > MY BUYS shows what each purchase has made.",
+    "NOTES: WHY I BELIEVE keeps reasons, facts and screenshots in folders.",
+    "PHONE: a fuller CLAUDE tab, a SHOP list, SEND A FILE TO THE LAPTOP, and a fix for the PHONE LINK code.",
+    "CLAUDE BRIDGE: Claude threads can read your to-do list and notes. Off until you switch it on.",
+    "WATCH: new tab that links HYPERSPACE to your DIY watch on the same Wi-Fi. Link it once with a 4-digit code, then see the live watch screen, send a message, buzz it, find it, wake it and set its time; the watch shows the laptop's numbers and gets media and lock buttons.",
+    "GUITAR: new tab to learn guitar step by step: lessons, songs simplified for your level, tab search, a tuner, backing tracks and goals.",
+    "CAMP: a new look, blueprint tools, arrivals, a load list and requests.",
+    "CLAUDE: TIMELINE, the day-by-day history of your Claude work, now sits next to THREADS and TRAINING."];
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ls = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 

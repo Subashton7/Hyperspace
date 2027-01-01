@@ -174,6 +174,23 @@ module.exports = function phoneMobile({ api, broadcast, phoneDay, lifeDir }) {
     return out;
   }
 
-  return { phoneTodo, phoneTodoOp, phoneLife, phoneLifeSave, phoneReads };
+  // ================= the CLAUDE tab's other pages: which ones this laptop has, and the TIMELINE days =================
+  // have = the version of the days the phone already keeps; the days only come along when they changed
+  async function phoneHub(have) {
+    const can = (n) => typeof api[n] === 'function';
+    const out = { has: { timeline: can('timelineDays'), threads: can('threadsList'), vault: can('vaultIndex'), experts: can('expertsList') } };
+    if (!out.has.timeline) return out;
+    try { const d = await api.timelineDays(); out.v = hash(d); if (have !== out.v) out.days = d; } catch (e) { out.error = e.message; }
+    return out;
+  }
+  // THREADS, read-only: title, state and step. No prompts, commands, folders or ids leave the laptop.
+  async function phoneThreads() {
+    if (typeof api.threadsList !== 'function') return [];
+    const cut = (s) => String(s || '').slice(0, 160);
+    return ((await api.threadsList()).threads || []).slice(0, 60).map((t) => ({ title: cut(t.title), status: t.status, at: t.lastWrite, done: t.steps.done, all: t.steps.all,
+      text: t.status === 'waiting' ? cut(t.message) || 'Waiting for your OK' : t.status === 'working' ? cut(t.steps.current) : '' }));
+  }
+
+  return { phoneTodo, phoneTodoOp, phoneLife, phoneLifeSave, phoneReads, phoneHub, phoneThreads };
 };
 module.exports.csvParse = csvParse;

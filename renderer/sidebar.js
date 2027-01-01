@@ -66,9 +66,27 @@
     try { if (arr) localStorage.setItem(KEY, JSON.stringify(arr)); else localStorage.removeItem(KEY); } catch {}
     try { hs.uiStateSet?.('navOrder', arr || null); } catch {}
   };
-  const save = () => store(navs().map((b) => b.dataset.view));
-  const saved = fromFile() || fromLs();
-  if (saved) { apply(saved); store(saved.filter((v) => DEFAULT.includes(v))); } // keep both copies in step
+  // Ids of buttons that are not on the page right now (an add-on that isn't loaded, e.g. in a LITE launch) stay in the saved list,
+  // each after the neighbour it had, so they come back in place the next time they are loaded.
+  let keepAll = [];
+  const withAbsent = (cur) => {
+    const out = [...cur];
+    keepAll.forEach((v, i) => {
+      if (out.includes(v)) return;
+      const prev = keepAll.slice(0, i).reverse().find((p) => out.includes(p));
+      out.splice(prev ? out.indexOf(prev) + 1 : 0, 0, v);
+    });
+    return out;
+  };
+  const save = () => { const cur = navs().map((b) => b.dataset.view); store(withAbsent(cur)); keepAll = withAbsent(cur); };
+  const got = fromFile() || fromLs(), saved = got && [...got]; // a copy: what comes through the preload bridge is read-only, and WATCH is moved in it below
+  // 0.61: WATCH left the OPERATIONS bar for its own button right under OPERATIONS. A saved order still has it at its old spot
+  // (often far down, where it was never drawn): move it once, after that the person's own moves win.
+  if (saved && saved.includes('watch') && saved.includes('nexus') && !localStorage.getItem('hs-nav-watch-061')) {
+    saved.splice(saved.indexOf('watch'), 1); saved.splice(saved.indexOf('nexus') + 1, 0, 'watch');
+    try { localStorage.setItem('hs-nav-watch-061', '1'); } catch {}
+  }
+  if (saved) { keepAll = [...new Set(saved)]; apply(saved); store(saved); } // keep both copies in step (ids of buttons that are not loaded right now stay in the list)
   window.hsResetNav = () => { apply(DEFAULT); store(null); };
   // true when the menu is not in the shipped order (ARRANGE's Settings card shows it; RESET ALL calls hsResetNav)
   window.hsNavCustom = () => navs().map((b) => b.dataset.view).join() !== DEFAULT.join();
@@ -82,7 +100,7 @@
   // --- drag with pointer events: a green line shows where the button will land ---
   let drag = null, target = null, after = false;
   function clearMarks() { for (const b of navs()) b.classList.remove('drop-before', 'drop-after', 'dragging'); target = null; }
-  const visible = () => navs().filter((b) => !b.classList.contains('hidden'));
+  const visible = () => navs().filter((b) => !b.classList.contains('hidden') && !b.classList.contains('grouped'));
   // Move `b` before/after `ref` (also used by the tests/keyboard-free callers).
   function move(b, ref, isAfter) { if (b === ref) return; side.insertBefore(b, isAfter ? ref.nextSibling : ref); save(); }
   window.hsMoveNav = (view, refView, isAfter) => move($(`.nav[data-view="${view}"]`), $(`.nav[data-view="${refView}"]`), !!isAfter); // dev/test hook

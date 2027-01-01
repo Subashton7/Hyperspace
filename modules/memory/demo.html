@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MEMORY module demo</title>
+  <link rel="stylesheet" href="../../renderer/fonts/fonts.css"><link rel="stylesheet" href="page.css">
+  <style>:root{--g:#00ff6e;--lime:#c6ff00;--amber:#ffc400;--red:#ff2d55;--teal:#1de9b6;--panel-edge:rgba(0,255,110,.28);--mono:'Share Tech Mono',monospace;--display:'Orbitron',sans-serif}*{box-sizing:border-box;margin:0;padding:0}body{background:#000400;color:#00ff6e;font-family:var(--mono)}button{font-family:inherit;color:inherit;background:none;border:0;cursor:pointer}</style>
+</head>
+<body>
+  <div id="memory-demo"></div>
+  <script src="logic.js"></script><script src="sample.js"></script>
+  <script>const HS = { view: 'memory' }, hs = { api: MemorySample.api(MemoryLogic), call: async (n, ...a) => JSON.parse(JSON.stringify(hs.api[n](...a))), on() {} };</script>
+  <script src="page.js"></script>
+</body>
+</html>

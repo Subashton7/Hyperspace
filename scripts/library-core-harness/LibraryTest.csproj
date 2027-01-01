@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net8.0-windows10.0.19041.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks><InvariantGlobalization>true</InvariantGlobalization><EnableDefaultCompileItems>false</EnableDefaultCompileItems><NoWarn>CA1416</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Harness.cs" /><Compile Include="..\..\core\Library.cs" /><Compile Include="..\..\core\DropModel.cs" /><Compile Include="..\..\core\RbSql.cs" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="8.0.11" /><PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.10" />
+  </ItemGroup>
+  <!-- OLD=1: the database DLL the way it used to travel (unpacked by .NET into Temp), to show the test can tell the difference -->
+  <ItemGroup Condition="'$(OLD)' != '1'"><PackageReference Include="SQLitePCLRaw.lib.e_sqlcipher" Version="2.1.10" GeneratePathProperty="true" ExcludeAssets="all" /></ItemGroup>
+  <ItemGroup Condition="'$(OLD)' != '1'"><EmbeddedResource Include="$(PkgSQLitePCLRaw_lib_e_sqlcipher)\runtimes\win-x64\native\e_sqlcipher.dll" LogicalName="e_sqlcipher.dll" /></ItemGroup>
+</Project>

@@ -199,7 +199,17 @@ if (window.vjapi && window.vjapi.onDxvFrame) {
   });
   setInterval(() => { for (const [id, r] of dxvRuns) if (mediaCache.get(r.clip.id) !== r.cv || !isLiveClip(r.clip)) stopDxv(r.cv); }, 2000); // tile off, clip converted or removed: stop its ffmpeg
 }
+const cacheChecked = new WeakSet();
 function videoFailedNow(clip, why) {
+  // (2026-12-03) its converted copy was deleted (cache cleaned / drive swapped): forget it and convert again, instead of "still will not play"
+  if (clip.converted && clip.src && window.vjapi && window.vjapi.exists && !cacheChecked.has(clip)) {
+    cacheChecked.add(clip);
+    Promise.all([window.vjapi.exists(urlToPath(clip.url)), window.vjapi.exists(clip.src)]).then(([cv, orig]) => {
+      if (!cv.ok && orig.ok) { allClips().filter(c => c.src === clip.src).forEach(c => { c.converted = false; }); failed.delete(clipKey(clip)); changed(); }
+      videoFailedNow(clip, why);
+    }).catch(() => videoFailedNow(clip, why));
+    return;
+  }
   if (clip.src && !clip.converted && isLiveClip(clip)) startDxv(clip);
   if (clip.src && window.vjapi && !clip.converted) { if (S.layers.some(L => L.lives.some(e => e.clip.id === clip.id))) convertClip(clip); else convertWhenIdle(clip); } // a clip that is not playing converts in the background, when nothing else is
   else markFailed(clip, clip.converted ? 'Converted copy still will not play: ' + (why || '') : (why || 'Cannot play this file'));
@@ -465,7 +475,7 @@ function renderComp(now) {
   g.globalAlpha = 1;
   perf.renderMs += (performance.now() - t0 - perf.renderMs) * 0.1;
 }
-/* Beat clock (Ashton 2026-11-11: no metronome, no internal BPM clock, no auto-beat).
+/* Beat clock (the maker 2026-11-11: no metronome, no internal BPM clock, no auto-beat).
    Beats come only from kicks heard on the audio input (your decks). The one exception is a MIDI clock that is
    really arriving right now (link.js stamps beatClock.extAt on every MIDI tick or OSC beat/phase message); the moment it stops, so do the beats. */
 const beatClock = { phase: 0, count: 0, pulse: 0, last: performance.now(), extAt: 0 };
@@ -801,7 +811,7 @@ function buildSlot(l, c) {
     s.title = 'Drop a video/image here, or click to browse';
     s.onclick = () => browse((files) => placeFiles(files, l, c));
   }
-  s.dataset.l = l; s.dataset.c = c;
+  s.dataset.l = l; s.dataset.c = c; s.appendChild(el('span', 'ix', (l + 1) + '.' + (c + 1))); // row.column, shown by visuals.css
   if (clip && failed.has(clipKey(clip))) s.classList.add('failed');
   s.ondragover = (e) => { e.preventDefault(); s.classList.add('over'); };
   s.ondragleave = () => s.classList.remove('over');
@@ -1068,6 +1078,7 @@ const VJ = window.VJ = {
   toggleClip, removeEntry, moveInStack, stackEntries, mediaOf: (c) => mediaFor(c), retryAllFailed, failed, dbClear, cropOf, perf, releaseIdleMedia, startMedia, haltMedia, stopClip, thumbFor, hoverStart, hoverEnd, hoverMedia: () => hover.media, ctxMenu,
   liveEntries() { const out = []; S.layers.forEach((L, l) => L.lives.forEach(e => out.push({ l, c: e.c, deck: e.deck, seq: e.seq, clip: e.clip, media: mediaCache.get(e.clip.id) || mediaFor(e.clip) }))); freeLives.forEach(e => out.push({ l: -1, c: -1, deck: -1, seq: e.seq, clip: e.clip, free: true, media: mediaCache.get(e.clip.id) || mediaFor(e.clip) })); return out; },
   free: { toggle: freeToggle, isLive: freeIsLive, stopAll: freeStopAll, count: () => freeLives.length },
+  stopAll() { S.layers.forEach((L, i) => stopLayer(i)); freeStopAll(); emit('state'); }, // (2026-12-03) main STOP: clears every layer (top-bar button, MIDI-learnable as v:stopall)
   refreshThumbs() { thumbCache.clear(); buildGrid(); renderTab(); },
   registerEffect(id, spec) { EFFECTS[id] = spec; },
   switchDeck, addDeck, moveLayer, normalize, chainOf, pushRecent,
@@ -1205,8 +1216,9 @@ async function optimizeHeavy() {
   const seen = new Set(); let n = 0;
   for (const c of allClips()) {
     if (!c.src || !(c.converted || /converted|VJ%20Player%20cache|VJ Player cache/i.test(String(c.url))) || seen.has(c.src)) continue; seen.add(c.src);
-    if (/subashton/i.test(c.src)) continue; // Ashton 2026-11-10: never re-compress SUBASHTON logo clips, keep their full-quality copies
+    if (/subashton/i.test(c.src)) continue; // the maker 2026-11-10: never re-compress SUBASHTON logo clips, keep their full-quality copies
     const ex = await window.vjapi.exists(urlToPath(c.url));
+    if (!ex.ok) { const o = await window.vjapi.exists(c.src); if (o.ok) { allClips().filter(x => x.src === c.src).forEach(x => { x.converted = false; }); convertWhenIdle(c); n++; } continue; } // (2026-12-03) converted copy deleted: make it again (copies already in the cache come straight back)
     if (ex.ok && ex.size > 20 * 1048576) { if (ex.size > HEAVY_BYTES) heavyUrls.add(c.url); convertWhenIdle(c); n++; } // copies already made by the current converter come straight back from the cache, so only old oversized ones are redone
   }
   return n;
@@ -1280,7 +1292,8 @@ function buildMaster() {
   slider(m, 'Speed', 0.1, 4, 0.05, () => S.speed, v => S.speed = v, v => v.toFixed(2) + '×');
   const fd = slider(m, 'Fade', 0, 8, 0.5, () => (S.fade && S.fade.beats) || 0, v => { S.fade = Object.assign({}, S.fade, { beats: v }); }, v => v ? v + ' beat' + (v === 1 ? '' : 's') : 'cut'); fd.title = 'Tiles ease in and out over this many beats when you switch them on or off (0 = hard cut)';
   // the same setting as a small picker in the top bar, next to the BPM, so it is always in view (the Master box is often scrolled out of sight)
-  let hs = document.getElementById('fadeSel'); if (!hs) { const grp = document.getElementById('btnTap') && document.getElementById('btnTap').parentElement; if (grp) { const lb = el('label', null, 'Fade'); lb.htmlFor = 'fadeSel'; lb.style.marginLeft = '8px'; hs = el('select'); hs.id = 'fadeSel'; hs.title = 'Tiles ease in and out over this many beats (cut = straight on and off)'; [['cut', 0], ['1 beat', 1], ['2 beats', 2], ['4 beats', 4], ['8 beats', 8]].forEach(([t, v]) => { const o = el('option', null, t); o.value = v; hs.appendChild(o); }); hs.onchange = () => { S.fade = Object.assign({}, S.fade, { beats: +hs.value }); changed(); const s = document.querySelector('#masterCtl input[data-pkey="master|Fade"]'); if (s) { s.value = +hs.value; s.oninput(); } }; grp.append(lb, hs); } }
+  let hs = document.getElementById('fadeSel'); if (!hs) { const grp = document.getElementById('btnTap') && document.getElementById('btnTap').parentElement; if (grp) { const lb = el('label', null, 'Fade'); lb.htmlFor = 'fadeSel'; lb.style.marginLeft = '8px'; hs = el('select'); hs.id = 'fadeSel'; hs.dataset.pkey = 'master|Fade'; hs.title = 'Tiles ease in and out over this many beats (cut = straight on and off)'; [['cut', 0], ['1 beat', 1], ['2 beats', 2], ['4 beats', 4], ['8 beats', 8]].forEach(([t, v]) => { const o = el('option', null, t); o.value = v; hs.appendChild(o); }); hs.onchange = () => { S.fade = Object.assign({}, S.fade, { beats: +hs.value }); changed(); const s = document.querySelector('#masterCtl input[data-pkey="master|Fade"]'); if (s) { s.value = +hs.value; s.oninput(); } }; grp.append(lb, hs); } }
+  if (hs && !document.getElementById('btnStopAll')) { const sb = el('button', null, '■ STOP ALL'); sb.id = 'btnStopAll'; sb.dataset.vkey = 'stopall'; sb.title = 'Stops every tile on every layer at once. MIDI learn: click this in learn mode, then press a key.'; sb.style.cssText = 'margin-left:8px;border-color:#ff2e5a;color:#ff5c7a;font-weight:700'; sb.onclick = () => VJ.stopAll(); hs.after(sb); }
   if (hs) { const b = (S.fade && S.fade.beats) || 0; if (![...hs.options].some(o => +o.value === b)) { const o = el('option', null, b + ' beats'); o.value = b; hs.appendChild(o); } hs.value = String(b); }
   const fdIn = fd.oninput; fd.oninput = () => { fdIn(); const h = document.getElementById('fadeSel'); if (h) { const b = +fd.value; if (![...h.options].some(o => +o.value === b)) { const o = el('option', null, b + ' beats'); o.value = b; h.appendChild(o); } h.value = String(b); } };
   m.querySelectorAll('.ctlrow').forEach(r => { r.style.gridTemplateColumns = '60px 1fr 46px'; });
@@ -1295,7 +1308,7 @@ $('#btnTap').onclick = () => {
 };
 $('#bpm').onchange = (e) => { S.bpm = Math.min(240, Math.max(40, +e.target.value || 120)); e.target.value = S.bpm.toFixed(1); changed(); };
 $('#btnAddLayer').onclick = () => addRows(1);
-// (Ashton 2026-11-11) the metronome button is gone: visuals follow only real audio. Old projects load with it off (normalize()).
+// (the maker 2026-11-11) the metronome button is gone: visuals follow only real audio. Old projects load with it off (normalize()).
 $('#thumb').oninput = (e) => { S.thumb = +e.target.value; grid.style.setProperty('--sw', S.thumb + 'px'); changed(); };
 $('#btnFull').onclick = async () => {
   if (!outWin || outWin.closed) $('#btnOutput').onclick();

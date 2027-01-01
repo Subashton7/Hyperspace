@@ -1,0 +1,12 @@
+[
+  { "id": "beats", "name": "BEAT PAD", "blurb": "16-step drum machine with six pads, swing and a filter.", "glyph": "🥁" },
+  { "id": "tempo", "name": "TAP TEMPO", "blurb": "Tap the beat, get BPM and delay times, keep your songs.", "glyph": "♩" },
+  { "id": "settime", "name": "SET CLOCK", "blurb": "Huge stage countdown with cues and a setting sun.", "glyph": "◒" },
+  { "id": "camp", "name": "CAMP KITCHEN", "blurb": "Plan trip meals. The shopping list writes itself.", "glyph": "🔥" },
+  { "id": "guitar", "name": "FRET LOG", "blurb": "Practice log, streaks, BPM records and strings to tune by.", "glyph": "🎸" },
+  { "id": "trip", "name": "SETTLE UP", "blurb": "Who paid for what, and who pays who back.", "glyph": "⇄" },
+  { "id": "wheel", "name": "DECISION WHEEL", "blurb": "Can't pick? Spin for it. Keeps several wheels.", "glyph": "🎡" },
+  { "id": "books", "name": "BOOKSHELF", "blurb": "To read, reading, finished: each one lands on a shelf.", "glyph": "📚" },
+  { "id": "workout", "name": "INTERVALS", "blurb": "Work and rest timer with moves, beeps and a heartbeat.", "glyph": "♥" },
+  { "id": "pixels", "name": "PIXEL PAD", "blurb": "16×16 pixel art with mirror mode and a flipbook.", "glyph": "▚" }
+]

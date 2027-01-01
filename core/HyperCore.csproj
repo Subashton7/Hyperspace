@@ -27,8 +27,20 @@
     <!-- rekordbox's master.db is SQLCipher-encrypted -->
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="8.0.11" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.10" />
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlcipher" Version="2.1.10" GeneratePathProperty="true" ExcludeAssets="all" />
     <!-- cover art + clean tags written into music files for rekordbox's Reload Tag -->
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
+    <!-- PHONE SCREEN: the live picture of the laptop as JPEG (core/Screen.cs) -->
+    <PackageReference Include="System.Drawing.Common" Version="8.0.11" />
+  </ItemGroup>
+
+  <!-- its DLL travels inside HyperCore.exe as a resource and is unpacked by core/RbSql.cs (why: see there) -->
+  <PropertyGroup>
+    <SqlRid>win-x64</SqlRid>
+    <SqlRid Condition="'$(RuntimeIdentifier)' == 'win-arm64'">win-arm64</SqlRid>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(PkgSQLitePCLRaw_lib_e_sqlcipher)\runtimes\$(SqlRid)\native\e_sqlcipher.dll" LogicalName="e_sqlcipher.dll" />
   </ItemGroup>
 
   <!-- ReadyToRun (scripts/build-core.js) compiles ahead of time for a faster start. The Windows SDK projection (and

@@ -5,8 +5,10 @@
 const fs = require('fs');
 const path = require('path');
 const B = require('./core.js');
+const R = require('./note-read.js');
 
-const PREFS = { notify: 'off', hour: 20, summaryFile: false };
+// alerts: on by default (before there was no alert at all, only an opt-in summary)
+const PREFS = { notify: 'off', hour: 20, summaryFile: false, alerts: true };
 
 // the app's version, shown on the phone's BUDGET page so a new install is easy to recognise
 const appVersion = (() => { try { return require('electron').app.getVersion(); } catch { return null; } })();
@@ -46,6 +48,7 @@ function register(ctx) {
     write(file, JSON.stringify(next, null, 1));
     data = next;
     writeSummary();
+    try { checkAlerts(); } catch (e) { console.error('budget alerts:', e.message); }
     broadcast('budget-changed', { rev: next.rev, from: from || 'app' });
     return next;
   }
@@ -73,8 +76,27 @@ function register(ctx) {
     ctx.notify?.({ title: p.notify === 'weekly' ? 'BUDGET · your week' : 'BUDGET · today', body, view: 'budget' });
     return true;
   }
+  // BUDGET ALERTS: a monthly cap at 80% / over, the month over, a yearly cap over. Each fires once (remembered in
+  // config.budget.alerted, this month's and this year's keys only); several at once are one notification. Clicking it opens BUDGET.
+  function checkAlerts(today = B.dayOf()) {
+    const p = prefs(); if (!p.alerts) return [];
+    const month = today.slice(0, 7), year = today.slice(0, 4);
+    const seen = new Set((config.budget?.alerted || []).filter((k) => k.startsWith(month) || k.startsWith(year + ':')));
+    const fresh = B.alertsFor(load(), today).filter((a) => !seen.has(a.key));
+    if (!fresh.length) return [];
+    // a later "over" makes the same category's "near" pointless: mark both seen
+    for (const a of fresh) { seen.add(a.key); if (a.level === 'over') seen.add(a.key.replace(/:over$/, ':near')); }
+    config.budget = { ...prefs(), alerted: [...seen].slice(-200) };
+    saveConfig();
+    const over = fresh.filter((a) => a.level === 'over'), show = over.concat(fresh.filter((a) => a.level !== 'over' && !over.some((o) => o.cat === a.cat)));
+    const title = over.length ? (show.length === 1 ? 'BUDGET · over' : `BUDGET · ${show.length} alerts`) : 'BUDGET · getting close';
+    ctx.notify?.({ title, body: show.map((a) => a.text).join('\n'), view: 'budget', silent: false });
+    broadcast('budget-alert', { alerts: show });
+    return show;
+  }
+  if (!snapshot || process.env.HS_BUDGETALERTTEST) setTimeout(() => { try { checkAlerts(); } catch (e) { console.error('budget alerts:', e.message); } }, snapshot ? 2000 : 20e3).unref?.();
   if (!snapshot) {
-    const t = setInterval(() => { try { remind(); } catch (e) { console.error('budget reminder:', e.message); } }, 5 * 60e3);
+    const t = setInterval(() => { try { remind(); checkAlerts(); } catch (e) { console.error('budget reminder:', e.message); } }, 5 * 60e3);
     t.unref?.();
     setTimeout(writeSummary, 30e3).unref?.(); // the date moves on even when nothing changed
     const day = setInterval(writeSummary, 3600e3);
@@ -83,6 +105,7 @@ function register(ctx) {
 
   return {
     budgetGet: () => load(),
+    budgetCheckAlerts: () => checkAlerts(),
     budgetOp: (op) => {
       const next = B.apply(load(), op);
       // a failed backup (disk full, folder locked) must not cancel an ordinary change: warn and carry on
@@ -118,6 +141,16 @@ function register(ctx) {
       commit(next, 'import');
       return { data: next, report };
     },
+    // the whole note, line by line: only the lines picked on the page are added, nothing already here changes
+    budgetNoteImport: (body, year, picks) => {
+      if (typeof body !== 'string' || body.length > 500000) throw new Error('that is not a note');
+      if (!picks || typeof picks !== 'object' || Array.isArray(picks)) throw new Error('nothing picked');
+      const r = R.applyNote(load(), R.readNote(body), year, picks);
+      if (!r.report.items && !r.report.cats) return { data: load(), report: r.report };
+      backup('before-import'); // no copy, no import
+      commit(r.data, 'import');
+      return r;
+    },
     budgetBackups: () => kept('').filter((f) => f.endsWith('.json')).sort((a, b) => fs.statSync(path.join(backups, b)).mtimeMs - fs.statSync(path.join(backups, a)).mtimeMs)
       .slice(0, 40).map((name) => ({ name, at: fs.statSync(path.join(backups, name)).mtimeMs })),
     budgetRestore: (name) => {
@@ -133,12 +166,13 @@ function register(ctx) {
         if (['off', 'daily', 'weekly'].includes(patch.notify)) p.notify = patch.notify;
         if (Number.isInteger(patch.hour) && patch.hour >= 0 && patch.hour <= 23) p.hour = patch.hour;
         if (typeof patch.summaryFile === 'boolean') p.summaryFile = patch.summaryFile;
+        if (typeof patch.alerts === 'boolean') p.alerts = patch.alerts;
         config.budget = p;
         saveConfig();
         writeSummary();
       }
       const p = prefs();
-      return { notify: p.notify, hour: p.hour, summaryFile: p.summaryFile, hasLifeFolder: fs.existsSync(lifeDir()) };
+      return { notify: p.notify, hour: p.hour, summaryFile: p.summaryFile, alerts: p.alerts !== false, hasLifeFolder: fs.existsSync(lifeDir()) };
     },
     // the phone: a worked-out snapshot, and the short list of changes it may make
     budgetPhone: () => ({ ...B.phoneSnapshot(load(), B.dayOf()), app: appVersion }),

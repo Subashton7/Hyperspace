@@ -10,7 +10,7 @@
   const say = (m) => { try { (E() && E().note ? E().note : window.toast)(m); } catch {} };
 
   // tab button + page (#set-secrets) through the Core settings slot (renderer/addons.js hsModules.settingsPage)
-  const page = window.hsModules && hsModules.settingsPage({ key: 'secrets', label: '✦ SECRETS' });
+  const page = window.hsModules && hsModules.settingsPage({ key: 'secrets', label: 'SECRETS' });
   const btn = page && tabs.querySelector('[data-st="secrets"]');
   if (!btn) return;
 

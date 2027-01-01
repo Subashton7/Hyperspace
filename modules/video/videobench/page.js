@@ -28,6 +28,7 @@
     busy = true; help(''); say('Starting…');
     try {
       const r = await hs.call('videobenchStart');
+      for (const id of ['vb-add', 'vb-out', 'vb-in']) q(id).hidden = !!r.missing; // (no bench program on this PC: these cannot do anything)
       if (!r.ok) { say(''); help(r.msg); q('vb-reload').textContent = 'RETRY'; return; }
       q('vb-reload').textContent = 'RELOAD';
       base = r.url; loaded = true; say(''); load();

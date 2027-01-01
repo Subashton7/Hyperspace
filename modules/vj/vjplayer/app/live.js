@@ -68,7 +68,7 @@
         const E = win.LIVE_EXT, A = VJ.audio, B = VJ.beat;
         const sy = VJ.S.sync && VJ.S.sync.source, ext = sy && !['audio', 'none', 'manual'].includes(sy);
         const kickFresh = B.lastKickT && (now - B.lastKickT) < Math.max(2500, 240000 / Math.max(40, VJ.S.bpm));
-        // (Ashton 2026-11-11) no internal clock: the page always follows the player's beat, which moves only with real audio (or a live MIDI clock)
+        // (the maker 2026-11-11) no internal clock: the page always follows the player's beat, which moves only with real audio (or a live MIDI clock)
         E.bpm = VJ.S.bpm; E.beat = B.count + B.phase; E.fresh = !!(ext || kickFresh);
         E.audio = !!(VJ.feature('audio') && A.running); E.bass = A.bass || 0; E.hi = A.high || 0; if (A.kick) E.kick = true;
         applyLook(st, clip, win);

@@ -64,7 +64,7 @@
       for (const lap of all()) {
         try {
           const r = await call(lap, 'sendList');
-          if (lap.home && r.laptop) store.set('hs-m-home-name', r.laptop);
+          if (lap.home && r.laptop) { store.set('hs-m-home-name', r.laptop); store.set('hs-m-home-names', r.names || []); }
           if (!lap.home && r.laptop && lap.name !== r.laptop) { lap.name = r.laptop; saveLaps(); }
           if (!lap.home) { lap.last = Date.now(); saveLaps(); }
           S.st[lap.id] = 'ok';
@@ -94,30 +94,48 @@
     const n = String(name || '').trim().toLowerCase();
     // (a full address only for one of your own Tailscale laptops: the code never goes anywhere else)
     if (/^https?:\/\//.test(n)) {
-      const u = new URL(n);
-      if (!(u.protocol === 'https:' && u.hostname.endsWith('.ts.net')) && !/^(localhost|127\.0\.0\.\d+)$/.test(u.hostname)) throw new Error('type just the laptop name the laptop shows');
+      const u = new URL(n), me = location.hostname.toLowerCase(), net = me.endsWith('.ts.net') ? me.slice(me.indexOf('.')) : '';
+      const local = /^(localhost|127\.0\.0\.\d+)$/; // (dev checks: only from a page that is itself on this computer)
+      if (!(net && u.protocol === 'https:' && u.hostname.endsWith(net)) && !(local.test(me) && local.test(u.hostname))) throw new Error('type just the laptop name the laptop shows');
       return u.origin;
     }
     if (!/^[a-z0-9-]{1,63}$/.test(n)) throw new Error('type the laptop name exactly as the laptop shows it');
-    const h = location.hostname;
+    const h = location.hostname.toLowerCase();
     // (the page may only connect to other addresses over https: the secure Tailscale address has it, the plain one doesn't)
-    if (location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1)$/.test(h)) throw new Error('other laptops need the secure app: on the home laptop, PHONE LINK shows the secure address. Open the app from that first');
+    // (and the other laptop only answers a page that came from your own Tailscale network)
+    if (!h.endsWith('.ts.net') && !/^(localhost|127\.0\.0\.1)$/.test(h)) throw new Error('to add a second laptop, open this app from its secure Tailscale address first: scan the AWAY FROM HOME code in PHONE LINK on the laptop you already use');
     const port = location.port ? `:${location.port}` : '';
     if (h.endsWith('.ts.net')) return `https://${n}${h.slice(h.indexOf('.'))}${port}`;
     return `${location.protocol}//${n}${port}`;
   }
-  async function pair(name, code) {
+  // the laptop this app came from goes by several names (Windows, Tailscale, its address): it tells the phone which
+  async function isHome(n) {
+    if (n === location.hostname.toLowerCase()) return true;
+    let names = store.get('hs-m-home-names', []);
+    try { const r = await Promise.race([hs.call('sendList'), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 4000))]); names = r.names || []; store.set('hs-m-home-names', names); } catch {}
+    return Array.isArray(names) && names.includes(n);
+  }
+  async function pair(typed, code) {
+    let name = String(typed || '').trim().toLowerCase();
+    const h = location.hostname.toLowerCase(), net = h.endsWith('.ts.net') ? h.slice(h.indexOf('.')) : '';
+    if (!name) throw new Error('type the laptop name first');
+    // already set up: the code is not needed, so it isn't sent anywhere
+    if (await isHome(name)) return { home: true, name: home().name };
+    if (net && name.endsWith(net)) name = name.slice(0, -net.length); // (the full Tailscale name)
     const origin = originFor(name);
-    if (origin === location.origin) throw new Error('that is the laptop this app came from: it is already here');
+    if (origin === location.origin) return { home: true, name: home().name };
+    // (phones swap the dash for a long one, which can't travel in a request: only letters and numbers count)
+    const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length !== 8) throw new Error(`the code is 8 letters and numbers: you typed ${c.length}`);
     let r;
-    try { r = await fetch(`${origin}/api/pair-code`, { method: 'POST', signal: timed(10000), headers: { 'X-HS-Code': String(code || '').trim() } }); }
+    try { r = await fetch(`${origin}/api/pair-code`, { method: 'POST', signal: timed(10000), headers: { 'X-HS-Code': c } }); }
     catch { throw new Error('could not reach that laptop: is HYPERSPACE open on it, and Tailscale on on both?'); }
     const j = await r.json().catch(() => ({}));
     if (!j.ok || !j.token) throw new Error(j.error || `the laptop said ${r.status}`);
     laptops = laptops.filter((l) => l.origin !== origin);
     laptops.push({ id: `l${Date.now().toString(36)}`, origin, name: j.laptop || name, token: j.token, added: Date.now(), last: Date.now() });
     saveLaps();
-    return j.laptop || name;
+    return { name: j.laptop || name };
   }
 
   // ---------------- opening, sharing, saving ----------------
@@ -159,19 +177,30 @@
   }
   function renderLaps() {
     const st = (l) => { const s = S.st[l.id]; return s === 'ok' ? '● answering' : s === 'away' ? '○ not reachable right now' : s ? `⚠ ${s}` : ''; };
-    $('#ib-list').innerHTML = all().map((l) => `<div class="pn-note"><b>${esc(l.name)}${l.home ? ' · this app\'s laptop' : ''}</b><span>${esc(st(l))}${l.home ? '' : ` · added ${ago(l.added)}`}</span>${l.home ? '' : `<div class="btns"><button data-ibx="${esc(l.id)}">REMOVE</button></div>`}</div>`).join('')
-      + `<div class="td-gh">ADD A LAPTOP</div><div class="hint">On that laptop: HYPERSPACE › PHONE LINK › ADD THIS LAPTOP TO A PHONE › SHOW CODE. Tailscale has to be on, on both.</div>
-      <div class="m-bar pn-add"><input id="ib-name" placeholder="laptop name" autocapitalize="off" autocomplete="off" spellcheck="false" /></div>
-      <div class="m-bar pn-add"><input id="ib-code" placeholder="code (like K7QP-2M9X)" autocapitalize="characters" autocomplete="off" spellcheck="false" /><button id="ib-pair">ADD</button></div>`;
+    // (the form is drawn once and left alone: checking for files must never wipe what is being typed)
+    if (!$('#ib-laps')) $('#ib-list').innerHTML = LAP_FORM;
+    $('#ib-laps').innerHTML = all().map((l) => `<div class="pn-note"><b>${esc(l.name)}${l.home ? ' · this app\'s laptop' : ''}</b><span>${esc(st(l))}${l.home ? '' : ` · added ${ago(l.added)}`}</span>${l.home ? '' : `<div class="btns"><button data-ibx="${esc(l.id)}">REMOVE</button></div>`}</div>`).join('');
   }
+  const LAP_FORM = `<div id="ib-laps"></div>
+      <div class="td-gh">ADD A SECOND LAPTOP</div><div class="hint">The laptop at the top needs no code. For another one: HYPERSPACE › PHONE LINK › ADD THIS LAPTOP TO A PHONE › SHOW CODE on that laptop. Tailscale has to be on, on both.</div>
+      <div class="m-bar pn-add"><input id="ib-name" placeholder="laptop name" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" /></div>
+      <div class="m-bar pn-add"><input id="ib-code" placeholder="code (like K7QP-2M9X)" autocapitalize="characters" autocorrect="off" autocomplete="off" spellcheck="false" /><button id="ib-pair">ADD</button></div>
+      <div class="pn-msg" id="ib-msg" role="status"></div>`;
   async function act(e) {
     const b = e.target.closest('button'); if (!b) return;
     try {
       if (b.dataset.ib) { S.view = b.dataset.ib; store.set('hs-m-inbox-view', S.view); return render(); }
       if (b.id === 'ib-sync') return pull(false);
+      if (b.id === 'ib-up') { UI.show('files'); return $('#fx-up')?.click(); } // (FILES › UPLOAD: no code, the phone is already trusted)
       if (b.id === 'ib-pair') {
-        b.disabled = true;
-        try { const n = await pair($('#ib-name').value, $('#ib-code').value); toast(`${n} ADDED`); pull(true); }
+        const say = (t) => { if ($('#ib-msg')) $('#ib-msg').textContent = t; };
+        b.disabled = true; say('checking…');
+        try {
+          const r = await pair($('#ib-name').value, $('#ib-code').value);
+          say(r.home ? `${r.name} is already connected to this phone: no code needed. Tap SEND A FILE TO THE LAPTOP above.` : `${r.name} added.`);
+          if ($('#ib-code')) { $('#ib-name').value = ''; $('#ib-code').value = ''; }
+          if (!r.home) { toast(`${r.name} ADDED`); pull(true); }
+        } catch (err) { say(`⚠ ${err.message || err}`); }
         finally { b.disabled = false; }
         return render();
       }

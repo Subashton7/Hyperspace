@@ -212,7 +212,7 @@ test('IMPORT FROM NOTE: same totals as the old block, safe to press twice', () =
   assert.strictEqual(B.yearSummary(data, 2027).planned, 0);
 });
 
-// his own note, when this PC has it: only checks that old and new math agree (prints no figures)
+// the user's own note, when this PC has it: only checks that old and new math agree (prints no figures)
 const mine = process.env.HS_BUDGET_NOTE;
 if (mine && fs.existsSync(mine)) {
   test('import of a real note matches the old block\'s math', () => {
@@ -343,6 +343,57 @@ test('the phone can add and change categories and items on both sides, nothing m
   assert.strictEqual(B.sideOf(d, 'car'), 'month');
   assert.strictEqual(B.sideOf(d, 'tv'), 'wish');
   assert.strictEqual(B.wishSummary(d, 2026).cats.find((c) => c.id === 'tv').planned, 600);
+});
+
+
+test('budget alerts: 80% and over for a monthly cap, the month, a yearly cap; exactly at the cap is quiet', () => {
+  let d = run(B.empty(), { op: 'permonth.set', amount: 1000 }, { op: 'cat.add', id: 'food', name: 'Food', per: 'month', cap: 400, year: 2026 },
+    { op: 'cat.add', id: 'subs', name: 'Subs', per: 'month', cap: 30, year: 2026 }, { op: 'cat.add', id: 'trip', name: 'Trip', cap: 500, year: 2026 });
+  const keys = (today) => B.alertsFor(d, today).map((a) => a.key).sort();
+  assert.deepStrictEqual(keys('2026-12-10'), [], 'nothing spent: no alerts');
+  d = run(d, { op: 'spend.add', spend: { id: 'f1', date: '2026-12-05', amount: 330, cat: 'food' } }, { op: 'spend.add', spend: { id: 's1', date: '2026-12-02', amount: 30, cat: 'subs' } });
+  assert.deepStrictEqual(keys('2026-12-10'), ['2026-12:food:near'], 'food at 82%; subs exactly at its cap says nothing');
+  assert.strictEqual(B.alertsFor(d, "2026-12-10")[0].text, "Food is at 83%: $70 left of $400 this month");
+  d = run(d, { op: 'spend.add', spend: { id: 'f2', date: '2026-12-06', amount: 100, cat: 'food' } }, { op: 'spend.add', spend: { id: 'x', date: '2026-12-07', amount: 400 } });
+  assert.deepStrictEqual(keys('2026-12-10'), ['2026-12:food:over', '2026-12:total:near'], 'food over; month at 86%');
+  d = run(d, { op: 'spend.add', spend: { id: 'x2', date: '2026-12-08', amount: 200 } });
+  assert.ok(keys('2026-12-10').includes('2026-12:total:over'), 'month over');
+  assert.deepStrictEqual(keys('2027-01-03'), [], 'a new month starts quiet');
+  d = run(d, item({ id: 'flight', cat: 'trip', price: 650, year: 2026 }));
+  assert.ok(keys('2026-12-10').includes('2026:trip:over'), 'yearly cap over');
+});
+
+
+test('budget alerts reach the notification once, from the real background side (stub notify, temp folder)', () => {
+  const os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hs-budget-alert-'));
+  const calls = [], config = {}, ctx = { dataDir: dir, config, saveConfig: () => {}, broadcast: () => {}, snapshot: true, notify: (o) => calls.push(o), app: { getPath: () => dir } };
+  const api = require('./main.js').register(ctx);
+  const month = B.dayOf().slice(0, 7);
+  api.budgetOp({ op: 'cat.add', id: 'food', name: 'Food', per: 'month', cap: 100, year: Number(month.slice(0, 4)) });
+  assert.strictEqual(calls.length, 0);
+  api.budgetOp({ op: 'spend.add', spend: { id: 'a', date: B.dayOf(), amount: 85, cat: 'food' } });
+  assert.strictEqual(calls.length, 1); assert.strictEqual(calls[0].title, 'BUDGET · getting close'); assert.strictEqual(calls[0].view, 'budget');
+  api.budgetOp({ op: 'spend.add', spend: { id: 'b', date: B.dayOf(), amount: 1, cat: 'food' } });
+  assert.strictEqual(calls.length, 1, 'the same alert never fires twice');
+  api.budgetOp({ op: 'spend.add', spend: { id: 'c', date: B.dayOf(), amount: 30, cat: 'food' } });
+  assert.strictEqual(calls.length, 2); assert.strictEqual(calls[1].title, 'BUDGET · over');
+  assert.strictEqual(api.budgetPrefs().alerts, true, 'on by default');
+  api.budgetPrefs({ alerts: false });
+  api.budgetOp({ op: 'cat.add', id: 'gas', name: 'Gas', per: 'month', cap: 10, year: Number(month.slice(0, 4)) });
+  api.budgetOp({ op: 'spend.add', spend: { id: 'd', date: B.dayOf(), amount: 50, cat: 'gas' } });
+  assert.strictEqual(calls.length, 2, 'switched off = quiet');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('item notes: line breaks kept, 2000 characters, old short notes load unchanged', () => {
+  const mk = (note) => B.clean({ cats: [], items: [{ id: 'i1', name: 'x', price: 1, kind: 'once', year: 2027, note }] }).items[0].note;
+  assert.strictEqual(mk('old single line note'), 'old single line note');
+  assert.strictEqual(mk('a\r\nb\n\n\n\n\nc\u0000d  \nf'), 'a\nb\n\n\nc d\nf', 'CRLF becomes LF, long blank runs and control characters go');
+  assert.strictEqual(mk('x'.repeat(2500)).length, 2000, 'cap is 2000');
+  assert.strictEqual(mk(null), '');
+  const d = B.apply(B.clean({ cats: [], items: [{ id: 'i1', name: 'x', price: 1, kind: 'once', year: 2027 }] }), { op: 'item.set', id: 'i1', patch: { note: 'one\ntwo https://a.b/c' } });
+  assert.strictEqual(d.items[0].note, 'one\ntwo https://a.b/c');
+  assert.strictEqual(B.clean(JSON.parse(JSON.stringify(d))).items[0].note, 'one\ntwo https://a.b/c', 'survives a save and load');
 });
 
 console.log(`${n} checks passed`);

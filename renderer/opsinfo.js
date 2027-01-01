@@ -294,8 +294,10 @@
   try { dState = JSON.parse(localStorage.getItem(DKEY) || '{}') || {}; } catch { dState = {}; }
   const drawerEl = (n) => document.querySelector(`.ops-drawer[data-drawer="${n}"]`);
   const drawerBtn = (n) => document.querySelector(`.od-btn[data-drawer="${n}"]`);
-  function drawerOpen(n) { const d = drawerEl(n); return !!d && !d.hidden; }
+  const seen = (sel) => !!document.querySelector(sel)?.offsetParent;
+  function drawerOpen(n) { if (window.hsBoard) return hsBoard.drawer(n); const d = drawerEl(n); return !!d && !d.hidden; }
   function setDrawer(n, open, scroll) {
+    if (window.hsBoard) return hsBoard.drawer(n, !!open); // the deep panels are widgets on the board now (opsboard.js)
     const d = drawerEl(n); if (!d) return false;
     open = !!open;
     const was = !d.hidden;
@@ -322,6 +324,7 @@
   // anything that jumps to a panel inside a closed drawer (FIND, SETTINGS links, the rabbit) opens that drawer first
   window.hsOpsReveal = (sel) => {
     const el = typeof sel === 'string' ? document.querySelector(sel) : sel;
+    if (window.hsBoard) { hsBoard.revealEl(el); return el; }
     const d = el?.closest?.('.ops-drawer');
     if (d && d.hidden) setDrawer(d.dataset.drawer, true);
     return el;
@@ -402,6 +405,8 @@
   }
   const big = (v, unit) => `${escH(v)}<small>${escH(unit || '')}</small>`;
 
+  window.hsOpsNow = { T, readings, headline, groupApps, rate, gbNum }; // the small widgets read the same numbers (opsboard-mini.js)
+
   let lastT = 0;
   function renderNow(p) {
     const t = HS.telemetry || {};
@@ -411,6 +416,7 @@
       tpush('disk', p.disk?.pct ?? null); tpush('rx', p.net?.rx || 0); tpush('tx', p.net?.tx || 0);
       tpush('ct', t.cpu?.temp ?? p.temps?.cpu ?? null); tpush('gt', t.gpuTemp ?? p.temps?.gpu ?? null);
     }
+    if (window.hsBoard && !seen('#on-tiles') && !seen('#on-line')) return; // neither widget is on the board
     const r = readings(p);
     const apps = groupApps(HS.data.procs);
     const threads = p.cores?.length || cpuFacts?.threads || 0;
@@ -454,17 +460,18 @@
   const flash = (el) => { if (!el) return; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('og-ping'); void el.offsetWidth; el.classList.add('og-ping'); };
   const visible = (sel) => [...document.querySelectorAll(`#view-nexus ${sel}`)].find((x) => x.offsetParent !== null);
   const openThen = (drawer, sel) => { setDrawer(drawer, true); setTimeout(() => flash($(sel)), 80); };
+  const jump = (sel) => { window.hsOpsReveal(`#view-nexus ${sel}`); flash(visible(sel)); };
   const OPEN = {
     cpu: () => openThen('details', '#panel-ops-sys'),
     ram: () => openThen('details', '#panel-ops-sys'),
     gpu: () => openThen('readouts', '.ab-read'),
-    disk: () => flash(visible('.vitals')),
-    net: () => openThen('details', '#panel-ops-net'),
+    disk: () => jump('.vitals'),
+    net: () => (window.hsBoard ? jump('#panel-ops-net') : openThen('details', '#panel-ops-net')),
     temp: () => openThen('thermal', '.ab-thermal'),
     pwr: () => { if (window.showView) showView('hardware'); },
   };
   $('#on-tiles').addEventListener('click', (e) => { const b = e.target.closest('.ont'); if (b) OPEN[b.dataset.k]?.(); });
-  $('#on-shield').addEventListener('click', () => flash(visible('.shield')));
+  $('#on-shield').addEventListener('click', () => jump('.shield'));
   // widgets pinned to OPERATIONS sit under the RIGHT NOW block, so the headline is the first thing on the page
   document.addEventListener('DOMContentLoaded', () => { const d = document.querySelector('#view-nexus > .dock'); if (d) $('#ops-morehead').before(d); });
 
@@ -475,10 +482,10 @@
     if (p && !document.hidden && HS.view === 'nexus') {
       try {
         renderNow(p);
-        if (!appsHeld && HS.data.procs !== appsFrom) renderApps(); // the process list changes every ~3 s
+        if (!appsHeld && HS.data.procs !== appsFrom && seen('#ops-apps-list')) renderApps(); // the process list changes every ~3 s
         if (n++ % 2 === 0) { // the plain-English details keep their 2 s / 3 minute graphs
           push('ram', (p.mem.used / p.mem.total) * 100); push('cpu', p.cpu); push('rx', p.net.rx); push('tx', p.net.tx);
-          if (drawerOpen('details')) {
+          if (seen('#panel-ops-sys') || seen('#panel-ops-net')) {
             if (Date.now() - memXAt > 8000) { memXAt = Date.now(); call('opsMem').then((m) => { if (m) memX = m; }).catch(() => {}); }
             if (Date.now() - lastNet > 10000) { lastNet = Date.now(); call('opsNet').then((x) => { netInfo = x; }).catch(() => {}); }
             if (!cpuFacts && !cpuAsk) { cpuAsk = true; call('opsCpu').then((c) => { cpuFacts = c; }).catch(() => {}).finally(() => { cpuAsk = false; }); }

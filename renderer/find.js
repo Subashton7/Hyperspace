@@ -5,25 +5,25 @@
   const view = (v) => () => $(`.nav[data-view="${v}"]`)?.click();
   const set = (tab) => () => { view('settings')(); setTimeout(() => $(`#set-tabs [data-st="${tab}"]`)?.click(), 50); };
   const click = (sel, v) => () => { if (v) view(v)(); setTimeout(() => $(sel)?.click(), v ? 120 : 0); };
-  const scrollTo = (v, sel) => () => { view(v)(); setTimeout(() => (window.hsOpsReveal ? hsOpsReveal(sel) : $(sel))?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150); }; // hsOpsReveal opens a closed OPERATIONS drawer first
+  const scrollTo = (v, sel) => () => { view(v)(); setTimeout(() => { const el = window.hsOpsReveal ? hsOpsReveal(sel) : $(sel); if (!window.hsBoard) el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 150); }; // hsOpsReveal opens the widget; the board scrolls by itself (a second scroll hid BACK TO THE BOARD)
   const E = [
     ['OPERATIONS', 'home: live stats, mic & camera shields', 'operations nexus home dashboard overview start cpu memory gpu', view('nexus')],
-    ['Mic & camera kill switches', 'OPERATIONS', 'privacy microphone webcam shield block', view('nexus')],
+    ['Mic & camera kill switches', 'OPERATIONS', 'privacy microphone webcam shield block', scrollTo('nexus', '.panel.shield')],
     ['Cooling & fans', 'OPERATIONS > HARDWARE: one-click QUIET / BALANCED / COOL / MAX, set each fan, who is in control', 'burner afterburner fan fans cooling temperature temp hot loud quiet noise nitrosense hardware control custom manual speed cpu gpu', scrollTo('afterburner', '.ab-cool')],
-    ['HARDWARE', 'now inside OPERATIONS: fans, temps, power modes, USB ports and devices', 'hardware fans tab machine laptop specs', view('afterburner')],
+    ['HARDWARE', 'now inside OPERATIONS: fans, temps, power modes, USB ports and devices', 'hardware fans tab machine laptop specs', scrollTo('afterburner', '.ab-cool')],
     ['Background fan regulator', 'OPERATIONS > HYPERCORE: keeps your fan setting while HYPERSPACE is closed', 'regulator background closed task night quiet hours fan health dust', scrollTo('afterburner', '.ab-core')],
     ['Hardware settings', 'SETTINGS > HARDWARE: every hardware setting in one list', 'settings hardware fans power usb nitrosense key admin', set('hardware')],
     ['Fan curves (advanced)', 'OPERATIONS > HARDWARE: draw your own fan curve', 'curve custom fan rpm', scrollTo('afterburner', '.ab-fans')],
     ['Overheat protocol', 'OPERATIONS > HARDWARE: alarm + max fans when too hot', 'overheat alarm throttle temperature safety', scrollTo('afterburner', '.ab-heat')],
-    ['Power modes & clocks', 'OPERATIONS > HARDWARE: GAMER / SILENT / ECO, GPU clocks', 'power mode performance battery eco silent gamer overclock gpu clock', view('afterburner')],
-    ['Clean up RAM (vacuum)', 'OPERATIONS: frees memory', 'ram memory vacuum clean speed', view('nexus')],
-    ['Task manager', 'OPERATIONS: what\'s running, end tasks', 'processes task manager kill end close app running entities', view('nexus')],
+    ['Power modes & clocks', 'OPERATIONS > HARDWARE: GAMER / SILENT / ECO, GPU clocks', 'power mode performance battery eco silent gamer overclock gpu clock', scrollTo('afterburner', '.ab-modes')],
+    ['Clean up RAM (vacuum)', 'OPERATIONS: frees memory', 'ram memory vacuum clean speed', scrollTo('nexus', '.on-head')],
+    ['Task manager', 'OPERATIONS: what\'s running, end tasks', 'processes task manager kill end close app running entities', scrollTo('nexus', '#panel-ops-apps')],
     ['Privacy: mic & camera', 'SENSES: seal the mic or camera, see which apps used them', 'senses privacy mic microphone camera webcam listened watched', view('senses')],
     ['Accent colour', 'SETTINGS → LOOK: pick purple, cyan, pink, amber… or any colour', 'purple color colour theme accent look style violet cyan pink amber red blue', () => HS.actions.purpleToggle?.()],
-    ['VJ visualizer', 'CRATE > VJ: visuals that dance to music', 'vj visuals visualizer lights spout resolume obs wallpaper', view('vj')],
-    ['Live wallpaper', 'CRATE > VJ: visuals behind your desktop', 'wallpaper desktop background', view('vj')],
+    ['VISUALS', 'MUSIC > VISUALS: visuals that dance to music', 'vj visuals visualizer lights spout resolume obs wallpaper', view('vj')],
+    ['Live wallpaper', 'MUSIC > VISUALS: visuals behind your desktop', 'wallpaper desktop background', view('vj')],
     ['CRATE: your music', 'rekordbox library, BPM, keys, cues', 'music library rekordbox tracks songs bpm key crate', view('crate')],
-    ['Audio, media & displays', 'DECK: volume, now playing, screens', 'audio sound volume media spotify display monitor screen', view('deck')],
+    ['Audio, media & displays', 'DECK: volume, now playing, screens', 'audio sound volume media spotify display monitor screen', () => window.showView('deck')],
     ['File router', 'auto-sort your downloads', 'router file downloads sort files organize', view('router')],
     ['NOTES', 'your encrypted notebook (OneNote replacement)', 'notes notebook onenote write diary', view('notes')],
     ['Journal entry', 'NOTES: today\'s page', 'journal diary today entry write', click('#nt-journal', 'notes')],
@@ -171,7 +171,7 @@
 
   // ---- extra hand-written entries for things the page scan cannot see (they only appear after you open them)
   const budget = (id) => () => { view('budget')(); setTimeout(() => $(`[data-act="tab"][data-id="${id}"]`)?.click(), 400); };
-  const deepScan = (then) => () => { view('nexus')(); setTimeout(() => { const d = $('#deep'); if (d) { try { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {} flash(d.querySelector('.dp-head') || d); } if (then) setTimeout(then, 350); }, 220); };
+  const deepScan = (then) => () => { view('nexus')(); setTimeout(() => { const d = window.hsOpsReveal ? hsOpsReveal('#deep') : $('#deep'); if (d) { try { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {} flash(d.querySelector('.dp-head') || d); } if (then) setTimeout(then, 350); }, 220); };
   const phone = () => $('#link-btn')?.click();
   const X = (t, h, k, run, o) => Object.assign({ t, h, k, run }, o || {});
   const EXTRA = [
@@ -196,7 +196,7 @@
     X('New list category', 'LISTS: press + next to the categories', 'lists new category add create', () => { view('todo')(); setTimeout(() => $('#td-newcat')?.click(), 300); }),
     X('Phone: your lists and daily habits', 'PHONE: tick things off, add to-dos, from your phone', 'phone lists todo daily habits tick add category mobile', phone),
     X('Phone: budget (This Month)', 'PHONE > BUDGET: what is left, log what you spent', 'phone budget this month spent log mobile', phone),
-    X('Phone: remote buttons', 'PHONE: music, volume, fans and VJ buttons from the couch', 'phone remote buttons volume music fans vj mobile control', phone),
+    X('Phone: remote buttons', 'PHONE: music, volume, fans and VISUALS buttons from the couch', 'phone remote buttons volume music fans vj mobile control', phone),
     X('Phone: send files', 'PHONE: send photos and files between phone and laptop', 'phone send files photos transfer inbox jobs mobile', phone),
     X('Pair a new phone', 'press LINK to show the QR code', 'phone pair qr code link connect new mobile', phone),
   ];
@@ -205,7 +205,7 @@
     const cur = [];
     for (const e of E) cur.push({ t: e[0], h: e[1], k: e[2], run: e[3], cur: true });
     for (const e of (window.FIND_EXTRA || [])) cur.push({ t: e[0], h: e[1], k: e[2], run: e[3], cur: true });
-    for (const e of (window.hsModules?.findEntries() || [])) cur.push({ t: e[0], h: e[1], k: e[2], run: e[3], cur: true });
+    for (const e of (window.hsModules?.findEntries() || [])) if (!e[4] || e[4]()) cur.push({ t: e[0], h: e[1], k: e[2], run: e[3], cur: true });
     for (const e of EXTRA) if (!e.ok || e.ok()) cur.push(Object.assign({ cur: true }, e));
     const have = new Set(cur.map((e) => norm(e.t)));
     const auto = scanPage(forceScan).filter((e) => !have.has(norm(e.t)));

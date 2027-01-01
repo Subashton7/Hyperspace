@@ -36,6 +36,25 @@ async function chart(sym, range = '1y') {
   });
 }
 
+// Daily history for MY BUYS: one request per ticker, from a start day to now, with the split list.
+// Checked live (NVDA, 2024-06-10 10-for-1): "close" is split-adjusted but not dividend-adjusted (adjclose is never asked for),
+// events.splits has numerator/denominator, bar stamps are UTC (the zone name turns them into the exchange's own dates).
+async function daily(sym, fromDay) {
+  sym = String(sym || '').trim().toUpperCase();
+  if (!SYM.test(sym)) throw new Error('That does not look like a ticker symbol.');
+  const p1 = Math.max(0, Math.floor(Date.parse(String(fromDay) + 'T00:00:00Z') / 1000) || 0), p2 = Math.floor(Date.now() / 1000) + 86400;
+  return cached(`d:${sym}:${p1}`, 3600e3, async () => {
+    const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?period1=${p1}&period2=${p2}&interval=1d&events=split&includePrePost=false`, '', UA);
+    const res = j && j.chart && j.chart.result && j.chart.result[0];
+    if (!res) throw new Error(`No prices found for ${sym}.`);
+    const m = res.meta || {}, q = ((res.indicators || {}).quote || [{}])[0] || {};
+    const sp = (res.events && res.events.splits) || {};
+    return { meta: { cur: m.currency || '', tz: m.exchangeTimezoneName || '', gmtoffset: m.gmtoffset, name: m.longName || m.shortName || sym,
+        regEnd: m.currentTradingPeriod && m.currentTradingPeriod.regular ? m.currentTradingPeriod.regular.end : null },
+      t: res.timestamp || [], c: q.close || [], splits: Object.values(sp).map((s) => ({ t: s.date, num: s.numerator, den: s.denominator })) };
+  });
+}
+
 async function search(q) {
   q = String(q || '').trim().slice(0, 40);
   if (!q) return [];
@@ -46,4 +65,4 @@ async function search(q) {
   });
 }
 
-module.exports = { id: 'yahoo', label: 'Yahoo Finance (free feed, owner build only)', needsKey: false, history: true, ranges: RANGES, signup: '', chart, search };
+module.exports = { id: 'yahoo', label: 'Yahoo Finance (free feed, owner build only)', needsKey: false, history: true, ranges: RANGES, signup: '', chart, search, daily };

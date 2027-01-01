@@ -41,7 +41,7 @@
 
   function away(e) {
     const net = e && (e.net || /fetch|network|timeout|not paired/i.test(e.message || ''));
-    body().innerHTML = `<div class="card"><div class="h">⌨ ${net ? 'LAPTOP NOT CONNECTED' : 'COULDN\'T LOAD'}</div><div class="sub fx-wrap">${net ? 'FILES lives on the laptop: open HYPERSPACE there and join home Wi-Fi or Tailscale.' : /no such call/.test(e?.message || '') ? 'Update HYPERSPACE on the laptop to get FILES.' : esc(e?.message || '')}</div></div>`;
+    body().innerHTML = `<div class="card"><div class="h">${net ? 'LAPTOP NOT CONNECTED' : 'COULDN\'T LOAD'}</div><div class="sub fx-wrap">${net ? 'FILES lives on the laptop: open HYPERSPACE there and join home Wi-Fi or Tailscale.' : /no such call/.test(e?.message || '') ? 'Update HYPERSPACE on the laptop to get FILES.' : esc(e?.message || '')}</div></div>`;
   }
   // PREVIEWS: pictures, videos and PDFs show a small picture instead of their icon; a folder shows its newest pictures
   // (from anywhere inside it), so you can see what is in there before opening it
@@ -125,7 +125,7 @@
       if (F.view.mode !== 'home') return;
       if (!(saved && saved.r) || !body().querySelector('.stale-note')) return away(e);
       // (keep the saved copy up and say why it isn't live)
-      body().querySelector('.stale-note').textContent = `◷ AS OF ${new Date(saved.at).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })} · LAPTOP NOT FOUND`;
+      body().querySelector('.stale-note').textContent = `AS OF ${new Date(saved.at).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })} · LAPTOP NOT FOUND`;
     }
   }
   function paintHome(r, rec, at) {
@@ -134,9 +134,9 @@
         <div class="fx-ti">${esc(x.icon)}</div><div class="fx-tn">${esc(x.name)}</div>
         <div class="sub">${!x.there ? 'not on this laptop' : x.files != null ? `${x.files.toLocaleString()} files · ${bytes(x.bytes)}` : 'counting…'}</div></button>`).join('');
     const pins = F.pins.length ? `<div class="h fx-h">★ PINNED</div>${F.pins.map((p) => row(p, `${p.dir ? 'folder' : 'file'} · ${p.where}`)).join('')}` : '';
-    const stale = at ? '<div class="stale-note">◷ SAVED ON THIS PHONE · CHECKING THE LAPTOP…</div>' : '';
-    body().innerHTML = `${stale}<div class="h fx-h">⌂ LAPTOP FOLDERS</div><div class="grid">${tiles}</div>
-      <div class="h fx-h">◷ RECENT ON LAPTOP <em>last 7 days</em></div><div id="fx-recent"><div class="hint">looking…</div></div>${pins}<div id="fx-trash"></div>`;
+    const stale = at ? '<div class="stale-note">SAVED ON THIS PHONE · CHECKING THE LAPTOP…</div>' : '';
+    body().innerHTML = `${stale}<div class="h fx-h">LAPTOP FOLDERS</div><div class="grid">${tiles}</div>
+      <div class="h fx-h">RECENT ON LAPTOP <em>last 7 days</em></div><div id="fx-recent"><div class="hint">looking…</div></div>${pins}<div id="fx-trash"></div>`;
     if (rec) paintRecent(rec);
     if (!at) window.PhoneManage?.home?.(); // (RECENTLY DELETED: phone-manage.js)
   }
@@ -154,72 +154,82 @@
     try {
       const s = await hs.call('photosStatus'); PH.s = s;
       $('#fx-ph-sum').textContent = `${s.count.toLocaleString()} backed up · last ${ago(s.last)}`;
-      $('#fx-ph-st').textContent = `Into ${s.folder} on the laptop, one folder per month. Each photo goes over once.${s.auto ? ' Auto backup is set up.' : ''}`;
-      $('#fx-ph-auto').textContent = s.auto ? '⚡ AUTO: ON' : '⚡ AUTO BACKUP';
+      $('#fx-ph-st').textContent = `Into ${s.folder} on the laptop, one folder per month. Each photo goes over once.`;
+      $('#fx-ph-auto').textContent = s.auto ? 'SHORTCUT SETUP' : 'SET UP ONE-TAP BACKUP';
+      $('#fx-ph-go').textContent = s.auto ? 'BACK UP PHOTOS' : 'BACK UP PHOTOS (SET UP ONCE)';
     } catch { $('#fx-photo').classList.add('hidden'); }
   }
-  $('#fx-ph-go').addEventListener('click', () => { if (!PH.busy) $('#fx-ph-pick').click(); });
-  $('#fx-ph-pick').addEventListener('change', async (e) => {
-    const files = [...e.target.files]; e.target.value = '';
-    if (!files.length || PH.busy) return;
-    PH.busy = true;
-    const st = $('#fx-ph-st'), bar = $('#fx-ph-bar'), fill = $('i', bar), go = $('#fx-ph-go');
-    go.disabled = true; bar.classList.remove('hidden'); fill.style.width = '0%';
-    let sent = 0, dup = 0, failed = 0;
-    try {
-      st.textContent = `checking ${files.length} with the laptop…`;
-      const have = await hs.call('photosHave', files.map((f) => [f.name, f.size]));
-      const todo = files.filter((f, i) => !have[i]);
-      dup = files.length - todo.length;
-      const total = todo.reduce((a, f) => a + f.size, 0) || 1;
-      let done = 0;
-      for (const [i, f] of todo.entries()) {
-        st.textContent = `sending ${i + 1} of ${todo.length} · ${bytes(total - done)} to go${dup ? ` · ${dup} already there` : ''}`;
-        try {
-          const r = await fetch('/files/photo', { method: 'POST', body: f, headers: { 'X-HS-Key': hs.key() || '', 'Content-Type': f.type || 'application/octet-stream',
-            'X-HS-Name': encodeURIComponent(f.name), 'X-HS-Taken': String(f.lastModified || '') } });
-          const j = await r.json();
-          if (!j.ok) throw new Error(j.error || 'failed');
-          if (j.dup) dup++; else sent++;
-        } catch (err) {
-          failed++;
-          if (/fetch|network|load failed/i.test(err.message)) { st.textContent = `lost the laptop after ${sent}: tap again to carry on (what's there is kept)`; break; }
-        }
-        done += f.size; fill.style.width = `${Math.round((done / total) * 100)}%`;
-      }
-      if (!/lost the laptop/.test(st.textContent)) st.textContent = `done: ${sent} new${dup ? ` · ${dup} were already there` : ''}${failed ? ` · ${failed} couldn't go` : ''}`;
-      toast(`PHOTO BACKUP: ${sent} NEW`);
-    } catch (err) { st.textContent = `couldn't reach the laptop: ${err.message}`; }
-    PH.busy = false; go.disabled = false;
-    setTimeout(() => { bar.classList.add('hidden'); photoSum(); }, 4000);
-  });
+  // BACK UP PHOTOS and CHECK MY PHOTOS are one flow (phone-photos.js): pick, the laptop looks at its disk, the missing ones go over,
+  // the laptop looks again. BACK UP sends what is missing at once; CHECK shows the answer first.
+  // ONE-TAP BACKUP (one button, no picking photos): a web page cannot read the photo
+  // library, the iPhone's Shortcuts app can. So BACK UP PHOTOS starts the "HYPERSPACE backup" Shortcut (built once, steps below):
+  // it asks the laptop since when (/files/photo/since), finds the photos added after that and sends them; no picker.
+  // Coming back to this page, the laptop's count says how many arrived.
+  const SC_NAME = 'HYPERSPACE backup', RUNKEY = 'hs-m-photo-tap';
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  async function oneTap() {
+    let s = PH.s;
+    try { s = PH.s = await hs.call('photosStatus'); } catch { if (!s) return toast('LAPTOP NOT CONNECTED', true); }
+    if (!s.auto) { if (PhoneUI.tab() !== 'files') PhoneUI.show('files'); return autoSheet(false, true); }
+    try { localStorage.setItem(RUNKEY, JSON.stringify({ at: Date.now(), count: s.count || 0 })); } catch {}
+    // (Safari tab: Shortcuts comes back here when it is done. The home-screen app cannot be reopened by a link: you switch back.)
+    const back = standalone() ? '' : `&x-success=${encodeURIComponent(`${location.origin}${location.pathname}?ph=done`)}&x-error=${encodeURIComponent(`${location.origin}${location.pathname}?ph=err`)}`;
+    location.href = `shortcuts://x-callback-url/run-shortcut?name=${encodeURIComponent(SC_NAME)}${back}`;
+  }
+  // back from Shortcuts: watch the laptop's count for a little while and say what arrived
+  let watching = false;
+  async function afterTap() {
+    let run; try { run = JSON.parse(localStorage.getItem(RUNKEY) || 'null'); } catch {}
+    if (!run || watching || Date.now() - run.at > 30 * 60e3) return;
+    watching = true;
+    let last = -1, still = 0;
+    for (let i = 0; i < 40 && still < 3; i++) {
+      try { const s = PH.s = await hs.call('photosStatus'); const n = (s.count || 0) - run.count; if (n === last) still++; else { still = 0; last = n; } } catch {}
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    try { localStorage.removeItem(RUNKEY); } catch {}
+    watching = false; photoSum();
+    if (last > 0) toast(`${last} NEW PHOTO${last === 1 ? '' : 'S'} BACKED UP`);
+    else if (last === 0) toast(PH.s?.shortcutAt > run.at ? 'NOTHING NEW TO BACK UP' : 'THE SHORTCUT DID NOT REACH THE LAPTOP', !(PH.s?.shortcutAt > run.at));
+    dispatchEvent(new Event('hs-photos-changed'));
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) afterTap(); });
+  if (/[?&]ph=(done|err)/.test(location.search)) { history.replaceState(null, '', location.pathname + location.hash); setTimeout(afterTap, 800); }
+  window.PhonePhotoTap = { run: oneTap, setup: () => { if (PhoneUI.tab() !== 'files') PhoneUI.show('files'); autoSheet(false, true); }, status: () => PH.s || null, refresh: async () => (PH.s = await hs.call('photosStatus')) };
+  $('#fx-ph-go').addEventListener('click', oneTap);
+  $('#fx-ph-check').addEventListener('click', () => window.PhonePhotos?.open(false));
 
   // AUTO BACKUP: make the backup-only key and show the Shortcut steps with the values to copy
-  async function autoSheet(fresh) {
+  async function autoSheet(fresh, first) {
     const b = $('#fx-auto-b');
     $('#fx-auto').classList.remove('hidden');
     if (PH.s?.auto && !fresh) {
-      b.innerHTML = `<div class="sub fx-wrap">Auto backup is set up (since ${new Date(PH.s.autoAt).toLocaleDateString()}). Your iPhone sends new photos whenever it starts charging and the laptop is reachable.</div>
+      const heard = PH.s.shortcutAt ? `The Shortcut last reached the laptop ${ago(PH.s.shortcutAt)}.` : 'The laptop has not heard from the Shortcut yet: run it once from the Shortcuts app to test it.';
+      b.innerHTML = `<div class="sub fx-wrap">Set up since ${new Date(PH.s.autoAt).toLocaleDateString()}. ${heard}</div>
+        <div class="fx-acts"><button class="ph-go" id="fx-auto-run">BACK UP NOW</button></div>
         <div class="fx-acts"><button id="fx-auto-new">NEW KEY + STEPS</button><button id="fx-auto-off">TURN OFF</button></div>`;
       return;
     }
     b.innerHTML = '<div class="hint">making a backup-only key…</div>';
     try {
       const [{ key }, info] = await Promise.all([hs.call('photoKeyNew'), fetch('/setup/info').then((r) => r.json()).catch(() => ({}))]);
-      const t = info.tail, addr = t ? `${t.secure ? 'https' : 'http'}://${t.host}:${t.port}/files/photo` : `${location.origin}/files/photo`;
+      const t = info.tail, addr = t ? `${t.secure ? 'https' : 'http'}://${t.host}:${t.port}/files/photo` : `${location.origin}/files/photo`, since = `${addr}/since`;
       const cp = (id, v) => `<div class="fx-cp"><input readonly id="${id}" value="${esc(v)}"><button data-copy="${id}">COPY</button></div>`;
-      b.innerHTML = `<div class="sub fx-wrap">Build this once in the iPhone's <b>Shortcuts</b> app (about 5 minutes). This key can only add photos, nothing else.</div>
+      b.innerHTML = `${first ? '<div class="fx-first">ONE-TIME SETUP · ABOUT 5 MINUTES · AFTER THIS, BACK UP PHOTOS IS ONE TAP</div>' : ''}
+        <div class="sub fx-wrap">Build this once in the iPhone's <b>Shortcuts</b> app. Its key can only add photos.</div>
         <ol class="fx-steps">
-          <li>Shortcuts › <b>+</b> › name it <b>HYPERSPACE backup</b>.</li>
-          <li>Add <b>Find Photos</b>. Filter: <b>Date Added</b> · <b>is in the last</b> · <b>2 days</b>.</li>
-          <li>Add <b>Repeat with Each</b> (it picks the photos).</li>
-          <li>Inside the repeat, add <b>Get Contents of URL</b>. URL:${cp('fx-c-url', addr)}</li>
-          <li>Tap <b>Show More</b>. Method <b>POST</b>. Request Body <b>File</b> › <b>Repeat Item</b>.</li>
-          <li>Headers › <b>Add new header</b> three times:<br><b>X-HS-Photo</b> =${cp('fx-c-key', key)}<b>X-HS-Name</b> = Repeat Item › <b>Name</b><br><b>X-HS-Taken</b> = Repeat Item › <b>Date Taken</b></li>
-          <li>Run it once with ▶ to test, and tap <b>Allow</b> if it asks.</li>
-          <li><b>Automation</b> tab › <b>+</b> › <b>Charger</b> › <b>Is Connected</b> › <b>Run Immediately</b> › pick <b>HYPERSPACE backup</b>.</li>
+          <li>Shortcuts › <b>+</b> › name it <b>${SC_NAME}</b> (exactly, so the button can find it).</li>
+          <li>Add <b>Get Contents of URL</b>. URL:${cp('fx-c-since', since)}Tap <b>Show More</b> › Headers › <b>X-HS-Photo</b> =${cp('fx-c-key', key)}</li>
+          <li>Add <b>Get Dates from Input</b> (it takes the answer above).</li>
+          <li>Add <b>Find Photos</b> › <b>Add Filter</b> › <b>Date Added</b> · <b>is after</b> › tap the date › <b>Select Variable</b> › <b>Dates</b>. Sort by <b>Date Added</b>, <b>Oldest First</b>.</li>
+          <li>Add <b>Repeat with Each</b> (it takes the photos).</li>
+          <li>Inside the repeat, add <b>Get Contents of URL</b>. URL:${cp('fx-c-url', addr)}Show More › Method <b>POST</b> › Request Body <b>File</b> › <b>Repeat Item</b>.</li>
+          <li>Headers, three of them:<br><b>X-HS-Photo</b> = the same key<br><b>X-HS-Name</b> = Repeat Item › <b>Name</b><br><b>X-HS-Taken</b> = Repeat Item › <b>Date Taken</b></li>
+          <li>Run it once with ▶ and tap <b>Always Allow</b> when it asks.</li>
+          <li>Optional: <b>Automation</b> › <b>+</b> › <b>Charger</b> › <b>Is Connected</b> › <b>Run Immediately</b> › <b>${SC_NAME}</b>, and it also runs by itself on the charger.</li>
         </ol>
-        <div class="sub fx-wrap">It needs Tailscale on (or home Wi-Fi) and HYPERSPACE running on the laptop. Photos already backed up are skipped.</div>
+        <div class="sub fx-wrap">Needs Tailscale on (or home Wi-Fi) and HYPERSPACE running on the laptop. Already backed-up photos are skipped. Older gaps: CHECK MY PHOTOS.</div>
+        <div class="sub fx-wrap">If step 4 won't take <b>Dates</b>, pick <b>is in the last</b> · <b>7 days</b> instead.</div>
         <div class="sub fx-wrap">⚠ Making a new key stops the old one: put the new key in the Shortcut straight away, or the old Shortcut can lock this phone out of HYPERSPACE for 15 minutes.</div>`;
       photoSum();
     } catch (e) { b.innerHTML = `<div class="sub fx-wrap">${esc(e.message)}</div>`; }
@@ -230,6 +240,7 @@
     const c = e.target.closest('[data-copy]');
     if (c) { const v = $(`#${c.dataset.copy}`).value; try { await navigator.clipboard.writeText(v); toast('COPIED'); } catch { $(`#${c.dataset.copy}`).select(); } return; }
     if (e.target.closest('#fx-auto-new')) return autoSheet(true);
+    if (e.target.closest('#fx-auto-run')) { $('#fx-auto').classList.add('hidden'); return oneTap(); }
     if (e.target.closest('#fx-auto-off')) { try { await hs.call('photoKeyOff'); toast('AUTO BACKUP OFF: THE SHORTCUT STOPS WORKING'); $('#fx-auto').classList.add('hidden'); photoSum(); } catch (err) { toast(err.message, true); } }
   });
 
@@ -284,17 +295,17 @@
       // names (as before) and, at the same time, the words INSIDE documents and NOTES pages (src/phone-content.js)
       const [r, c] = await Promise.all([hs.call('filesSearch', q), hs.call('filesFind', q).catch((e) => ({ error: e }))]);
       if (F.view.mode !== 'search' || F.view.q !== q) return;
-      const named = r.items.length ? `<div class="h fx-h">▦ NAMES</div>${r.items.map((it) => row(it, fileSub(it, where(it)))).join('')}` : '';
+      const named = r.items.length ? `<div class="h fx-h">NAMES</div>${r.items.map((it) => row(it, fileSub(it, where(it)))).join('')}` : '';
       let inside = '';
       if (c.error) inside = /no such call/.test(c.error.message || '') ? '<div class="hint">update HYPERSPACE on the laptop to search inside files</div>' : '';
       else {
         const st = c.status || {};
         const sub = st.paused ? `paused: ${st.paused}` : !st.ready ? 'still reading the folders' : st.waiting ? `${st.files} read, ${st.waiting} to go` : `${st.files} documents`;
-        inside = `<div class="h fx-h">≡ INSIDE FILES <em>${esc(sub)}</em></div>` + (c.items.length
+        inside = `<div class="h fx-h">INSIDE FILES <em>${esc(sub)}</em></div>` + (c.items.length
           ? c.items.map((it) => row(it, fileSub(it, where(it)), it)).join('') + (c.more ? '<div class="hint">more matches: add a word to narrow it down</div>' : '')
           : '<div class="hint">no document has all of those words</div>');
         if (c.notes.length || c.notesNote) {
-          inside += `<div class="h fx-h">✎ NOTES</div>` + (c.notes.length ? c.notes.map((n) => `<button class="fx-row" data-note="${esc(n.id)}">
+          inside += `<div class="h fx-h">NOTES</div>` + (c.notes.length ? c.notes.map((n) => `<button class="fx-row" data-note="${esc(n.id)}">
             <span class="fx-i fx-text">✎</span><span class="fx-t"><b>${esc(n.title || 'untitled')}</b><small>${esc([n.notebook, n.updated && when(Date.parse(n.updated))].filter(Boolean).join(' · '))}</small>${snipHtml(n)}</span><span class="fx-go">›</span></button>`).join('')
             : '<div class="hint">NOTES is locked on the laptop</div>');
         }
@@ -442,6 +453,7 @@
     if (t.matches('[data-cr]')) { const c = t.dataset.cr; $('#fx-q').value = ''; return c === 'home' ? home() : open(F.view.root, c); }
     if (t.matches('.fx-tile')) return open(t.dataset.root, '');
     const root = t.dataset.root, rel = t.dataset.rel;
+    if (rel == null) return; // (a plain line in the list, not a file)
     if (t.dataset.dir) return open(root, rel);
     const it = F.seen.get(`${root}|${rel}`) || null;
     if (it && !it.dir && it.size != null) return sheet(it);

@@ -4,9 +4,9 @@
 //
 // How it works:
 //   1. A small copy of the picture is made (256 pixels wide). That is all the model ever sees.
-//   NOTE 2026-11-26: NO people model is installed. Ashton does not want anything from Google in VJ Player, so the MediaPipe
+//   NOTE 2026-11-26: NO people model is installed. the maker does not want anything from Google in VJ Player, so the MediaPipe
 //   files were taken out again and deleted. The loader below stays for a
-//   future model from another maker; until then only BRIGHT SHAPES works. Any new model needs his yes, naming who makes it.
+//   future model from another maker; until then only BRIGHT SHAPES works. Any new model needs the user's yes, naming who makes it.
 //   2. PEOPLE: a small on-device model (MediaPipe "selfie segmenter", files in the cutout/ folder next to this file)
 //      marks which pixels are a person. Nothing is sent anywhere and nothing is downloaded while the app runs.
 //      BRIGHT SHAPES: no model, anything bright on a dark picture counts (dancers on black, logos, test pictures).

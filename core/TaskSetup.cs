@@ -26,27 +26,28 @@ public static class TaskSetup
         if (!app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(app)) throw new Exception("HYPERSPACE.exe not found");
         if (HasQuote(conn) || HasQuote(app) || HasQuote(Environment.UserName) || HasQuote(Environment.UserDomainName))
             throw new Exception("a path or the user name has a quote character in it");
-        var regWas = Regulator.Stop(false) == 0; // the background regulator runs this same copy: let go of the file first
+        int reg = Regulator.Stop(false);
+        if (reg == 2) throw new Exception("the fan regulator did not stop in time, trying again at the next start"); // (its file must not change under it)
+        var regWas = reg == 0; // the background regulator runs this same copy: let go of the file first
+        try { return Register(conn, app); }
+        // whatever happened: the fans get their regulator back (2026-12-25: the copy failed and it stayed away for minutes)
+        finally { if (regWas) Regulator.StartTask(); }
+    }
+
+    static object Register(string conn, string app)
+    {
         var exe = CopyToSafeDir();
         string Q(string s) => "'" + s + "'";
         var script =
             $"$a = New-ScheduledTaskAction -Execute {Q(exe)} -Argument {Q($"--conn-file \"{conn}\" --app \"{app}\"")}; " +
             $"$p = New-ScheduledTaskPrincipal -UserId {Q(Environment.UserDomainName + "\\" + Environment.UserName)} -LogonType Interactive -RunLevel Highest; " +
-            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew; " +
+            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew -Priority 4; " +
             $"Register-ScheduledTask -TaskName '{TaskName}' -Description 'Starts the HYPERSPACE hardware core with admin rights, without a UAC prompt.' -Action $a -Principal $p -Settings $s -Force | Out-Null";
-        var r = Ps(script);
-        if (regWas) try { Ps($"Start-ScheduledTask -TaskName '{Regulator.TaskName}' -ErrorAction SilentlyContinue"); } catch { }
-        return r;
+        return Ps(script);
     }
 
     /// this exe → Program Files\HYPERSPACE Core\HyperCore.exe (admin-only folder); returns that path
-    public static string CopyToSafeDir()
-    {
-        Directory.CreateDirectory(SafeDir);
-        var exe = Path.Combine(SafeDir, "HyperCore.exe");
-        if (!string.Equals(Environment.ProcessPath, exe, StringComparison.OrdinalIgnoreCase)) File.Copy(Environment.ProcessPath!, exe, true);
-        return exe;
-    }
+    public static string CopyToSafeDir() => SafeCopy.Into(SafeDir, Environment.ProcessPath!);
 
     public static object Remove()
     {
@@ -133,7 +134,7 @@ public static class TaskSetup
 
     public static string SelfHash()
     {
-        try { using var f = File.OpenRead(Environment.ProcessPath!); return Convert.ToHexString(SHA256.HashData(f)); }
+        try { using var f = SafeCopy.Read(Environment.ProcessPath!); return Convert.ToHexString(SHA256.HashData(f)); }
         catch { return null; }
     }
 }

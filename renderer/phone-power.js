@@ -48,7 +48,7 @@
       return `<div class="pw-job s-${esc(j.state)}" data-id="${esc(j.id)}">
         <div class="pw-jt"><b>${esc(j.title)}</b><small>${STATE[j.state] || ''}${live && pct != null ? ` · ${pct}%` : ''}${line && line !== 'done' ? ` · ${esc(line)}` : ''}</small></div>
         ${live ? `<div class="pw-bar${pct == null ? ' wait' : ''}"><i style="width:${pct == null ? 30 : pct}%"></i></div>` : ''}
-        <div class="pw-ja">${live ? '<button data-cancel>✕ CANCEL</button>' : ''}${j.state === 'done' && j.result ? '<button data-show>▦ SHOW IN FILES</button>' : ''}</div></div>`;
+        <div class="pw-ja">${live ? '<button data-cancel>✕ CANCEL</button>' : ''}${j.state === 'done' && j.result ? '<button data-show>SHOW IN FILES</button>' : ''}</div></div>`;
     }).join('');
   }
   // a job changed: alert when one this phone started or saw working is finished (once; also when the finish was missed
@@ -72,9 +72,9 @@
   }
   // a buzz where the phone allows one (Android vibrates; an iPhone gives its small tap only right after a touch)
   function buzz() { try { if (navigator.vibrate) navigator.vibrate([40, 60, 40]); else $('#haptic-l')?.click(); } catch {} }
-  // the badge: on MORE (JOBS lives in its drawer) and on JOBS itself; the bar is rebuilt on a mode switch, so it is put back
+  // the badge: on HOME (JOBS is one of its tiles) and on JOBS itself; the bar is rebuilt on a mode switch, so it is put back
   function badge() {
-    for (const b of document.querySelectorAll('#tab-more, #tabs [data-tab="jobs"], #more-grid [data-tab="jobs"]')) {
+    for (const b of document.querySelectorAll('#tabs .tb-hub, #tabs [data-tab="jobs"], #hub [data-go="jobs"]')) {
       let i = b.querySelector('.pw-badge');
       if (!J.badge) { i?.remove(); continue; }
       if (!i) { i = document.createElement('i'); i.className = 'pw-badge'; b.appendChild(i); }
@@ -134,7 +134,7 @@
     clipBox().value = r.text;
     $('#pw-clip-st').textContent = r.cut ? 'from the laptop (cut short)' : 'from the laptop';
     // (copying onto the phone may need a fresh tap: over plain Tailscale the browser has no clipboard access at all)
-    try { await navigator.clipboard.writeText(r.text); toast('COPIED FROM THE LAPTOP'); } catch { toast('HERE BELOW · TAP ⧉ COPY HERE'); }
+    try { await navigator.clipboard.writeText(r.text); toast('COPIED FROM THE LAPTOP'); } catch { toast('HERE BELOW · TAP COPY HERE'); }
   });
   $('#pw-copy').addEventListener('click', async () => {
     const box = clipBox();
@@ -164,8 +164,8 @@
     box.innerHTML = `<div class="h pw-sh">PICKED <em>${n} picture${n > 1 ? 's' : ''}</em></div>
       ${J.picked.map((p, i) => `<div class="pw-pick"><span>${i + 1}. ${esc(p.name)}</span><button data-unpick="${i}" aria-label="take it off">✕</button></div>`).join('')}
       ${segs()}${sizes()}
-      <button class="pw-opt" data-do="pdf"><b>▤ MAKE ONE PDF</b><small>one picture per page, in this order</small></button>
-      <button class="pw-opt" data-do="resize"><b>◩ RESIZE ALL</b><small>smaller copies, never bigger than they are</small></button>`;
+      <button class="pw-opt" data-do="pdf"><b>MAKE ONE PDF</b><small>one picture per page, in this order</small></button>
+      <button class="pw-opt" data-do="resize"><b>RESIZE ALL</b><small>smaller copies, never bigger than they are</small></button>`;
   }
   function pick(items) {
     let added = 0;
@@ -209,10 +209,10 @@
     const v = VIDEO.test(it.name), img = IMAGE.test(it.name);
     $('#pw-s-name').textContent = it.name;
     $('#pw-s-body').innerHTML = !v && !img ? '<div class="hint">only videos and pictures can be converted</div>' : `${segs()}
-      ${v ? `<button class="pw-opt" data-do="shrink"><b>▼ SHRINK VIDEO</b><small>a smaller MP4 for sending · up to 1280 px</small></button>
-        <button class="pw-opt" data-do="audio"><b>♫ PULL OUT THE AUDIO</b><small>the sound as an MP3 (320k)</small></button>` : ''}
-      ${img ? `${sizes()}<button class="pw-opt" data-do="resize"><b>◩ RESIZE</b><small>a smaller copy, never bigger than it is</small></button>
-        <button class="pw-opt" data-do="pdf"><b>▤ MAKE A PDF</b><small>this picture on one page</small></button>
+      ${v ? `<button class="pw-opt" data-do="shrink"><b>SHRINK VIDEO</b><small>a smaller MP4 for sending · up to 1280 px</small></button>
+        <button class="pw-opt" data-do="audio"><b>PULL OUT THE AUDIO</b><small>the sound as an MP3 (320k)</small></button>` : ''}
+      ${img ? `${sizes()}<button class="pw-opt" data-do="resize"><b>RESIZE</b><small>a smaller copy, never bigger than it is</small></button>
+        <button class="pw-opt" data-do="pdf"><b>MAKE A PDF</b><small>this picture on one page</small></button>
         <button class="pw-opt" data-do="pick"><b>＋ PICK FOR ONE PDF</b><small>pick more in FILES, then MAKE ONE PDF in JOBS (${J.picked.length} picked)</small></button>` : ''}`;
     $('#pw-sheet').classList.remove('hidden');
   }

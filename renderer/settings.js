@@ -217,7 +217,7 @@
   $('#sg-widgets').addEventListener('click', () => { showView('nexus'); $('#widgets-btn').click(); });
 
   // ---------------- SIDE DOCK ----------------
-  const DOCK_NAMES = { clock: '◷ CLOCK', vpn: '⛨ VPN STATUS', temps: '☢ TEMPS', thermals: '♨ TEMP HISTORY (30 MIN GRAPH)', cpu: '✺ CPU', gpu: '◈ GPU', ram: '▤ MEMORY', fans: '❋ FANS', net: '⇅ NETWORK', disk: '⛁ DISK ACTIVITY', drives: '⛃ DRIVE SPACE', apps: '⚙ TOP APPS', media: '▶ NOW PLAYING (WINDOWS)', crate: '◎ CRATE PLAYER', volume: '♫ VOLUME', output: '🔈 AUDIO OUTPUT (SPEAKERS / HDMI / BLUETOOTH)', shield: '⟁ MIC / CAM', battery: '⌁ BATTERY', uptime: '⏱ UPTIME', notes: '✎ QUICK NOTE', todo: '✔ LISTS', daily: '☀ DAILY LIST (TODAY)', threads: '⧖ THREADS (CLAUDE WAITING ON YOU)' };
+  const DOCK_NAMES = { clock: 'CLOCK', vpn: 'VPN STATUS', temps: 'TEMPS', thermals: 'TEMP HISTORY (30 MIN GRAPH)', cpu: 'CPU', gpu: 'GPU', ram: 'MEMORY', fans: 'FANS', net: 'NETWORK', disk: 'DISK ACTIVITY', drives: 'DRIVE SPACE', apps: 'TOP APPS', media: 'NOW PLAYING (WINDOWS)', crate: 'CRATE PLAYER', volume: 'VOLUME', output: 'AUDIO OUTPUT (SPEAKERS / HDMI / BLUETOOTH)', shield: 'MIC / CAM', battery: 'BATTERY', uptime: 'UPTIME', notes: 'QUICK NOTE', todo: 'LISTS', daily: 'DAILY LIST (TODAY)', threads: 'THREADS (CLAUDE WAITING ON YOU)', deepscan: 'DEEP SCAN (CPU / GPU / RAM / TEMPS, APPS, CLICK TO OPEN)' };
   let dk = null;
   async function renderDock() {
     try { dk = await call('dockGet'); } catch { return; }
@@ -290,13 +290,14 @@
         <div><span>logs</span><b class="sel-text">${esc(i.logDir || '')}</b></div>
         <div><span>Electron · Chromium · Node</span><b>${esc([i.electron, i.chrome, i.node].join(' · '))}</b></div>
       </div>
-      <div class="core-actions" style="padding:10px 0 0"><button class="act" id="ab-open">OPEN SETTINGS FOLDER</button><button class="act" id="ab-logs">OPEN LOGS</button><button class="act" id="ab-new">WHAT'S NEW</button><button class="act" id="ab-quiz">RETAKE SETUP QUIZ</button><button class="act" id="ab-tips">TIPS TUTORIAL</button></div>
+      <div class="core-actions" style="padding:10px 0 0"><button class="act" id="ab-open">OPEN SETTINGS FOLDER</button><button class="act" id="ab-logs">OPEN LOGS</button><button class="act" id="ab-new">WHAT'S NEW</button><button class="act" id="ab-quiz">DETAILED SETUP QUIZ</button><button class="act" id="ab-tips">TIPS TUTORIAL</button></div>
     </div></div>`;
     $('#ab-open').addEventListener('click', () => call('openDir', 'data'));
     $('#ab-logs').addEventListener('click', () => call('openDir', 'logs'));
     $('#ab-new').addEventListener('click', () => window.HS_WHATSNEW && window.HS_WHATSNEW(i.version));
     $('#ab-quiz').addEventListener('click', () => window.hsWelcome && window.hsWelcome.open({ retake: true }));
     $('#ab-tips').addEventListener('click', () => window.hsTips && window.hsTips.tutorial());
+    if (window.hsRedPill) window.hsRedPill.settingsUi($('#set-about .set-body')); // RED PILL START: replay, undo and the menu tabs list
   }
 
   HS.onView((v) => { if (v === 'settings') { sync(); markGen(); renderAbout(); renderDock(); } });

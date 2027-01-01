@@ -26,7 +26,7 @@
   if (SOLO && valid(MV[QS.get('view')] || QS.get('view'))) tabs = [{ view: MV[QS.get('view')] || QS.get('view') }];
   if (!tabs.length) tabs = [{ view: valid(HS.view) ? HS.view : 'nexus' }];
   active = Math.max(0, active);
-  const save = () => { if (SOLO) return; const v = { tabs: tabs.map((t) => ({ view: t.view })), active }; try { localStorage.setItem('tabs', JSON.stringify(v)); } catch {} try { hs.uiStateSet?.('tabs', v); } catch {} };
+  const save = () => { if (SOLO || HS.swapped) return; const v = { tabs: tabs.map((t) => ({ view: t.view })), active }; try { localStorage.setItem('tabs', JSON.stringify(v)); } catch {} try { hs.uiStateSet?.('tabs', v); } catch {} };
 
   // "OPERATIONS", or "OPERATIONS 2" when the same page is in more than one tab
   const label = (i) => {

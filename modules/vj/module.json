@@ -1,6 +1,6 @@
 {
   "id": "vj",
-  "label": "VJ",
+  "label": "VISUALS",
   "version": "1.0.0",
   "needsCore": ">=0.33.0",
   "status": "moved",
@@ -10,7 +10,8 @@
   "tabs": [],
   "css": [
     "vj-photo.css",
-    "vjplayer/page.css"
+    "vjplayer/page.css",
+    "visuals.css"
   ],
   "js": [
     "vj.js",

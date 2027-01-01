@@ -14,14 +14,13 @@ public sealed class Hub
     readonly AudioDevices _audio = new();
     readonly MediaControl _media = new();
     readonly Displays _displays = new();
-    readonly Library _lib = new();
     readonly Privacy _privacy = new();
     readonly MemoryVac _vac;
     readonly FanController _fans;
     readonly Power _power;
     readonly Overheat _overheat;
+    readonly FanLoop _fanLoop; // drives the fans on a thread of its own (core/FanLoop.cs)
     volatile bool _run = true;
-    volatile bool _fanCheck; // fan health check running: telemetry leaves the fans alone meanwhile
     Thread _telemetry;
 
     public Hub()
@@ -30,6 +29,7 @@ public sealed class Hub
         _fans = new FanController(_acer) { Note = (m) => Log.W(m) };
         _power = new Power(_acer, _gpu);
         _overheat = new Overheat(_fans, _power);
+        _fanLoop = new FanLoop(_acer, _fans, _overheat);
         Log.W($"acer={_acer.Ok} ({_acer.Error}) gpu={_gpu.Ok} {_gpu.Name} ({_gpu.Error})");
     }
 
@@ -37,6 +37,7 @@ public sealed class Hub
     {
         _telemetry = new Thread(TelemetryLoop) { IsBackground = true, Name = "telemetry" };
         _telemetry.Start();
+        _fanLoop.Start();
         new Thread(TrackForeground) { IsBackground = true, Name = "foreground" }.Start();
         _privacy.Watch();
     }
@@ -87,53 +88,19 @@ public sealed class Hub
     public void Shutdown()
     {
         _run = false;
+        _fanLoop.Close(); // first of all: nothing below may keep the fans waiting
+        try { WatchCable.Stop(); } catch { }
+        try { Mouse.ReleaseAll("HyperCore stopping"); } catch { } // (a phone-held button never outlives the core)
         try { _audioEngine.Stop(); } catch { }
-        HandFansOver();
         try { _power.Unthrottle(); } catch { }
         try { if (_gpu.LockMax != null) _gpu.LockClocks(0); if (_gpu.MemLockMax != null) _gpu.LockMemClocks(0); } catch { }
     }
 
-    volatile bool _fansGone; // handed over or back already: nothing (process exit included) touches them again
-
-    /// HYPERSPACE closed: the fans keep their setting. Stop driving them where they are and give them straight to the
-    /// background regulator (which drives the same saved setting); only when it doesn't confirm within 3 s do they go
-    /// to the laptop's own control as before. Never leaves a fixed speed without a confirmed owner.
-    void HandFansOver()
-    {
-        if (_fansGone) return;
-        try
-        {
-            if (Program.Elevated && _acer.Ok && _fans.Freeze() && Regulator.HandOver(3000))
-            {
-                _fansGone = true;
-                Log.W("fans handed straight to the background regulator");
-                return;
-            }
-        }
-        catch { }
-        HandFansBack();
-    }
-
-    /// Fans to the firmware, from any thread, any number of times, never throws. Used by the normal shutdown and by
-    /// the crash / process-exit handlers in Program. Runs on a side thread with a time limit so a stuck hardware
-    /// call can't keep a dying process alive.
-    public void HandFansBack()
-    {
-        if (_fansGone) return; // (set only once Restore() has finished: a hung attempt leaves the exit handlers a retry)
-        try
-        {
-            var t = new Thread(() => { try { _fans.Restore(); } catch { } }) { IsBackground = true, Name = "fans-back" };
-            t.Start();
-            if (t.Join(4000)) _fansGone = true;
-        }
-        catch { }
-    }
+    /// Fans to the laptop's own control, for the crash / process-exit handlers in Program: any thread, any number of times.
+    public void HandFansBack() => _fanLoop.GiveBack();
 
     void TelemetryLoop()
     {
-        // the background regulator stands by while this core has the fans (waits a moment for it to let go)
-        if (Program.Elevated && _acer.Ok) Regulator.ClaimFans();
-        _fans.StartupCheck(); // fans left fixed by a killed earlier run go back to the firmware before the slow sensor start-up
         _cpu = new Cpu(); // LibreHardwareMonitor init can take a moment; keep it off the connect path
         int tick = 0;
         while (_run)
@@ -142,15 +109,9 @@ public sealed class Hub
             try
             {
                 var (clock, util, power, volt, lhmTemp) = _cpu.Read();
-                int? cpuT = _acer.Ok ? _acer.Sensor(0x01) : null;
-                cpuT ??= lhmTemp is { } lt ? (int)Math.Round(lt) : null;
-                int? cpuRpm = _acer.Ok ? _acer.Sensor(0x02) : null;
-                int? gpuRpm = _acer.Ok ? _acer.Sensor(0x06) : null;
                 var g = _gpu.Read();
-                int? gpuT = (int?)g?.GetType().GetProperty("temp")?.GetValue(g);
-                gpuT ??= _acer.Ok ? _acer.Sensor(0x0A) : null;
-
-                if (!_fanCheck) { _fans.Tick(cpuT, gpuT, cpuRpm, gpuRpm); _overheat.Tick(cpuT, gpuT); }
+                _fanLoop.Tell(lhmTemp is { } lt ? (int)Math.Round(lt) : null, (int?)g?.GetType().GetProperty("temp")?.GetValue(g));
+                var (cpuT, gpuT, cpuRpm, gpuRpm) = _fanLoop.Last; // the fan thread's own newest readings
 
                 Program.Event("telemetry", new
                 {
@@ -158,7 +119,7 @@ public sealed class Hub
                     cpu = new { clock, util, power, temp = cpuT, voltage = volt, fanRpm = cpuRpm, tjmax = 100 },
                     gpu = g, gpuTemp = gpuT, gpuFanRpm = gpuRpm,
                     io = _io.Read(),
-                    fans = _fans.State(),
+                    fans = _fans.State(), fanOwner = _fanLoop.Who,
                     alarm = _overheat.State(),
                     acerProfile = tick % 5 == 0 && _acer.Ok ? _acer.Profile() : null,
                 });
@@ -227,9 +188,10 @@ public sealed class Hub
                     if (!Program.Elevated) throw new Exception("needs admin");
                     if (!_acer.Ok) throw new Exception("can't reach the Acer fan controls: " + _acer.Error);
                     if (_overheat.Active || _overheat.Critical) throw new Exception("not while the overheat safety net is on");
-                    _fanCheck = true;
+                    if (!FanOwner.Mine) throw new Exception("this copy of HyperCore does not have the fans right now");
+                    _fanLoop.Pause = true;
                     try { return await Task.Run(() => FanHealth.Run(_acer, TaskSetup.SafeDir, () => _run ? null : "HYPERSPACE is closing", (m) => Log.W(m), true)); }
-                    finally { _fans.Applied = null; _fanCheck = false; } // the check handed the fans to the firmware: telemetry puts ours back
+                    finally { _fans.Reassert(); _fanLoop.Pause = false; } // the check handed the fans to the firmware: telemetry puts ours back
                 }
             case "overheat.simulate":
                 _overheat.Simulate(A.B(a, "on"));
@@ -238,6 +200,7 @@ public sealed class Hub
             // ----- processes / vram / memory -----
             case "procs": return _procs.Sample(A.B(a, "gpu"));
             case "procs.names": return ProcSampler.Names();
+            case "procs.tree": return SysProcs.Tree();
             case "vram":
                 {
                     var list = _procs.Sample(true)
@@ -287,9 +250,10 @@ public sealed class Hub
             case "sys.slow": return SysInfo.Slow();
             case "net.adapters": return SysInfo.Adapters();
             case "audio.capture":
-                if (A.B(a, "on")) { var src = A.S(a, "source", "default"); if (!_audioEngine.Running || src != _audioEngine.Source) _audioEngine.Start(src); }
+                if (A.B(a, "on")) { var src = A.S(a, "source", "default"); if (!_audioEngine.Running || src != _audioEngine.Requested || (a.ContainsKey("restart") && A.B(a, "restart"))) _audioEngine.Start(src); }
                 else _audioEngine.Stop();
-                return new { running = _audioEngine.Running, source = _audioEngine.Source, error = _audioEngine.Error };
+                return _audioEngine.Status();
+            case "audio.status": return _audioEngine.Status();
             case "media.get": return await _media.Get();
             case "media.cmd": return await _media.Command(A.S(a, "action", "toggle"));
 
@@ -322,11 +286,12 @@ public sealed class Hub
             case "win.rect": return WinTrack.Rect((long)A.D(a, "hwnd"));
             case "win.find": return WinTrack.Find(A.S(a, "exe"), A.S(a, "title"));
             case "vpn.wg": return await Task.Run(() => WgTunnel.Run(A.S(a, "action"), A.S(a, "conf"), A.S(a, "name")));
-            case "lib.load": return await Task.Run(() => _lib.Load(A.B(a, "refresh", false)));
-            case "lib.wave": return await Task.Run(() => _lib.Wave(A.S(a, "id"), A.I(a, "cols")));
-            case "lib.features": return await Task.Run(() => _lib.Features(A.B(a, "refresh", false)));
-            case "lib.dropFix": return await Task.Run(() => DropModel.Correct(_lib, A.S(a, "id"), A.I(a, "which", 1), A.I(a, "ms")));
             case "lock": return UserApi.LockWorkStation();
+            case "mouse.do": case "mouse.release": case "mouse.alive": return Mouse.Handle(cmd, a); // PHONE MOUSE (core/Mouse.cs)
+            case "screen.list": case "screen.grab": case "screen.end": return await Task.Run(() => Screen.Handle(cmd, a)); // PHONE SCREEN (core/Screen.cs)
+            case "hsw.cable.start": case "hsw.cable.send": return WatchCable.Handle(cmd, a); // HYPERSPACE Watch on the USB cable (core/WatchCable.cs)
+            case "hsw.cable.stop": return await Task.Run(() => WatchCable.Handle(cmd, a));
+            case "hsw.ble": return await Task.Run(() => WatchBle.Send(a)); // HYPERSPACE Watch: hand it the Wi-Fi by Bluetooth (core/WatchBle.cs)
 
             // ----- silent admin: a scheduled task that starts this core elevated without a UAC prompt -----
             case "task.install": return TaskSetup.Install(A.S(a, "conn"), A.S(a, "app"));

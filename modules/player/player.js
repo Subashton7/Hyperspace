@@ -50,10 +50,11 @@
       painted(lib);
     } catch (e) { $('#cr-src').textContent = `couldn't read the library: ${e.message}`; C.lib = C.lib || { tracks: [], playlists: [], history: [], folders: [], error: e.message }; C.byId = C.byId || new Map(); if (!C.list.length) { renderNav(); setView(C.view, true); } } finally { C.loading = false; }
   }
+  const NO_RB = /starting|no rekordbox library/; // not an error for the person looking: the helper is waking up, or they simply don't use rekordbox
   // draw everything that shows the library (after this file's own read, or one music-lib did by itself)
   function painted(lib, fromStore = false) {
     const sk = lib.scan?.skipped ? ` · ${lib.scan.skipped} skipped` : '';
-    $('#cr-src').textContent = !lib.tracks.length ? (lib.error && !/starting/.test(lib.error) ? lib.error : 'no music yet') : lib.source === 'rekordbox' ? `REKORDBOX + FOLDERS · ${lib.tracks.length}${sk}` : `${lib.tracks.length} tracks${sk}`;
+    $('#cr-src').textContent = !lib.tracks.length ? (lib.error && !NO_RB.test(lib.error) ? lib.error : 'no music yet') : lib.source === 'rekordbox' ? `REKORDBOX + FOLDERS · ${lib.tracks.length}${sk}` : `${lib.tracks.length} tracks${sk}`;
     if (!lib.tracks.length) discover();
     renderNav();
     setView(C.view, true);
@@ -71,7 +72,7 @@
     const spots = f.filter((d) => d.count > 0);
     return `<div class="cr-empty big" id="cr-emptybox">
       <h3>${busy ? 'LOOKING FOR YOUR MUSIC…' : 'NO MUSIC IN HERE YET'}</h3>
-      <p class="cr-scanline" id="cr-scanline">${busy ? esc(scanLine(C.scan)) : C.lib?.error && !/starting/.test(C.lib.error) ? esc("couldn't read rekordbox: " + C.lib.error) : 'pick where your songs live, or just drag song files and folders from Explorer onto this page'}</p>
+      <p class="cr-scanline" id="cr-scanline">${busy ? esc(scanLine(C.scan)) : C.lib?.error && !NO_RB.test(C.lib.error) ? esc("couldn't read rekordbox: " + C.lib.error) : 'pick where your songs live, or just drag song files and folders from Explorer onto this page'}</p>
       <div class="cr-bigbtns">
         <button class="act big" data-em="scan"${busy ? ' disabled' : ''}>⟳ SCAN MY MUSIC FOLDER</button>
         <button class="act big" data-em="folder">＋ ADD FOLDER…</button>
@@ -139,8 +140,8 @@
     const tg = C.tagger || L.tagger;
     const tagLog = (tg?.log || []).filter((e) => !e.undone).slice(0, 4);
     let h = `<div class="cr-tagger${tg?.enabled ? ' on' : ''}">
-        <div class="cr-tg-h"><b>⚡ AUTO-TAGGER</b><button class="chip mini" id="cr-tg-toggle" title="Songs you download get BPM + key, a clean name, and go into your Music folder">${tg?.enabled ? 'ON' : 'OFF'}</button></div>
-        <div class="dim tiny">${tg?.enabled ? `${tg.now ? `tagging ${esc(tg.now)}…` : 'watching Downloads'} → ${esc((tg.dest || '').split(/[\\/]/).pop())}` : 'off: downloads stay where they land'}</div>
+        <div class="cr-tg-h"><b>AUTO-TAGGER</b><button class="chip mini" id="cr-tg-toggle" title="Songs you download get BPM + key, a clean name, and go into your Music folder">${tg?.enabled ? 'ON' : 'OFF'}</button></div>
+        <div class="dim tiny">${tg?.enabled ? (tg.now ? `tagging ${esc(tg.now)}…` : `New songs in Downloads are renamed and moved to Music / ${esc((tg.dest || '').split(/[\\/]/).pop())}. Press ON to turn this off.`) : 'off: downloads stay where they land'}</div>
         ${tagLog.map((e) => `<div class="cr-tg-row" title="${esc(e.newName)}"><span>${esc(e.newName.replace(/\.[^.]+$/, ''))}</span><button class="cr-tg-undo" data-undo="${esc(e.id)}" title="Put it back in Downloads with its old name">↶</button></div>`).join('')}
       </div>`;
     h += '<div class="cr-sec">LIBRARY</div>' + item('new', '★ NEW MUSIC', newList().length) +
@@ -211,7 +212,7 @@
   // sidebar section
   function smartNavHtml(item) {
     return `<div class="cr-sec">SMART PLAYLISTS <button class="chip mini" id="cr-sm-new" title="Build a playlist from rules; it re-fills itself">+ NEW</button></div>` +
-      smart.map((s) => item('smart', `⚡ ${esc(s.name)}`, smartRun(s).length, `data-id="${esc(s.id)}"`)).join('');
+      smart.map((s) => item('smart', esc(s.name), smartRun(s).length, `data-id="${esc(s.id)}"`)).join('');
   }
   function smartMenu(e, s) {
     window.hsMenu?.(e, [
@@ -267,7 +268,7 @@
   }
   function paintSmart() {
     const d = sd.draft, m = $('#cr-smart');
-    m.innerHTML = `<div class="cr-smart"><div class="cr-sm-head"><b>⚡ SMART PLAYLIST</b><input id="sm-name" type="text" maxlength="60" value="${esc(d.name)}"><span class="sm-count" id="sm-count"></span></div>
+    m.innerHTML = `<div class="cr-smart"><div class="cr-sm-head"><b>SMART PLAYLIST</b><input id="sm-name" type="text" maxlength="60" value="${esc(d.name)}"><span class="sm-count" id="sm-count"></span></div>
       <div class="sm-body">${groupHtml(d.root, '', 0)}</div>
       <div class="sm-foot"><label>SORT <select id="sm-sort">${optsHtml(Object.entries(SORTS), d.sort.k)}</select></label>
         <button class="chip mini" id="sm-dir" title="Flip the order">${d.sort.dir < 0 ? '▼ HIGH → LOW' : '▲ LOW → HIGH'}</button>

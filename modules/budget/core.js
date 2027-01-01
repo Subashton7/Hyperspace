@@ -19,6 +19,8 @@
     return `${n < 0 ? '-' : ''}$${a.toLocaleString('en-US', { minimumFractionDigits: a % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
   };
   const text = (s, max = 120) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+  // a longer note: line breaks stay, other control characters go, at most 2000 characters
+  const longText = (s, max = 2000) => String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim().slice(0, max).trim();
   let seq = 0;
   const uid = (p = 'b') => `${p}${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const isId = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{1,60}$/.test(s);
@@ -68,7 +70,7 @@
   function cleanItem(i) {
     if (!i || !isId(i.id)) return null;
     const kind = i.kind === 'monthly' ? 'monthly' : 'once';
-    const o = { id: i.id, cat: isId(i.cat) ? i.cat : null, name: text(i.name) || 'Untitled', price: amount(i.price) ?? 0, side: i.side === 'want' ? 'want' : 'budget', kind, note: text(i.note, 600), tags: cleanTags(i.tags), archived: !!i.archived, area: isId(i.area) ? i.area : null };
+    const o = { id: i.id, cat: isId(i.cat) ? i.cat : null, name: text(i.name) || 'Untitled', price: amount(i.price) ?? 0, side: i.side === 'want' ? 'want' : 'budget', kind, note: longText(i.note), tags: cleanTags(i.tags), archived: !!i.archived, area: isId(i.area) ? i.area : null };
     if (kind === 'monthly') {
       o.start = isMonth(i.start) ? i.start : dayOf().slice(0, 7);
       o.end = isMonth(i.end) && i.end >= o.start ? i.end : null;
@@ -134,6 +136,9 @@
       sp.add(s.id);
       out.spend.push({ id: s.id, date: s.date, amount: amount(s.amount), cat: byId.has(s.cat) ? s.cat : null, kind: text(s.kind, 40), sub: text(s.sub, 40), note: text(s.note, 200), archived: !!s.archived, area: areaIds.has(s.area) ? s.area : null });
     }
+    // which line of a budget note became which item (note-read.js), so reading the note again adds nothing twice
+    const lines = d.noteLines && typeof d.noteLines === 'object' ? Object.entries(d.noteLines).filter(([k, v]) => k.length <= 300 && k !== '__proto__' && isId(v)).slice(0, 5000) : [];
+    if (lines.length) out.noteLines = Object.fromEntries(lines);
     out.miscCat = byId.has(d.miscCat) ? d.miscCat : null;
     if (Array.isArray(d.kinds) && d.kinds.length) out.kinds = d.kinds.slice(0, 60).map((k) => ({ name: text(k?.name, 40), subs: (Array.isArray(k?.subs) ? k.subs : []).slice(0, 40).map((s) => text(s, 40)).filter(Boolean) })).filter((k) => k.name);
     out.rev = Number.isInteger(d.rev) && d.rev >= 0 ? d.rev : 0;
@@ -324,6 +329,29 @@
     const kinds = week.kinds.slice(0, 4).map((k) => `${k.key} ${money(k.total)}`).join(', ');
     const line = `Today ${money(day.total)} misc · last 7 days ${money(week.total)}` + (m.left == null ? '' : ` · ${money(m.left)} left ${m.basis === 'month' ? 'this month' : 'in the plan'}`);
     return { line, today: day.total, week: week.total, kinds, month: m.month, monthSpent: m.spent, monthComing: m.coming, left: m.left, basis: m.basis };
+  }
+
+  // BUDGET ALERTS (2026-12-04): what deserves a nudge right now. A monthly-cap category at 80% and again when it goes
+  // over, the monthly amount going over (spent, not counting what is still coming), and a yearly-cap category going
+  // over. Each alert has a key that includes the month (or year), so the caller fires it once and it can come back next month.
+  function alertsFor(d, today = dayOf(), near = 0.8) {
+    const month = today.slice(0, 7), year = yearOf(month), m = monthSummary(d, month, today), out = [];
+    for (const c of m.caps) {
+      if (!(c.cap > 0)) continue;
+      if (c.over) out.push({ key: `${month}:${c.id}:over`, level: 'over', cat: c.id, text: `${c.name} is over its cap: ${money(c.used)} of ${money(c.cap)} this month` });
+      else if (c.used >= c.cap * near - 0.004 && c.used < c.cap - 0.004) out.push({ key: `${month}:${c.id}:near`, level: 'near', cat: c.id, text: `${c.name} is at ${Math.round((c.used / c.cap) * 100)}%: ${money(c.free)} left of ${money(c.cap)} this month` });
+    }
+    if (m.limit != null && m.limit > 0) {
+      if (m.spent > m.limit + 0.004) out.push({ key: `${month}:total:over`, level: 'over', cat: null, text: `This month is over budget: ${money(m.spent)} spent of ${money(m.limit)}` });
+      else if (m.spent >= m.limit * near - 0.004 && m.spent < m.limit - 0.004) out.push({ key: `${month}:total:near`, level: 'near', cat: null, text: `This month is at ${Math.round((m.spent / m.limit) * 100)}% of its budget: ${money(cents(m.limit - m.spent))} left` });
+    }
+    const ys = yearSummary(d, year);
+    for (const c of d.cats) {
+      if (c.per === 'month' || c.archived || catArchived(d, c.id)) continue;
+      const r = ys.cats.get(c.id); if (!r || r.cap == null || !r.over) continue;
+      out.push({ key: `${year}:${c.id}:over`, level: 'over', cat: c.id, text: `${c.name} is over its ${year} cap: ${money(r.assigned)} of ${money(r.cap)}` });
+    }
+    return out;
   }
   function summaryMarkdown(d, today = dayOf()) {
     const s = summaryText(d, today);
@@ -752,8 +780,8 @@
   const api = {
     VERSION, KINDS, WHEN, empty, clean, apply, num, amount, money, cents, uid, dayOf, daysIn, yearOf, monthsOfYear, addMonths, addDays, isDay, isMonth,
     catById, kidsOf, itemsOf, subtree, catPath, catArchived, live, capFor, totalFor,
-    occurrences, rowsForYear, spendForYear, monthRows, monthSpend, yearSummary, byMonth, monthSummary, wishlist, affordable, miscReport, areaById, areaSummary, summaryText, summaryMarkdown,
-    blocksIn, parseBlock, importBlock, ensureMisc, phoneOp, phoneSnapshot, rowDate, quickKinds, topOf, sideOf, catTree, wishSummary, monthCats, yearPlan,
+    occurrences, rowsForYear, spendForYear, monthRows, monthSpend, yearSummary, byMonth, monthSummary, wishlist, affordable, miscReport, areaById, areaSummary, summaryText, alertsFor, summaryMarkdown,
+    text, longText, isYear, cleanItem, blocksIn, parseBlock, importBlock, ensureMisc, phoneOp, phoneSnapshot, rowDate, quickKinds, topOf, sideOf, catTree, wishSummary, monthCats, yearPlan,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.hsBudgetCore = api;

@@ -53,6 +53,7 @@ function loadAddons(root, ctx, opts = {}) {
 //     plans with "status": "planned" and empty lists are skipped this way, so they never add an empty button
 //   - HYPERSPACE was started in LITE and the module doesn't say "lite": true
 //   - the module needs a newer Core ("needsCore": ">=x.y.z")
+//   - module.json lists the systems it works on ("os": ["win32"]) and this is another one
 // A module's api calls must start with its "apiPrefix" (default: its id; a list of prefixes is allowed, e.g. VIDEO's
 // ["videobench", "pipe"], so calls keep their old names) and can never replace a core call.
 const SAFE_FILE = /^\w[\w .\-/]*\.(js|css)$/i; // plain relative file names only (no "..", no drive letters)
@@ -80,7 +81,8 @@ function loadModules(root, ctx, opts = {}) {
     try { mods[id] = JSON.parse(fs.readFileSync(path.join(dir, id, 'module.json'), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') console.error(`module ${id} skipped: module.json:`, e.message); }
   }
   const needsOf = (m) => (Array.isArray(m.needs) ? m.needs.filter((x) => typeof x === 'string' && ID_RE.test(x)) : []);
-  const usable = (m) => m.enabled !== false && !(opts.lite && !m.lite) && verOk(m.needsCore, opts.coreVersion);
+  const osOk = (m) => !Array.isArray(m.os) || m.os.includes(opts.platform || process.platform);
+  const usable = (m) => m.enabled !== false && osOk(m) && !(opts.lite && !m.lite) && verOk(m.needsCore, opts.coreVersion);
   for (let again = true; again;) { // drop modules whose needs are missing, until nothing more drops
     again = false;
     for (const [id, m] of Object.entries(mods)) {
@@ -103,6 +105,7 @@ function loadModules(root, ctx, opts = {}) {
       const code = { base: files(m.base), css: files(m.css), js: files(m.js), settings: files(m.settings), claudeTools: files(m.claudeTools) };
       const hasCode = !!m.main || dock.length || phone.length || Object.values(code).some((a) => a.length);
       if (m.enabled === false || !hasCode) continue; // a plan, not a module (yet)
+      if (!osOk(m)) continue; // e.g. STORAGE on Linux
       if (opts.lite && !m.lite) continue; // LITE: modules stay off unless they say they're light
       if (!verOk(m.needsCore, opts.coreVersion)) { console.error(`module ${id} skipped: needs HYPERSPACE ${m.needsCore}, this is ${opts.coreVersion}`); continue; }
       const prefixes = (Array.isArray(m.apiPrefix) ? m.apiPrefix : [m.apiPrefix]).filter((p) => /^[a-z][a-zA-Z0-9]{1,29}$/.test(p || ''));

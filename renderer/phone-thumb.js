@@ -15,7 +15,7 @@
   const EDGE = 24;   // px from the screen's side edges that belong to the iPhone (back / forward swipe)
   const LOCK = 8;    // px before the direction is decided
   const PULL = 70;   // px of (damped) pull that syncs on release
-  const SHEETS = ['#note-sheet', '#td-sheet', '#rd-sheet', '#save-sheet', '#fx-sheet', '#fx-auto', '#pw-sheet', '#more-drawer', '#wiz'];
+  const SHEETS = ['#note-sheet', '#td-sheet', '#rd-sheet', '#save-sheet', '#fx-sheet', '#fx-auto', '#ph-sheet', '#pw-sheet', '#wiz'];
   const sheetOpen = () => SHEETS.some((s) => { const el = $(s); return el && !el.classList.contains('hidden'); })
     || $('#np')?.getAttribute('aria-hidden') === 'false';
   const NO_TOUCH = 'input, textarea, select, [contenteditable], canvas, .vj, video, audio, .no-swipe';
@@ -127,7 +127,7 @@
     const d = b; b = null;
     if (!d || !d.up) return;
     quiet();
-    if (d.dy < -36) { tick(); UI.moreDrawer(true); }
+    if (d.dy < -36) { tick(); UI.show('hub'); }
   });
   bar.addEventListener('touchcancel', () => { b = null; });
 })();

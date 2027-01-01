@@ -15,7 +15,7 @@ app.whenReady().then(async () => {
   const errors = [];
   win.webContents.on('console-message', (...a) => { const m = a[0]?.message ?? a[2]; const level = a[0]?.level ?? a[1]; if (level === 'error' || level === 3) errors.push(m); });
   const js = (code) => win.webContents.executeJavaScript(`(async () => { ${code} })()`, true);
-  const shot = async (name) => { await wait(350); fs.writeFileSync(path.join(shots, `${name}.png`), (await win.webContents.capturePage()).toPNG()); };
+  const shot = async (name) => { await wait(350); const img = await win.webContents.capturePage(); fs.writeFileSync(path.join(shots, `${name}.png`), (img.getSize().width > 1000 ? img.resize({ width: 1000 }) : img).toPNG()); };
   try {
     await win.loadFile(path.join(__dirname, 'demo.html'));
     await js(`await window.hsMoney.ready`);
@@ -60,6 +60,64 @@ app.whenReady().then(async () => {
     assert.deepStrictEqual(order, ['trip', 'home'], 'drag to reorder is saved');
     await run(`await click('[data-act=fold][data-id=home]'); await click('.bz-item [data-act=open][data-id=dog]'); await w(80);`);
     await shot('3-plan');
+
+    // ---- NOTE on every item row: real clicks and keys, a multi-line note, links safe, nothing typed is lost ----
+    const realClick = async (sel) => {
+      const [x, y] = await run(`const e = $('${sel}'); if (!e) throw new Error('no ${sel}'); e.scrollIntoView({ block: 'center' }); await w(40); const b = e.getBoundingClientRect(); return [Math.round(b.x + b.width / 2), Math.round(b.y + b.height / 2)];`);
+      win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+      win.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+      await wait(120);
+    };
+    const key = async (k) => { win.webContents.sendInputEvent({ type: 'keyDown', keyCode: k }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: k }); await wait(80); };
+    const noteFor = (id) => run(`return d().items.find((i) => i.id === '${id}').note;`);
+    const first = await run(`await click('.bz-part:nth-child(1)'); await click('[data-act=tab][data-id=plan]'); await w(80); return $('.bz-item[data-id] .bz-name').closest('.bz-item').dataset.id;`);
+    await run(`await click('.bz-part:nth-child(1)'); await click('[data-act=tab][data-id=plan]'); for (let c = B.catById(d(), d().items.find((i) => i.id === '${first}').cat); c; c = B.catById(d(), c.parent)) if (c.collapsed) await window.hsMoney.change({ op: 'cat.set', id: c.id, collapsed: false }); await w(80);`);
+    const rows = await run(`const rs = [...document.querySelectorAll('#view-budget .bz-item[data-id]')].filter((r) => r.querySelector('.bz-name')); return [rs.length, rs.filter((r) => r.querySelector('.bz-row [data-act=note]')).length];`);
+    assert.ok(rows[0] > 0 && rows[0] === rows[1], 'every item row has a NOTE button (' + rows + ')');
+    await realClick(`.bz-item[data-id="${first}"] .bz-row [data-act=note]`);
+    assert.strictEqual(await run(`return document.activeElement?.dataset?.k === 'nota-${first}';`), true, 'the note box opens in place with the cursor in it');
+    win.webContents.focus();
+    win.webContents.insertText('first line https://example.com/a?b=1&c=2.');
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' }); win.webContents.sendInputEvent({ type: 'char', keyCode: String.fromCharCode(13) }); win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' }); await wait(80);
+    win.webContents.insertText('second <b>line</b>');
+    await wait(120);
+    // a redraw while typing (another change) must not lose or move anything
+    await run(`await window.hsMoney.change({ op: 'permonth.set', amount: '1234' }); await w(60);`);
+    const mid = await run(`const t = document.activeElement; return [t && t.matches('textarea') ? t.value : null, t?.selectionStart === t?.value.length];`);
+    assert.deepStrictEqual(mid, ['first line https://example.com/a?b=1&c=2.\nsecond <b>line</b>', true], 'typed text and the cursor survive a redraw');
+    await wait(900);
+    assert.strictEqual(await noteFor(first), 'first line https://example.com/a?b=1&c=2.\nsecond <b>line</b>', 'saved as typed, with the line break');
+    await shot('4-note-open');
+    await key('Escape');
+    const closed = await run(`const t = $('.bz-item[data-id="${first}"] .bz-notetext'); return [!!t, !!$('textarea[data-act=notearea]'), t && t.textContent, [...(t?.querySelectorAll('a') || [])].map((a) => [a.getAttribute('href'), a.rel, a.target]), !!t?.querySelector('b'), getComputedStyle(t).whiteSpace];`);
+    assert.deepStrictEqual(closed, [true, false, 'first line https://example.com/a?b=1&c=2.\nsecond <b>line</b>', [['https://example.com/a?b=1&c=2', 'noopener noreferrer', '_blank']], false, 'pre-wrap'], 'Esc closes; the note shows with the line break, a safe link, and the tag text stays text');
+    await shot('4-note-shown');
+    // nasty text: never becomes markup or a script link; only http(s) is a link
+    await run(`await window.hsMoney.change({ op: 'item.set', id: '${first}', patch: { note: '<img src=x onerror=alert(1)> javascript:alert(1) [a](javascript:alert(2)) ftp://x.com http://ok.org/p), "q"' } }); await w(80);`);
+    const nasty = await run(`const t = $('.bz-item[data-id="${first}"] .bz-notetext'); return [!!t.querySelector('img'), [...t.querySelectorAll('a')].map((a) => a.getAttribute('href'))];`);
+    assert.deepStrictEqual(nasty, [false, ['http://ok.org/p']], 'markup stays text, javascript: and ftp: are not links');
+    // clicking the note text (not a link) opens the box; an emptied note is saved empty
+    await run(`await window.hsMoney.change({ op: 'item.set', id: '${first}', patch: { note: 'plain words here' } }); await w(60);`);
+    await realClick(`.bz-item[data-id="${first}"] .bz-notetext`);
+    assert.strictEqual(await run(`return !!$('textarea[data-act=notearea]');`), true, 'click on the note text edits it');
+    await run(`const t = $('textarea[data-act=notearea]'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true }));`);
+    await key('Escape'); await wait(300);
+    assert.strictEqual(await noteFor(first), '', 'emptied note is saved empty');
+    assert.strictEqual(await run(`return $('.bz-item[data-id="${first}"] [data-act=note]').textContent.trim();`), '+ NOTE', 'an empty note shows + NOTE');
+    // one undo step per writing session, not one per pause
+    const undoN = await run(`await click('.bz-item[data-id="${first}"] [data-act=note]'); for (const v of ['a', 'ab', 'abc']) { const t = $('textarea[data-act=notearea]'); t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); await w(750); } await click('.bz-item[data-id="${first}"] [data-act=note]'); await w(300); return [d().items.find((i) => i.id === '${first}').note];`);
+    assert.deepStrictEqual(undoN, ['abc'], 'three pauses saved the latest text');
+    await run(`await click('[data-act=undo]'); await w(120);`);
+    assert.strictEqual(await noteFor(first), '', 'one UNDO takes the whole writing session back');
+    // the other places: bills, this month's coming-up list, wish list rows
+    const where = await run(`const out = {}; const n = (a, b) => [document.querySelectorAll('#view-budget ' + a).length, document.querySelectorAll('#view-budget ' + b).length];
+      await click('[data-act=tab][data-id=bills]'); await w(80); out.bills = n('.bz-bill', '.bz-bill [data-act=note]');
+      await click('[data-act=tab][data-id=month]'); await w(80); out.month = n('.bz-line[data-id]', '.bz-line[data-id] [data-act=note]');
+      await click('.bz-part:nth-child(3)'); await click('[data-act=tab][data-id=wish]'); await w(80); out.areas = n('.bz-wish', '.bz-wish [data-act=note]');
+      await click('[data-act=tab][data-id=wishcats]'); await w(80); out.cats = n('.bz-item', '.bz-item [data-act=note]');
+      return out;`);
+    for (const [k, v] of Object.entries(where)) assert.ok(v[0] > 0 && v[0] === v[1], 'NOTE button on every row in ' + k + ' ' + v);
+    await run(`await click('.bz-part:nth-child(1)'); await click('[data-act=tab][data-id=plan]');`);
 
     await run(`await click('.bz-part:nth-child(3)'); await click('[data-act=tab][data-id=wishyear]');`);
     await shot('4-wishlist');
@@ -169,10 +227,20 @@ app.whenReady().then(async () => {
     await run(`await click('[data-act=tab][data-id=setup]');`);
     await shot('7-setup');
     const imp = await run(`const block = 'total 900\\n- Imported room | 300\\n  - [ ] Shelf | 40\\n  - [x] Paint | 25';
-      $('.bz-paste').value = block; await click('[data-act=import-paste]'); await w(150);
+      $('.bz-paste').value = block; await click('[data-act=import-paste]'); await w(150); await click('[data-act=rv-add]'); await w(200);
       const n = d().items.length; await click('[data-act=tab][data-id=setup]'); $('.bz-paste').value = block; await click('[data-act=import-paste]'); await w(150);
-      return [d().items.length - n, d().items.some((i) => i.name === 'Shelf' && i.price === 40), d().items.find((i) => i.name === 'Paint').bought.price];`);
-    assert.deepStrictEqual(imp, [0, true, 25], 'import brings the block in once');
+      const off = $('[data-act=rv-add]').disabled; await click('[data-act=rv-close]');
+      return [d().items.length - n, off, d().items.some((i) => i.name === 'Shelf' && i.price === 40), d().items.find((i) => i.name === 'Paint').bought.price];`);
+    assert.deepStrictEqual(imp, [0, true, true, 25], 'a block comes in once; the second time there is nothing to add');
+    // a note written by hand: every line is reviewed, an unsure price is fixed and ticked, UNDO takes it all out
+    await run(`$('.bz-paste').value = ${JSON.stringify(require('./note-sample.js'))}; await click('[data-act=import-paste]'); await w(150);`);
+    await shot('7b-review'); await shot('7b-review');
+    const rv = await run(`const n = d().items.length, row = [...document.querySelectorAll('#view-budget .bz-rv')].find((x) => /Booth 900/.test(x.textContent));
+      const key = row.querySelector('[data-act=rv-pick]').dataset.id; await type('[data-k="rv-' + CSS.escape(key) + '"]', '850');
+      const ticked = $('[data-k="rp-' + CSS.escape(key) + '"]').checked, count = document.querySelectorAll('#view-budget [data-act=rv-pick]:checked').length;
+      await click('[data-act=rv-add]'); await w(250); const added = d().items.length - n, booth = d().items.find((i) => i.name === 'Booth 900')?.price;
+      return [ticked, count - added, booth, (await click('[data-act=undo]'), await w(200), d().items.length - n)];`);
+    assert.deepStrictEqual(rv, [true, 1, 850, 0], 'review: fix a price, add the ticked lines (one tick is a category with only an amount), undo');
 
     win.setContentSize(760, 900);
     await wait(500);

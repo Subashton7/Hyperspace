@@ -1,0 +1,360 @@
+/* GUITAR module. Its own look, scoped to #view-guitar: a rosewood fretboard at night. Dark wood with real grain,
+   bone-white type, nickel fret wires between the tabs, mother-of-pearl dots for "you are here", one warm amber for
+   things you press, sage for "in tune / done". Georgia for headings (method-book feel), the system's DIN-style
+   face for controls, a fixed-width face only where columns matter (chord sheets and tab). */
+#view-guitar {
+  --wood: #1f1410; --wood-2: #2a1b15; --wood-3: #36241b; --line: rgba(214, 190, 150, .16); --line-2: rgba(214, 190, 150, .28);
+  --nickel: #a9a093; --bone: #efe6d4; --bone-2: #cbbfa8; --bone-3: #9c8f79; --pearl: #e3ece8; --amber: #e7a93f; --amber-2: #f3c56f;
+  --sage: #9cc28a; --ox: #d0705f;
+  --serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Times New Roman', serif;
+  --ui: Bahnschrift, 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Mono', Consolas, 'Liberation Mono', 'Courier New', monospace;
+  height: 100%; min-height: 0;
+}
+#view-guitar .gt {
+  /* the app's page area has no fixed height, so take the window's (minus the title bar and tab strip), like WHITEBOARD */
+  height: calc(100vh - 120px); min-height: 480px; container-type: inline-size; display: flex; flex-direction: column; color: var(--bone); font: 15px/1.5 var(--ui);
+  background-color: var(--wood);
+  /* rosewood grain: long stretched noise, very low contrast, plus a darker edge like the side of a neck */
+  background-image:
+    linear-gradient(90deg, rgba(0,0,0,.28), rgba(0,0,0,0) 6%, rgba(0,0,0,0) 94%, rgba(0,0,0,.28)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='300' viewBox='0 0 900 300' preserveAspectRatio='none'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.0035 0.11' numOctaves='4' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.55 0 0 0 0 0.33 0 0 0 0 0.2 0 0 0 0.13 0'/%3E%3C/filter%3E%3Crect width='900' height='300' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 100% 300px;
+}
+#view-guitar *, #view-guitar *::before, #view-guitar *::after { box-sizing: border-box; }
+#view-guitar button, #view-guitar input, #view-guitar select, #view-guitar textarea { font: inherit; color: inherit; }
+#view-guitar :focus-visible { outline: 2px solid var(--amber-2); outline-offset: 2px; }
+#view-guitar a { color: inherit; }
+#view-guitar [hidden] { display: none !important; }
+
+/* ---------- type ---------- */
+#view-guitar .gt-h1 { font: 400 clamp(26px, 2.6vw, 36px)/1.15 var(--serif); margin: 0 0 10px; letter-spacing: -.005em; color: var(--bone); text-wrap: balance; }
+#view-guitar .gt-h2 { font: 400 19px/1.3 var(--serif); margin: 22px 0 10px; color: var(--bone); }
+#view-guitar .gt-h2:first-child { margin-top: 0; }
+#view-guitar .gt-h3 { font: 400 17px/1.3 var(--serif); margin: 0 0 8px; color: var(--bone); }
+#view-guitar .gt-lede { font: 400 16.5px/1.6 var(--serif); color: var(--bone-2); max-width: 62ch; margin: 0 0 18px; }
+#view-guitar .gt-body { margin: 0 0 8px; color: var(--bone-2); }
+#view-guitar .gt-small { font-size: 13px; color: var(--bone-3); margin: 6px 0; }
+#view-guitar .gt-kicker { font-size: 13px; color: var(--bone-3); margin: 0 0 6px; }
+#view-guitar .gt-note { padding: 10px 14px; border-left: 2px solid var(--amber); background: rgba(231, 169, 63, .07); color: var(--bone); max-width: 70ch; }
+#view-guitar .gt-link { color: var(--amber-2); text-decoration: underline; text-decoration-color: rgba(243, 197, 111, .4); text-underline-offset: 3px; }
+#view-guitar .gt-link:hover { text-decoration-color: currentColor; }
+
+/* ---------- controls ---------- */
+#view-guitar .gt-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--line-2); border-radius: 5px; background: transparent; color: var(--bone); cursor: pointer; text-decoration: none; font-size: 14px; white-space: nowrap; transition: background-color .12s, border-color .12s; }
+#view-guitar .gt-btn:hover { background: var(--wood-3); border-color: var(--nickel); }
+#view-guitar .gt-btn:disabled { opacity: .45; cursor: default; }
+#view-guitar .gt-btn.on { border-color: var(--sage); color: var(--sage); }
+#view-guitar .gt-btn-main { background: var(--amber); border-color: var(--amber); color: #23160c; font-weight: 600; }
+#view-guitar .gt-btn-main:hover { background: var(--amber-2); border-color: var(--amber-2); }
+#view-guitar .gt-btn-main.on { background: transparent; color: var(--amber-2); border-color: var(--amber); }
+#view-guitar .gt-btn-quiet { border-color: transparent; color: var(--bone-2); }
+#view-guitar .gt-btn-quiet:hover { background: rgba(255, 240, 220, .05); border-color: transparent; color: var(--bone); }
+#view-guitar .gt-btn-quiet.on { color: var(--amber-2); background: rgba(231, 169, 63, .08); }
+#view-guitar .gt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+#view-guitar .gt-seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; }
+#view-guitar .gt-input { background: rgba(10, 6, 4, .45); border: 1px solid var(--line-2); border-radius: 5px; padding: 8px 11px; min-height: 36px; color: var(--bone); }
+#view-guitar .gt-input::placeholder { color: var(--bone-3); }
+#view-guitar .gt-input:focus { border-color: var(--amber); outline: none; }
+#view-guitar select.gt-input option { background: #2a1b15; }
+#view-guitar .gt-x { background: none; border: 0; color: var(--bone-3); font-size: 18px; cursor: pointer; padding: 0 6px; }
+#view-guitar .gt-x:hover { color: var(--ox); }
+#view-guitar .gt-badge { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; color: #1d2a16; background: var(--sage); }
+
+/* ---------- first run ---------- */
+#view-guitar .gt-quiz { overflow: auto; align-items: center; }
+#view-guitar .gt-q-wrap { width: min(680px, 100% - 40px); margin: auto; padding: 48px 0 60px; }
+#view-guitar .gt-q-title { font: 400 clamp(28px, 3.4vw, 42px)/1.15 var(--serif); margin: 0 0 12px; text-wrap: balance; }
+#view-guitar .gt-q-lede { font: 400 18px/1.6 var(--serif); color: var(--bone-2); margin: 0 0 30px; max-width: 54ch; }
+#view-guitar .gt-q-hint { color: var(--bone-3); margin: -4px 0 18px; }
+#view-guitar .gt-q-count { color: var(--bone-3); font-size: 13px; margin: 18px 0 8px; }
+#view-guitar .gt-q-dots { display: flex; gap: 8px; }
+#view-guitar .gt-q-dots span { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line-2); }
+#view-guitar .gt-q-dots span.done { background: var(--bone-3); border-color: var(--bone-3); }
+#view-guitar .gt-q-dots span.now { background: var(--pearl); border-color: var(--pearl); box-shadow: 0 0 0 3px rgba(227, 236, 232, .12); }
+#view-guitar .gt-q-opts { display: grid; gap: 8px; margin: 18px 0 8px; }
+#view-guitar .gt-q-opts.many { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+#view-guitar .gt-opt { text-align: left; padding: 13px 16px; border-radius: 6px; border: 1px solid var(--line); background: rgba(255, 240, 220, .025); cursor: pointer; font-size: 16px; position: relative; transition: border-color .12s, background-color .12s; }
+#view-guitar .gt-opt:hover { border-color: var(--nickel); background: rgba(255, 240, 220, .05); }
+#view-guitar .gt-opt.on { border-color: var(--amber); background: rgba(231, 169, 63, .10); color: var(--bone); }
+#view-guitar .gt-opt.on::after { content: ''; position: absolute; right: 14px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--amber); }
+#view-guitar .gt-q-text { width: 100%; font-size: 20px; padding: 12px 14px; margin: 14px 0 4px; }
+#view-guitar .gt-q-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 26px; }
+#view-guitar .gt-q-nav .gt-btn { min-height: 42px; padding: 8px 22px; font-size: 15px; }
+#view-guitar .gt-q-nav .gt-btn-main:only-child { margin-left: auto; }
+#view-guitar .gt-q-hero { margin: 0 -10px 26px; }
+#view-guitar .gt-hero-strings { width: 100%; height: auto; display: block; }
+#view-guitar .gt-hs { fill: none; stroke: var(--nickel); stroke-linecap: round; opacity: .8; }
+#view-guitar .gt-plan { display: grid; grid-template-columns: max-content 1fr; gap: 12px 22px; margin: 22px 0; font-size: 16px; }
+#view-guitar .gt-plan dt { color: var(--bone-3); }
+#view-guitar .gt-plan dd { margin: 0; font-family: var(--serif); font-size: 17px; }
+
+/* ---------- header: brand, fretboard tabs, today ---------- */
+#view-guitar .gt-head { display: flex; align-items: stretch; gap: 18px; padding: 0 18px; border-bottom: 1px solid rgba(0, 0, 0, .5); box-shadow: 0 1px 0 rgba(255, 230, 200, .05); background: rgba(14, 9, 7, .55); flex: none; }
+#view-guitar .gt-brand { display: flex; align-items: center; gap: 10px; }
+#view-guitar .gt-brand-word { font: 400 22px/1 var(--serif); color: var(--bone); letter-spacing: .01em; }
+#view-guitar .gt-unsaved { font-size: 12px; color: var(--ox); }
+#view-guitar .gt-nav { display: flex; align-items: stretch; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; position: relative;
+  /* six strings run under the tabs, thickest at the bottom */
+  background-image: linear-gradient(to bottom, transparent 22%, rgba(200,190,175,.10) 22%, rgba(200,190,175,.10) calc(22% + 1px), transparent calc(22% + 1px), transparent 33%, rgba(200,190,175,.11) 33%, rgba(200,190,175,.11) calc(33% + 1px), transparent calc(33% + 1px), transparent 44%, rgba(200,190,175,.12) 44%, rgba(200,190,175,.12) calc(44% + 1.5px), transparent calc(44% + 1.5px), transparent 56%, rgba(200,190,175,.13) 56%, rgba(200,190,175,.13) calc(56% + 1.5px), transparent calc(56% + 1.5px), transparent 67%, rgba(200,190,175,.14) 67%, rgba(200,190,175,.14) calc(67% + 2px), transparent calc(67% + 2px), transparent 78%, rgba(200,190,175,.15) 78%, rgba(200,190,175,.15) calc(78% + 2px), transparent calc(78% + 2px)); }
+#view-guitar .gt-nav::-webkit-scrollbar { display: none; }
+#view-guitar .gt-tab { position: relative; flex: 1 1 auto; min-width: max-content; padding: 16px 16px 20px; border: 0; background: none; cursor: pointer; color: var(--bone-3); font-size: 14.5px; }
+#view-guitar .gt-tab-label { position: relative; z-index: 1; padding: 2px 6px; background: rgba(20, 13, 10, .85); border-radius: 3px; }
+#view-guitar .gt-tab:hover { color: var(--bone); }
+#view-guitar .gt-tab.on { color: var(--bone); }
+/* the pearl inlay marks where you are */
+#view-guitar .gt-tab::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--pearl) 45%, #a9bcb6); opacity: 0; transform: scale(.4); transition: opacity .18s, transform .18s; }
+#view-guitar .gt-tab.on::after { opacity: 1; transform: none; }
+#view-guitar .gt-fret { flex: none; width: 3px; margin: 6px 0; background: linear-gradient(90deg, #6f685e, #d9d3c9 45%, #8b8378); border-radius: 1px; box-shadow: 1px 0 1px rgba(0, 0, 0, .5); }
+#view-guitar .gt-session { display: flex; align-items: center; gap: 12px; flex: none; }
+#view-guitar .gt-today-meter { display: grid; gap: 4px; min-width: 150px; }
+#view-guitar .gt-meter-line { display: block; height: 3px; background: rgba(255, 235, 210, .1); border-radius: 2px; overflow: hidden; }
+#view-guitar .gt-meter-line span { display: block; height: 100%; background: var(--sage); }
+#view-guitar .gt-meter-text { font-size: 12px; color: var(--bone-3); white-space: nowrap; }
+#view-guitar .gt-btn-live { border-color: var(--ox); color: var(--bone); font-variant-numeric: tabular-nums; }
+#view-guitar .gt-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ox); animation: gt-blink 1.6s ease-in-out infinite; }
+@keyframes gt-blink { 50% { opacity: .35; } }
+#view-guitar .gt-main { flex: 1 1 auto; min-height: 0; position: relative; }
+#view-guitar .gt-pane { position: absolute; inset: 0; overflow: auto; padding: 28px clamp(18px, 3vw, 44px) 56px; }
+
+/* ---------- Today ---------- */
+#view-guitar .gt-today { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; max-width: 1200px; }
+#view-guitar .gt-hello { font: italic 400 17px/1.3 var(--serif); color: var(--bone-3); margin: 0 0 18px; }
+#view-guitar .gt-lesson { max-width: 780px; }
+#view-guitar .gt-steps { margin: 18px 0 22px; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 12px; max-width: 68ch; }
+#view-guitar .gt-steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 10px; font-size: 15.5px; line-height: 1.55; }
+#view-guitar .gt-steps li::before { content: counter(s); font: 400 18px/1.35 var(--serif); color: var(--amber-2); text-align: right; }
+#view-guitar .gt-block { margin: 22px 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10, 6, 4, .28); }
+#view-guitar .gt-playover { border-color: rgba(156, 194, 138, .3); }
+#view-guitar .gt-tips { margin: 6px 0 12px; padding: 0 0 0 18px; display: grid; gap: 6px; color: var(--bone-2); max-width: 70ch; }
+#view-guitar .gt-tips li::marker { color: var(--sage); }
+#view-guitar .gt-lesson-done { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+#view-guitar .gt-path { position: sticky; top: 0; align-self: start; }
+#view-guitar .gt-path-list { list-style: none; margin: 0; padding: 0; position: relative; }
+/* the path is a single string running down, lessons sit on it like frets */
+#view-guitar .gt-path-list::before { content: ''; position: absolute; left: 13px; top: 6px; bottom: 6px; width: 1.5px; background: linear-gradient(var(--nickel), rgba(169, 160, 147, .25)); }
+#view-guitar .gt-path-stage { font: italic 13.5px/1.3 var(--serif); color: var(--bone-3); padding: 14px 0 4px 34px; }
+#view-guitar .gt-path-stage:first-child { padding-top: 0; }
+#view-guitar .gt-path-item button { display: grid; grid-template-columns: 28px 1fr; gap: 6px; align-items: center; width: 100%; text-align: left; padding: 5px 6px 5px 0; background: none; border: 0; border-radius: 4px; cursor: pointer; color: var(--bone-2); font-size: 14px; }
+#view-guitar .gt-path-item button:hover { color: var(--bone); background: rgba(255, 240, 220, .04); }
+#view-guitar .gt-path-n { position: relative; z-index: 1; width: 22px; height: 22px; margin-left: 3px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--wood); border: 1px solid var(--line-2); color: var(--bone-3); font-variant-numeric: tabular-nums; }
+#view-guitar .gt-path-item.done .gt-path-n { background: var(--sage); border-color: var(--sage); color: #1d2a16; }
+#view-guitar .gt-path-item.done button { color: var(--bone-3); }
+#view-guitar .gt-path-item.now .gt-path-n { background: radial-gradient(circle at 35% 30%, #fff, var(--pearl) 45%, #a9bcb6); border-color: var(--pearl); color: #1f1410; box-shadow: 0 0 0 4px rgba(227, 236, 232, .1); }
+#view-guitar .gt-path-item.now button { color: var(--bone); }
+#view-guitar .gt-path-item.open button { background: rgba(255, 240, 220, .06); }
+
+/* ---------- chord pictures ---------- */
+#view-guitar .gt-chordrow { display: flex; flex-wrap: wrap; gap: 14px 18px; margin: 14px 0; }
+#view-guitar .gt-chord { margin: 0; display: grid; justify-items: center; gap: 2px; }
+#view-guitar .gt-chord figcaption { font: 400 16px/1 var(--serif); color: var(--bone); }
+#view-guitar .gt-cd { width: 86px; height: auto; }
+#view-guitar .gt-chord.small .gt-cd { width: 64px; }
+#view-guitar .gt-chord.small figcaption { font-size: 14px; }
+#view-guitar .gt-cd-fret { stroke: var(--nickel); stroke-width: 1; opacity: .7; }
+#view-guitar .gt-cd-str { stroke: var(--bone-2); opacity: .85; }
+#view-guitar .gt-cd-nut { fill: #efe4cf; }
+#view-guitar .gt-cd-dot { fill: var(--amber); }
+#view-guitar .gt-cd-open { fill: none; stroke: var(--bone-2); stroke-width: 1.2; }
+#view-guitar .gt-cd-mark { fill: var(--bone-3); font: 10px var(--ui); }
+#view-guitar .gt-cd-base { fill: var(--bone-3); font: 9px var(--ui); }
+
+/* ---------- neck map ---------- */
+#view-guitar .gt-neckwrap { overflow-x: auto; margin: 12px 0; }
+#view-guitar .gt-neck { width: 100%; min-width: 620px; height: auto; display: block; }
+#view-guitar .gt-neck-wood { fill: #2b1a12; stroke: rgba(0, 0, 0, .4); }
+#view-guitar .gt-neck-fret { stroke: #b9b2a6; stroke-width: 2; opacity: .55; }
+#view-guitar .gt-neck-nut { stroke: #efe4cf; stroke-width: 5; }
+#view-guitar .gt-neck-inlay { fill: var(--pearl); opacity: .22; }
+#view-guitar .gt-neck-str { stroke: #cfc6b6; opacity: .55; }
+#view-guitar .gt-neck-label, #view-guitar .gt-neck-num { fill: var(--bone-3); font: 11px var(--ui); }
+#view-guitar .gt-neck-note circle { fill: #2b1a12; stroke: var(--bone-2); stroke-width: 1.2; }
+#view-guitar .gt-neck-note text { fill: var(--bone); font: 600 8.5px var(--ui); }
+#view-guitar .gt-neck-note.root circle { fill: var(--amber); stroke: var(--amber); }
+#view-guitar .gt-neck-note.root text { fill: #23160c; }
+
+/* ---------- Songs ---------- */
+#view-guitar .gt-songs { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 36px; height: 100%; min-height: 0; }
+#view-guitar .gt-pane[data-pane=songs] { overflow: hidden; padding-bottom: 0; }
+#view-guitar .gt-songlist { overflow: auto; padding: 0 8px 40px 0; min-height: 0; }
+#view-guitar .gt-songlist ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+#view-guitar .gt-songitem { display: grid; grid-template-columns: 1fr auto; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-left: 2px solid transparent; background: none; cursor: pointer; border-radius: 0 4px 4px 0; }
+#view-guitar .gt-songitem:hover { background: rgba(255, 240, 220, .04); }
+#view-guitar .gt-songitem.on { border-left-color: var(--amber); background: rgba(231, 169, 63, .07); }
+#view-guitar .gt-songitem-t { font: 400 16px/1.3 var(--serif); color: var(--bone); }
+#view-guitar .gt-songitem-a { grid-column: 1; font-size: 12.5px; color: var(--bone-3); }
+#view-guitar .gt-songitem .gt-badge { grid-row: 1 / 3; grid-column: 2; align-self: center; }
+#view-guitar .gt-songview { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+#view-guitar .gt-sheet-by { color: var(--bone-3); margin: -4px 0 14px; }
+#view-guitar .gt-sheet-ctl { padding: 14px 16px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10, 6, 4, .3); max-width: 820px; }
+#view-guitar .gt-acc-wrap { display: grid; gap: 6px; }
+#view-guitar .gt-acc-ends { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--bone-3); }
+#view-guitar .gt-acc-ends span:nth-child(2) { color: var(--bone-2); }
+#view-guitar .gt-acc-out { margin: 8px 0 0; color: var(--bone-2); font-size: 14px; }
+#view-guitar .gt-acc-name { font: 400 16px var(--serif); color: var(--bone); }
+#view-guitar .gt-capo { display: block; margin-top: 4px; color: var(--bone-3); }
+#view-guitar .gt-capo.on { color: var(--amber-2); }
+/* a slider that looks like a string with a fret marker riding on it */
+#view-guitar input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; cursor: pointer; }
+#view-guitar input[type=range]::-webkit-slider-runnable-track { height: 3px; background: linear-gradient(#e2dbcf, #8f877b); border-radius: 2px; box-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+#view-guitar input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7.5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3d6, var(--amber) 55%, #9c6c22); box-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+#view-guitar input[type=range]::-moz-range-track { height: 3px; background: #b9b2a6; }
+#view-guitar input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--amber); }
+#view-guitar .gt-sheet-tools { margin: 12px 0 4px; }
+#view-guitar .gt-sheet-chords { padding: 4px 0 14px; border-bottom: 1px solid var(--line); margin-bottom: 0; }
+#view-guitar .gt-sheet-scroll { flex: 1 1 auto; min-height: 120px; overflow: auto; padding: 18px 0 80px; }
+#view-guitar .gt-sheet { font-family: var(--mono); line-height: 1.45; white-space: pre; color: var(--bone); tab-size: 4; }
+#view-guitar .gt-sl { min-height: 1.45em; }
+#view-guitar .gt-blank { height: .9em; min-height: 0; }
+#view-guitar .gt-sec { font: italic 400 1.05em/1.3 var(--serif); color: var(--bone-3); margin: .9em 0 .25em; white-space: normal; }
+#view-guitar .gt-chl { color: var(--amber-2); font-weight: 600; }
+#view-guitar .gt-chx { color: var(--bone-3); font-weight: 400; }
+#view-guitar .gt-ch.changed { text-decoration: underline dotted rgba(243, 197, 111, .55); text-underline-offset: 4px; }
+#view-guitar .gt-lyr { color: var(--bone); }
+#view-guitar .gt-tabl { color: var(--bone-2); }
+#view-guitar .gt-txt { color: var(--bone-2); white-space: pre-wrap; }
+
+/* ---------- Find tabs ---------- */
+#view-guitar .gt-find { max-width: 900px; }
+#view-guitar .gt-findbar { display: flex; gap: 10px; margin: 4px 0 22px; }
+#view-guitar .gt-search { flex: 1; font-size: 18px; padding: 12px 16px; min-height: 50px; }
+#view-guitar .gt-findbar .gt-btn { min-height: 50px; padding: 0 26px; font-size: 15px; }
+#view-guitar .gt-reslist { list-style: none; margin: 0 0 10px; padding: 0; border-top: 1px solid var(--line); }
+#view-guitar .gt-res { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 4px 18px; align-items: baseline; width: 100%; text-align: left; padding: 11px 8px; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; text-decoration: none; }
+#view-guitar .gt-res:hover { background: rgba(255, 240, 220, .04); }
+#view-guitar .gt-res-t { font: 400 16.5px/1.3 var(--serif); color: var(--bone); }
+#view-guitar .gt-res-a { color: var(--bone-2); }
+#view-guitar .gt-res-m { font-size: 12.5px; color: var(--bone-3); text-align: right; }
+#view-guitar .gt-pastebox { margin: 26px 0 10px; border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+#view-guitar .gt-pastebox summary { cursor: pointer; font: 400 17px var(--serif); color: var(--bone); }
+#view-guitar .gt-paste-in { margin-top: 12px; }
+#view-guitar .gt-paste { width: 100%; font-family: var(--mono); font-size: 13.5px; resize: vertical; }
+#view-guitar .gt-find-web { margin-top: 14px; }
+
+/* ---------- Practice ---------- */
+#view-guitar .gt-practice { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; max-width: 1100px; }
+#view-guitar .gt-tools { display: grid; gap: 4px; align-content: start; }
+#view-guitar .gt-tool { display: grid; text-align: left; padding: 10px 12px; border: 0; border-left: 2px solid transparent; background: none; cursor: pointer; border-radius: 0 4px 4px 0; }
+#view-guitar .gt-tool:hover { background: rgba(255, 240, 220, .04); }
+#view-guitar .gt-tool.on { border-left-color: var(--amber); background: rgba(231, 169, 63, .07); }
+#view-guitar .gt-tool-n { font: 400 16.5px var(--serif); color: var(--bone); }
+#view-guitar .gt-tool-s { font-size: 12.5px; color: var(--bone-3); }
+#view-guitar .gt-bpmbox { max-width: 420px; margin: 10px 0 16px; }
+#view-guitar .gt-bpmrow { display: flex; align-items: baseline; gap: 10px; }
+#view-guitar .gt-bpm { font: 400 72px/1 var(--serif); font-variant-numeric: lining-nums tabular-nums; min-width: 2.2ch; text-align: right; color: var(--bone); }
+#view-guitar .gt-bpm-unit { color: var(--bone-3); margin-right: 8px; }
+#view-guitar .gt-bpmrow .gt-btn { font-size: 22px; min-width: 40px; justify-content: center; }
+#view-guitar .gt-beats { display: flex; gap: 14px; margin: 22px 0; }
+#view-guitar .gt-beats span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-2); transition: background-color 60ms, box-shadow 60ms; }
+#view-guitar .gt-beats span.one { border-color: var(--bone-3); }
+#view-guitar .gt-beats span.lit { background: radial-gradient(circle at 35% 30%, #fff, var(--pearl) 45%, #a9bcb6); border-color: var(--pearl); box-shadow: 0 0 12px rgba(227, 236, 232, .3); }
+#view-guitar .gt-beats span.one.lit { background: var(--amber); border-color: var(--amber); box-shadow: 0 0 12px rgba(231, 169, 63, .4); }
+#view-guitar .gt-pair { font-family: var(--serif); color: var(--bone-3); }
+#view-guitar .gt-changes { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 22px; margin-top: 10px; max-width: 760px; }
+#view-guitar .gt-changes-pad { display: grid; place-items: center; align-content: center; gap: 6px; min-height: 200px; border: 1px solid var(--line-2); border-radius: 10px; background: rgba(10, 6, 4, .3); cursor: pointer; }
+#view-guitar .gt-changes-pad:not(:disabled):active { background: rgba(231, 169, 63, .1); }
+#view-guitar .gt-changes-pad:disabled { cursor: default; }
+#view-guitar .gt-changes-n { font: 400 88px/1 var(--serif); font-variant-numeric: lining-nums tabular-nums; color: var(--bone); }
+#view-guitar .gt-changes-side { display: grid; align-content: start; gap: 12px; }
+#view-guitar .gt-changes-clock { font: 400 44px/1 var(--serif); color: var(--amber-2); font-variant-numeric: tabular-nums; }
+#view-guitar .gt-patterns { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 8px 0 20px; max-width: 820px; }
+#view-guitar .gt-pat { display: grid; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+#view-guitar .gt-pat.on { border-color: var(--amber); background: rgba(231, 169, 63, .07); }
+#view-guitar .gt-pat-n { font: 400 16px var(--serif); color: var(--bone); }
+#view-guitar .gt-strum { display: flex; gap: 6px; margin: 6px 0 18px; }
+#view-guitar .gt-slot { width: 58px; display: grid; justify-items: center; gap: 4px; padding: 10px 0 8px; border-radius: 6px; border: 1px solid var(--line); background: rgba(10, 6, 4, .3); transition: background-color 60ms, border-color 60ms; }
+#view-guitar .gt-slot-arrow { font: 400 30px/1 var(--serif); color: var(--bone); }
+#view-guitar .gt-slot.soft .gt-slot-arrow { opacity: .55; font-size: 24px; }
+#view-guitar .gt-slot.rest .gt-slot-arrow { color: var(--bone-3); }
+#view-guitar .gt-slot-count { font-size: 12.5px; color: var(--bone-3); }
+#view-guitar .gt-slot.lit { border-color: var(--amber); background: rgba(231, 169, 63, .14); }
+
+/* ---------- Tuner ---------- */
+#view-guitar .gt-tuner { max-width: 1000px; margin: 0 auto; }
+#view-guitar .gt-tuner-stage { border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), 0 0 0 2px rgba(255, 230, 200, .05), 0 22px 50px -20px rgba(0, 0, 0, .9); }
+#view-guitar .gt-tuner-cv { display: block; width: 100%; }
+#view-guitar .gt-strings { display: grid; grid-template-columns: 70px repeat(6, 1fr); gap: 6px; margin: 16px 0 6px; }
+#view-guitar .gt-string { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 6px; background: rgba(10, 6, 4, .3); cursor: pointer; position: relative; overflow: hidden; }
+#view-guitar .gt-string:hover { border-color: var(--nickel); }
+#view-guitar .gt-string-line { width: 100%; background: linear-gradient(#efe9df, #8e877c); border-radius: 2px; opacity: .65; }
+#view-guitar .gt-string-n { font: 400 21px/1 var(--serif); color: var(--bone); }
+#view-guitar .gt-string-o { position: absolute; right: 7px; bottom: 5px; font-size: 10.5px; color: var(--bone-3); }
+#view-guitar .gt-string.on { border-color: var(--amber); }
+#view-guitar .gt-string.hear .gt-string-line { opacity: 1; background: linear-gradient(#fff2d4, var(--amber)); }
+#view-guitar .gt-tuner-ctl select { max-width: 320px; }
+#view-guitar .gt-a4wrap { display: inline-flex; align-items: center; gap: 6px; color: var(--bone-3); font-size: 14px; }
+#view-guitar .gt-a4 { width: 76px; }
+#view-guitar .gt-tuner-status { color: var(--bone-3); margin: 4px 0; }
+#view-guitar .gt-tuner-status.err { color: var(--ox); }
+
+/* ---------- Backing tracks ---------- */
+#view-guitar .gt-backing { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 40px; max-width: 1240px; }
+#view-guitar .gt-bt-pick { display: grid; gap: 12px; margin: 6px 0 24px; }
+#view-guitar .gt-bt-row { display: grid; grid-template-columns: 62px 1fr; gap: 10px; align-items: start; }
+#view-guitar .gt-bt-row > .gt-seg { grid-column: 2; justify-self: start; }
+#view-guitar .gt-bt-l { color: var(--bone-3); font-size: 13.5px; padding-top: 7px; }
+#view-guitar .gt-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+#view-guitar .gt-chip { padding: 5px 11px; min-height: 32px; border: 1px solid var(--line); border-radius: 16px; background: none; cursor: pointer; color: var(--bone-2); font-size: 13.5px; }
+#view-guitar .gt-chip:hover { border-color: var(--nickel); color: var(--bone); }
+#view-guitar .gt-chip.on { border-color: var(--amber); background: var(--amber); color: #23160c; }
+#view-guitar .gt-chip[title] { border-style: dashed; }
+#view-guitar .gt-chip.on[title] { border-style: solid; }
+#view-guitar .gt-bt-result { padding-top: 18px; border-top: 1px solid var(--line); }
+#view-guitar .gt-bt-title { font: 400 clamp(22px, 2.2vw, 30px)/1.2 var(--serif); margin: 0 0 6px; }
+#view-guitar .gt-bt-picks ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+#view-guitar .gt-pick { display: grid; width: 100%; text-align: left; padding: 9px 10px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+#view-guitar .gt-pick:hover { background: rgba(255, 240, 220, .05); }
+#view-guitar .gt-pick-t { font: 400 15.5px var(--serif); color: var(--bone); }
+#view-guitar .gt-pick-f { font-size: 13px; color: var(--sage); }
+#view-guitar .gt-pick .gt-small { margin: 2px 0 0; }
+
+/* ---------- Goals ---------- */
+#view-guitar .gt-goals { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 44px; max-width: 1200px; }
+#view-guitar .gt-goal-text { font-size: clamp(30px, 3.2vw, 44px); max-width: 22ch; }
+#view-guitar .gt-goal-line { display: flex; gap: 4px; margin: 16px 0 24px; max-width: 560px; }
+#view-guitar .gt-goal-line span { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 235, 210, .1); }
+#view-guitar .gt-goal-line span.done { background: var(--sage); }
+#view-guitar .gt-miles { list-style: none; margin: 0; padding: 0; counter-reset: m; display: grid; gap: 2px; max-width: 640px; }
+#view-guitar .gt-miles li { counter-increment: m; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+#view-guitar .gt-miles label { display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; flex: 1; }
+#view-guitar .gt-miles label::before { content: counter(m); font: 400 15px var(--serif); color: var(--bone-3); width: 18px; text-align: right; }
+#view-guitar .gt-miles input { accent-color: var(--sage); width: 17px; height: 17px; }
+#view-guitar .gt-miles li.done span { color: var(--bone-3); text-decoration: line-through; text-decoration-color: rgba(156, 194, 138, .6); }
+#view-guitar .gt-cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 13px); grid-auto-columns: 13px; gap: 3px; margin: 4px 0 6px; }
+#view-guitar .gt-cal span, #view-guitar .gt-cal-key i { border-radius: 2px; background: rgba(255, 235, 210, .06); }
+#view-guitar .gt-cal .l1, #view-guitar .gt-cal-key .l1 { background: rgba(156, 194, 138, .28); }
+#view-guitar .gt-cal .l2, #view-guitar .gt-cal-key .l2 { background: rgba(156, 194, 138, .5); }
+#view-guitar .gt-cal .l3, #view-guitar .gt-cal-key .l3 { background: rgba(156, 194, 138, .75); }
+#view-guitar .gt-cal .l4, #view-guitar .gt-cal-key .l4 { background: #b9dca6; }
+#view-guitar .gt-cal-key { display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--bone-3); }
+#view-guitar .gt-cal-key i { width: 11px; height: 11px; display: inline-block; }
+#view-guitar .gt-cal-key span:first-child { margin-right: 4px; }
+#view-guitar .gt-cal-key span:last-child { margin-left: 4px; }
+#view-guitar .gt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 18px; margin: 0 0 18px; padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10, 6, 4, .28); }
+#view-guitar .gt-stats dt { font-size: 12.5px; color: var(--bone-3); }
+#view-guitar .gt-stats dd { margin: 2px 0 0; font: 400 20px/1.2 var(--serif); }
+#view-guitar .gt-answers { display: grid; gap: 2px; margin: 0; font-size: 14px; }
+#view-guitar .gt-answers dt { color: var(--bone-3); font-size: 12.5px; margin-top: 8px; }
+#view-guitar .gt-answers dd { margin: 0; color: var(--bone-2); }
+
+/* ---------- narrow pages (the page's own width, not the window's: the app has a side menu) ---------- */
+@container (max-width: 1180px) {
+  #view-guitar .gt-head { flex-wrap: wrap; padding-top: 8px; }
+  #view-guitar .gt-nav { order: 3; flex-basis: 100%; }
+  #view-guitar .gt-brand { flex: 1; }
+}
+@container (max-width: 980px) {
+  #view-guitar .gt-today, #view-guitar .gt-backing, #view-guitar .gt-goals { grid-template-columns: 1fr; }
+  #view-guitar .gt-path { position: static; }
+  #view-guitar .gt-practice { grid-template-columns: 1fr; gap: 16px; }
+  #view-guitar .gt-tools { grid-auto-flow: column; overflow-x: auto; }
+  #view-guitar .gt-songs { grid-template-columns: 1fr; height: auto; }
+  #view-guitar .gt-pane[data-pane=songs] { overflow: auto; }
+  #view-guitar .gt-songlist { max-height: 220px; }
+  #view-guitar .gt-changes { grid-template-columns: 1fr; }
+  #view-guitar .gt-strings { grid-template-columns: repeat(7, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #view-guitar .gt-live-dot { animation: none; }
+  #view-guitar * { transition: none !important; }
+}

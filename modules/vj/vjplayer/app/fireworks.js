@@ -117,7 +117,7 @@
       st.lastBeat = B.count;
       if (st.boom) { st.boom = 0; trigger(st, now, false); }
       if (fire) trigger(st, now, false);
-      // (Ashton 2026-11-11) no auto-beat: when the decks are silent no rockets go up on their own; fireworks follow only real audio
+      // (the maker 2026-11-11) no auto-beat: when the decks are silent no rockets go up on their own; fireworks follow only real audio
       if (A.section && A.section !== st.lastSection) { if (A.section === 'drop' && st.lastSection) { st.finale = 1; } st.lastSection = A.section; }
       if (st.finale) { st.finale = 0; trigger(st, now, true); for (let i = 0; i < 3; i++) setTimeout(() => { try { trigger(st, performance.now(), true); } catch (e) {} }, 220 * (i + 1)); }
       // ---- rockets

@@ -32,7 +32,7 @@ static class RbWriter
         foreach (var ext in new[] { "", "-wal", "-shm" })
             if (File.Exists(db + ext)) File.Copy(db + ext, Path.Combine(backupDir, "master.db" + ext), true);
 
-        SQLitePCL.Batteries_V2.Init();
+        RbSql.Init();
         var done = new JsonArray();
         using (var c = new SqliteConnection($"Data Source={db};Pooling=False"))
         {

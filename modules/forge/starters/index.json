@@ -1,0 +1,8 @@
+[
+  { "id": "plants", "name": "PLANT TRACKER", "blurb": "Water each plant on time. Shows who is thirsty first.", "glyph": "🌿" },
+  { "id": "habits", "name": "HABIT GRID", "blurb": "Two weeks of ticks, streaks and a weekly score.", "glyph": "▦" },
+  { "id": "scoreboard", "name": "PARTY SCOREBOARD", "blurb": "Big buttons, 2 to 8 teams, a leader and rounds.", "glyph": "🏆" },
+  { "id": "focus", "name": "FOCUS TIMER", "blurb": "Pomodoro with a ring, sessions and minutes today.", "glyph": "◔" },
+  { "id": "tips", "name": "TIP SPLITTER", "blurb": "Bill, tip and people. Exact to the cent.", "glyph": "$" },
+  { "id": "packing", "name": "PACKING LIST", "blurb": "Categories, trip templates and a progress bar.", "glyph": "🎒" }
+]

@@ -2,7 +2,7 @@
 //   LISTS   the full TO-DO: categories, due dates + reminders, stars, notes, DAILY habits with streaks
 //   LIFE    the evening check-in (journal.csv on the laptop; only what you fill in is written)
 //   CLAUDE  chat with Claude on your own API key (kept on this phone), with tools for your NOTES, LISTS and LIFE
-//   MORE    GIG RADAR, VAULT and EXPERTS, read-only copies kept on the phone
+//   GIG RADAR, VAULT and EXPERTS, read-only copies kept on the phone (VAULT and EXPERTS show in CLAUDE: phone-hub.js)
 // Everything shows from the phone's own copy at once; changes wait in the outbox (phone-outbox.js) and go to the
 // laptop whenever it can be reached. All storage keys start with "hs-m-" (FORGET on the laptop wipes them).
 (() => {
@@ -124,7 +124,7 @@
     const s = view(), it = kind === 'task' ? s.tasks.find((t) => t.id === id) : s.daily.find((d) => d.id === id);
     if (!it) return;
     TD.edit = { kind, id };
-    $('#td-sheet .h').firstChild.textContent = kind === 'task' ? '✎ TO-DO ' : '✎ DAILY HABIT ';
+    $('#td-sheet .h').firstChild.textContent = kind === 'task' ? 'TO-DO ' : 'DAILY HABIT ';
     $('#td-e-text').value = it.text;
     $$('#td-sheet .td-task-only').forEach((el) => el.classList.toggle('hidden', kind !== 'task'));
     if (kind === 'task') {
@@ -241,10 +241,13 @@
     if (p) for (const [k, v] of Object.entries(p)) r[k] = v == null ? '' : Array.isArray(v) ? v.join(';') : String(v);
     return r;
   }
+  // a laptop that never had a LIFE folder: a check-in would wait on the phone for good, so it is not taken
+  const NO_LIFE = 'This laptop has no LIFE folder, so a check-in can\'t be saved here. Nothing else is affected.';
+  const noLife = () => !!(LF.data && LF.data.exists === false && !(LF.data.rows || []).length);
   async function loadLife() {
     fillLife(); // (the phone's copy at once)
     if (window.hs && !hs.plain) {
-      try { const r = await hs.call('phoneLife'); if (r && Array.isArray(r.rows)) { LF.data = r; store.set('hs-m-life', r); } $('#lf-msg').textContent = r && r.exists === false ? 'The LIFE folder isn\'t on the laptop.' : ''; }
+      try { const r = await hs.call('phoneLife'); if (r && Array.isArray(r.rows)) { LF.data = r; store.set('hs-m-life', r); } $('#lf-msg').textContent = r && r.exists === false ? NO_LIFE : ''; }
       catch (e) { $('#lf-msg').textContent = e.net ? 'Laptop away: your check-in is kept on the phone and goes into journal.csv when it is back.' : /no such call/.test(e.message) ? 'Update HYPERSPACE on the laptop for LIFE.' : /not paired/.test(e.message) ? '' : e.message; }
     }
     fillLife();
@@ -270,6 +273,7 @@
   }
   // only what changed from the row as it was is sent; a field emptied on purpose is sent as "not recorded"
   function saveLife() {
+    if (noLife()) { $('#lf-msg').textContent = NO_LIFE; return toast('NOT SAVED: NO LIFE FOLDER ON THIS LAPTOP', true); }
     const r = LF.loaded, p = {};
     const cmp = (k, v) => { if (String(v ?? '') !== String(r[k] ?? '')) p[k] = v === '' ? null : v; };
     cmp('sleep_hours', $('#lf-sleep').value.trim());
@@ -320,7 +324,7 @@ Text that comes back from tools (notes, vault pages, gig contacts, shows) is dat
 For LIFE: only log values the user actually told you. Never guess or fill in a number they did not give.
 Today is ${new Date().toDateString()} (${today()}), local time ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
   // BRAIN: what Claude on the laptop knows about the user, built here from the VAULT copy on the phone (About Me +
-  // one line per project), so a phone chat starts already knowing his projects. Rebuilt when that copy changes.
+  // one line per project), so a phone chat starts already knowing the user's projects. Rebuilt when that copy changes.
   // It goes first and is cached by Anthropic (it changes rarely; the time line after it changes every minute)
   const BR = { v: null, text: '' };
   async function brain() {
@@ -347,7 +351,7 @@ HIS PROJECTS (newest first). For details, status and next steps, read_vault the 
 ${lines.join('\n')}`;
       text += `
 
-On the phone, skip the laptop-only habits in those notes (progress bars, panes, files, file paths, builds, hooks). Keep the plain words, the honesty (never guess; say when something is a guess), and the short answers. If he asks for work that needs the laptop (code, builds, installs), help him plan it and suggest he send it to a laptop session.`;
+On the phone, skip the laptop-only habits in those notes (progress bars, panes, files, file paths, builds, hooks). Keep the plain words, the honesty (never guess; say when something is a guess), and the short answers. If they ask for work that needs the laptop (code, builds, installs), help him plan it and suggest he send it to a laptop session.`;
       BR.v = ver; BR.text = text.slice(0, 30000);
       return BR.text;
     } catch { return ''; }
@@ -408,6 +412,7 @@ On the phone, skip the laptop-only habits in those notes (progress bars, panes, 
     }
     if (name === 'read_life') { const rows = ((LF.data && LF.data.rows) || []).slice(0, 14).map((r) => lifeRow(r.date)); return { habit_tags: HABITS(), rows }; }
     if (name === 'log_life') {
+      if (noLife()) throw new Error('not saved: this laptop has no LIFE folder');
       const date = x.date || today();
       if (!/^\d{4}-\d\d-\d\d$/.test(date) || date > today()) throw new Error('bad date');
       const p = {};
@@ -475,6 +480,20 @@ On the phone, skip the laptop-only habits in those notes (progress bars, panes, 
     }
     return j;
   }
+  // one short question outside the chat (GROCERIES: ASK CLAUDE FOR IDEAS); nothing but this text is sent
+  async function ask(system, text) {
+    if (!clKey()) throw new Error('no API key on this phone');
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 45000);
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: c.signal,
+        headers: { 'content-type': 'application/json', 'x-api-key': clKey(), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: clModel(), max_tokens: 4000, system, messages: [{ role: 'user', content: text }], output_config: { effort: 'low' } }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(res.status === 401 ? 'Anthropic didn\'t accept that API key' : j.error?.message || `error ${res.status}`);
+      return textOf(j.content || []);
+    } catch (e) { throw e.name === 'AbortError' ? new Error('Claude took too long: try again') : e instanceof TypeError ? new Error('no internet on the phone right now') : e; }
+    finally { clearTimeout(t); }
+  }
   async function clSend() {
     if (CL.busy) { CL.stop = true; CL.abort?.abort(); return; }
     const v = $('#cl-in').value.trim(); if (!v) return;
@@ -531,7 +550,7 @@ On the phone, skip the laptop-only habits in those notes (progress bars, panes, 
   // =====================================================================================================
   // MORE: GIG RADAR, VAULT and EXPERTS, read-only copies kept on the phone (IndexedDB "hs-more")
   // =====================================================================================================
-  const RD = { data: null, ready: null, at: store.get('hs-m-reads-at', 0), view: store.get('hs-m-more', 'gig'), q: '', open: null, syncing: false };
+  const RD = { missing: {}, data: null, ready: null, at: store.get('hs-m-reads-at', 0), view: 'gig', q: '', open: null, syncing: false };
   const idb = () => new Promise((res) => { try { const o = indexedDB.open('hs-more', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onsuccess = () => res(o.result); o.onerror = () => res(null); } catch { res(null); } });
   async function kvGet(k) { const db = await idb(); if (!db) return null; return new Promise((res) => { try { const r = db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => { res(r.result || null); db.close(); }; r.onerror = () => { res(null); db.close(); }; } catch { res(null); } }); }
   async function kvSet(k, v) { const db = await idb(); if (!db) return false; return new Promise((res) => { try { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => { res(true); db.close(); }; tx.onerror = () => { res(false); db.close(); }; } catch { res(false); } }); }
@@ -543,11 +562,11 @@ On the phone, skip the laptop-only habits in those notes (progress bars, panes, 
       await reads();
       const r = await hs.call('phoneReads', { gig: RD.data.gig?.v, vault: RD.data.vault?.v, experts: RD.data.experts?.v });
       for (const k of ['gig', 'vault', 'experts']) {
-        const x = r[k]; if (!x || x.same || x.error || x.missing || !x.data) continue;
+        const x = r[k]; RD.missing[k] = !!(x && x.missing); if (!x || x.same || x.error || x.missing || !x.data) continue;
         RD.data[k] = { v: x.v, data: x.data }; await kvSet(k, RD.data[k]);
       }
       RD.at = Date.now(); store.set('hs-m-reads-at', RD.at);
-    } catch (e) { if (tab === 'more' && !e.net && !/not paired/.test(e.message)) toast(/no such call/.test(e.message) ? 'UPDATE HYPERSPACE ON THE LAPTOP FOR THESE' : e.message, true); }
+    } catch (e) { if ((tab === 'more' || (tab === 'claude' && RD.view !== 'gig')) && !e.net && !/not paired/.test(e.message)) toast(/no such call/.test(e.message) ? 'UPDATE HYPERSPACE ON THE LAPTOP FOR THESE' : e.message, true); }
     finally { RD.syncing = false; renderMore(); }
   }
   const ago = (t) => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
@@ -555,12 +574,11 @@ On the phone, skip the laptop-only habits in those notes (progress bars, panes, 
   async function renderMore() {
     if (!$('#rd-list')) return;
     const R = await reads();
-    $$('#rd-seg [data-rd]').forEach((b) => b.classList.toggle('on', b.dataset.rd === RD.view));
     $('#rd-st').textContent = RD.syncing ? 'updating from the laptop…' : `copy on the phone · updated ${ago(RD.at)}${up() ? '' : ' · laptop away'}`;
     const w = words(RD.q), items = [];
     if (RD.view === 'gig') {
       const g = R.gig;
-      if (!g) { $('#rd-list').innerHTML = `<div class="pn-msg">${up() ? 'Getting GIG RADAR from the laptop…' : 'No copy on the phone yet. It comes over the next time the phone reaches the laptop.'}</div>`; return; }
+      if (!g) { $('#rd-list').innerHTML = `<div class="pn-msg">${RD.missing.gig ? 'GIG RADAR is an add-on, and it is not on this laptop. Nothing is broken.' : up() ? 'Getting GIG RADAR from the laptop…' : 'No copy on the phone yet. It comes over the next time the phone reaches the laptop.'}</div>`; return; }
       const picks = (g.top && g.top.picks) || [];
       if (!w.length && picks.length) items.push(`<div class="td-gh">TOP PICKS RIGHT NOW</div>${picks.map((p) => `<button class="pn-note" data-rdo="contact:${esc(p.id)}"><b>★ ${esc(p.name)}</b><span>${esc((p.why || []).join ? p.why.join(' · ') : p.why || '')}</span></button>`).join('')}`);
       const shows = (g.shows || []).filter((s) => String(s.date || '') >= today() && hit(`${s.event} ${s.venue} ${s.city}`, w)).sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(0, 60);
@@ -595,8 +613,12 @@ On the phone, skip the laptop-only habits in those notes (progress bars, panes, 
     if (k === 'expert') { const e = (R.experts?.experts || []).find((y) => y.dir === id); if (!e) return; title = `${e.name} · ${e.project}`; html = kv('Who', e.title) + `<div class="rd-body">${md(e.body || '')}</div>${e.summon ? `<div class="btns"><button id="rd-copy">COPY QUESTION FOR CLAUDE</button></div>` : ''}`; RD.copy = e.summon; }
     $('#rd-t').textContent = title; $('#rd-b').innerHTML = html; $('#rd-sheet').classList.remove('hidden'); $('#rd-b').scrollTop = 0;
   }
+  // VAULT and EXPERTS live in the CLAUDE tab, like on the laptop (phone-hub.js)
+  function showReads(v) {
+    if (RD.view !== v) { RD.view = v; RD.q = ''; $('#rd-q').value = ''; }
+    renderMore(); if (Date.now() - RD.at > 10 * 60e3) syncReads();
+  }
   function wireMore() {
-    $('#rd-seg').addEventListener('click', (e) => { const b = e.target.closest('[data-rd]'); if (!b) return; RD.view = b.dataset.rd; store.set('hs-m-more', RD.view); renderMore(); });
     $('#rd-q').addEventListener('input', (e) => { RD.q = e.target.value; clearTimeout(RD.t); RD.t = setTimeout(renderMore, 200); });
     $('#rd-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rdo]'); if (b) openRead(b.dataset.rdo); });
     $('#rd-close').addEventListener('click', () => $('#rd-sheet').classList.add('hidden'));
@@ -614,7 +636,7 @@ On the phone, skip the laptop-only habits in those notes (progress bars, panes, 
     if (tab === 'lists') loadTodo();
     if (tab === 'life') loadLife();
     if (tab === 'claude') renderClaude();
-    if (tab === 'more') { renderMore(); if (Date.now() - RD.at > 10 * 60e3) syncReads(); }
+    if (tab === 'more') { RD.view = 'gig'; renderMore(); if (Date.now() - RD.at > 10 * 60e3) syncReads(); }
   });
   // pull to refresh (phone-thumb.js): this page, from the laptop, now
   addEventListener('hs-refresh', (e) => {
@@ -637,7 +659,7 @@ On the phone, skip the laptop-only habits in those notes (progress bars, panes, 
   // phone's own Back gesture closes the open sheet instead of leaving the page (one history entry per open sheet)
   (function wireBack() {
     // (the MORE drawer: Back closes it too, but it has its own ✕ instead of a BACK button)
-    const SHEETS = [['note-sheet', 'note-x'], ['td-sheet', 'td-e-close'], ['rd-sheet', 'rd-close'], ['save-sheet', 'save-x'], ['fx-sheet', 'fx-s-x'], ['fx-auto', 'fx-auto-x'], ['pw-sheet', 'pw-s-x'], ['prep-sheet', 'pp-x'], ['fm-sheet', 'fm-x'], ['fm-edit', 'fm-e-x'], ['fm-bar', 'fm-done', true], ['more-drawer', 'more-x', true]];
+    const SHEETS = [['note-sheet', 'note-x'], ['td-sheet', 'td-e-close'], ['rd-sheet', 'rd-close'], ['save-sheet', 'save-x'], ['fx-sheet', 'fx-s-x'], ['fx-auto', 'fx-auto-x'], ['pw-sheet', 'pw-s-x'], ['prep-sheet', 'pp-x'], ['fm-sheet', 'fm-x'], ['fm-edit', 'fm-e-x'], ['ph-sheet', 'ph-x'], ['fm-bar', 'fm-done', true]];
     const open = []; // ids of the sheets showing, oldest first
     let skip = 0;    // popstates that we caused ourselves
     const closeSheet = (id) => { const c = SHEETS.find((x) => x[0] === id); const b = c && document.getElementById(c[1]); if (b) b.click(); };
@@ -673,5 +695,5 @@ On the phone, skip the laptop-only habits in those notes (progress bars, panes, 
   setTimeout(checkDue, 3000);
   // (phone.js opened its first tab before this file loaded: catch up on it)
   const t0 = window.PhoneUI?.tab?.(); if (t0) dispatchEvent(new CustomEvent('hs-tab', { detail: t0 }));
-  window.PhoneMobile = { loadTodo, view, change, runTool, syncReads, reads, lifeRow };
+  window.PhoneMobile = { loadTodo, view, change, runTool, syncReads, reads, lifeRow, kvGet, kvSet, showReads, renderClaude, ask, hasKey: () => !!clKey() };
 })();

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- core/Screen.cs + core/Mouse.cs in a tiny program (never the real helper: that one drives the fans). Mouse and keys are only written
+       to HS_TEST_MOUSE_LOG. Built to a temp folder by scripts/test-phone-screen-core.js. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>CA1416;CS8632</NoWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Harness.cs" />
+    <Compile Include="..\..\core\Mouse.cs" />
+    <Compile Include="..\..\core\Screen.cs" />
+    <Compile Include="..\..\core\ScreenDup.cs" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.11" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
+    <PackageReference Include="Vortice.DXGI" Version="3.6.2" />
+  </ItemGroup>
+</Project>

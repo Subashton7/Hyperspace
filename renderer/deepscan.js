@@ -1,6 +1,6 @@
-// OPERATIONS > DEEP SCAN (bottom of the page, or its own window on a second screen with ?deep=1).
+// OPERATIONS > DEEP SCAN (bottom of the page, or its own window with ?deep=1: overview tiles, click an area for its detail view).
 // Answers "why is the laptop loud, what is on the graphics card, where did all my RAM go" in plain words, with
-// live animations: heat flowing from the chips through the heat pipes into the spinning fans, the graphics
+// live pictures: an infrared view of the cooling system (heatflow.js), the graphics
 // engines as rings, every block of RAM as a map, every processor thread as a tile, and a log of what changed.
 // Data: telemetry from HyperCore (temps, watts, fan rpm, who drives the fans), perf (per-thread load), the task
 // list (HS.data.procs) and src/deepscan.js (RAM breakdown, graphics engines per app, CPU internals, drives).
@@ -15,46 +15,12 @@
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const call = (n, ...a) => hs.call(n, ...a);
-  const FAN_MAX = 7900;
 
-  // ---------------- plain-words helpers ----------------
-  const GB = 1024 ** 3, MB = 1024 ** 2;
-  const fmtB = (b) => b == null || !isFinite(b) ? '--' : b >= GB ? `${(b / GB).toFixed(b >= 10 * GB ? 1 : 2)} GB` : b >= MB ? `${Math.round(b / MB)} MB` : `${Math.round(b / 1024)} KB`;
-  const fmtRate = (b) => b == null || !isFinite(b) ? '--' : b >= MB ? `${(b / MB).toFixed(1)} MB/s` : b >= 1024 ? `${Math.round(b / 1024)} KB/s` : `${Math.round(b)} B/s`;
-  const fmtN = (n) => n == null || !isFinite(n) ? '--' : Math.round(n).toLocaleString('en-US');
-  const r0 = (n) => n == null || !isFinite(n) ? '--' : Math.round(n);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // ---------------- plain-words helpers + reading -> rows (pure, renderer/deepscan-data.js) ----------------
+  const DD = window.HSDeepData;
+  if (!DD) { console.error('deepscan-data.js missing'); return; }
+  const { GB, MB, fmtB, fmtRate, fmtN, r0, clamp, ENGINE, engName, engType, pretty, what, fanBand, lc, FAN_MAX } = DD;
   const hm = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-  // what the processes actually are (lower-case, no .exe)
-  const KNOWN = {
-    'system': 'Windows itself: the kernel and drivers', 'memory compression': 'Windows squeezing idle RAM so more fits',
-    'dwm': 'draws every window on your screens', 'explorer': 'taskbar, desktop and File Explorer', 'csrss': 'core Windows process (console + windows)',
-    'svchost': 'a bundle of Windows background services', 'msmpeng': 'Windows Defender antivirus scanning files', 'mpdefendercoreservice': 'Windows Defender core service',
-    'searchindexer': 'Windows search indexing your files', 'searchhost': 'the Start menu search box', 'tiworker': 'Windows Update installing something',
-    'trustedinstaller': 'Windows Update / installer service', 'wmiprvse': 'Windows management queries (other apps asking about the hardware)',
-    'runtimebroker': 'permission checker for Store apps', 'audiodg': 'Windows audio engine (effects + mixing)', 'lsass': 'Windows sign-in and security',
-    'compattelrunner': 'Windows telemetry check (Microsoft compatibility scan)', 'sihost': 'Windows shell infrastructure', 'ctfmon': 'keyboard / text input helper',
-    'nvcontainer': 'NVIDIA driver helper', 'nvdisplay.container': 'NVIDIA control panel service', 'nvidia share': 'NVIDIA overlay / ShadowPlay recording',
-    'nvidia web helper': 'NVIDIA app web helper', 'killeranalyticsservice': 'Killer network card analytics (Intel)', 'rtkauduservice64': 'Realtek audio service',
-    'brave': 'Brave browser', 'chrome': 'Chrome browser', 'msedge': 'Edge browser', 'msedgewebview2': 'a web view inside some app', 'firefox': 'Firefox browser',
-    'discord': 'Discord', 'obs64': 'OBS: recording / streaming', 'steam': 'Steam', 'steamwebhelper': 'Steam\'s built-in browser (store, overlay, chat)',
-    'spotify': 'Spotify', 'claude': 'Claude desktop app', 'hyperspace': 'HYPERSPACE', 'hypercore': 'HYPERSPACE\'s hardware helper', 'electron': 'an Electron app (could be HYPERSPACE in dev)',
-    'reliccardinal': 'Age of Empires IV', 'robloxplayerbeta': 'Roblox', 'fortniteclient-win64-shipping': 'Fortnite', 'valorant-win64-shipping': 'VALORANT',
-    'resolume arena': 'Resolume Arena (VJ)', 'avenue': 'Resolume Avenue (VJ)', 'rekordbox': 'rekordbox (DJ)', 'blender': 'Blender', 'ffmpeg': 'FFmpeg video encoding',
-    'code': 'VS Code', 'node': 'Node.js script', 'powershell': 'a PowerShell script (the DEEP SCAN reader is one; it quits 25 s after you scroll away)', 'idle': 'the processor resting',
-  };
-  const ENGINE = {
-    '3d': ['3D', 'drawing games, apps, the desktop and web pages'], 'copy': ['COPY', 'moving data between RAM and the card'],
-    'videodecode': ['VIDEO DECODE', 'playing video (YouTube, Twitch, Netflix) without using the CPU'], 'videoencode': ['VIDEO ENCODE', 'recording or streaming (OBS, Discord, ShadowPlay, phone SHRINK)'],
-    'compute': ['COMPUTE', 'AI, physics and number crunching'], 'videoprocessing': ['VIDEO FX', 'scaling and colour of video'],
-    'legacyoverlay': ['OVERLAY', 'old-style overlays'], 'gdi render': ['GDI', 'old-style Windows drawing'], 'security': ['SECURITY', 'protected video playback'],
-    'vr': ['VR', 'headset output'], 'other': ['OTHER', 'other work'], 'ofa_0': ['OPTICAL FLOW', 'frame generation / motion maths'],
-  };
-  const engName = (k) => (ENGINE[k] || ENGINE[k.replace(/_\d+$/, '')] || [k.toUpperCase(), ''])[0];
-  const engType = (k) => k.startsWith('compute') ? 'compute' : k;
-  const pretty = (n) => String(n || '?').replace(/\.exe$/i, '');
-  const what = (n) => KNOWN[String(n || '').toLowerCase().replace(/\.exe$/i, '')] || '';
 
   // ---------------- markup ----------------
   const sec = document.createElement('section');
@@ -62,32 +28,46 @@
   sec.id = 'deep';
   sec.innerHTML = `
     <div class="dp-head">
-      <div class="dp-title"><span class="glyph">⌖</span><b data-text="DEEP SCAN">DEEP SCAN</b><em>why it's loud · what's on the graphics card · where every byte of RAM went</em></div>
+      <div class="dp-title"><span class="glyph">⌖</span><b data-text="DEEP SCAN">DEEP SCAN</b><em>cooling, graphics, memory and processor analysis</em></div>
       <span class="dp-pill" id="dp-pill" data-s="wait">MEASURING</span>
       <div class="seg small" id="dp-rate" title="How often to read the deep numbers. Slower = lighter while gaming"><button data-v="2">2 S</button><button data-v="4">4 S</button><button data-v="8">8 S</button></div>
       <div class="seg small" id="dp-anim" title="Animations: LOW and OFF are lighter on the graphics card"><button data-v="full">FULL</button><button data-v="low">LOW</button><button data-v="off">OFF</button></div>
       <button class="act dp-route" id="dp-route" hidden title="See what is sent to the processor or the graphics card, and why">⇄ ROUTING MAP</button>
-      <button class="act dp-pop" id="dp-pop" title="Open DEEP SCAN on your other monitor, sized for a glance while you game">⧉ SECOND SCREEN</button>
+      <button class="act dp-pop" id="dp-pop" title="Opens DEEP SCAN in a window of its own that you can drag to another monitor and resize. It remembers where you put it.">⧉ OPEN IN ITS OWN WINDOW</button>
+      <button class="act dp-pin" id="dp-pin" hidden aria-pressed="false" title="Keep this window above other windows, for example above a game on your second monitor">▲ ALWAYS ON TOP</button>
+    </div>
+    <div class="dp-nav" id="dp-nav" hidden>
+      <button class="act dp-hb" id="dp-hback" title="Back (Alt+Left)" aria-label="Back">‹</button><button class="act dp-hb" id="dp-hfwd" title="Forward (Alt+Right)" aria-label="Forward">›</button>
+      <button class="act dp-back" id="dp-back" title="Back to the overview (Esc)">← OVERVIEW</button>
+      <div class="dp-tabs" id="dp-tabs" role="tablist" aria-label="Areas"></div>
+    </div>
+    <div class="dp-hub" id="dp-hub" hidden>
+      <div class="dp-hv"><span class="dp-hvs" id="dp-hvs" data-s="wait">--</span><span class="dp-hvt" id="dp-hvt">Reading sensors…</span><span class="dp-hvh">click an area, or press 1 to 6</span></div>
+      <div class="dp-tiles" id="dp-tiles"></div>
+    </div>
+    <div class="dp-det" id="dp-det" hidden tabindex="-1">
+      <div class="dp-hist" id="dp-hist"></div>
+      <div class="dp-det-body" id="dp-det-body"></div>
     </div>
     <div class="dp-grid">
       <div class="panel dp-verdict">
-        <div class="panel-head"><span class="glyph">☊</span> THE VERDICT <span class="hint">ranked: the biggest reason first</span></div>
-        <div class="dp-say" id="dp-say">Reading your laptop…</div>
+        <div class="panel-head"><span class="glyph">☊</span> DIAGNOSIS <span class="hint">causes, largest first</span></div>
+        <div class="dp-say" id="dp-say">Reading sensors…</div>
         <ol class="dp-causes" id="dp-causes"></ol>
         <div class="dp-who" id="dp-who"></div>
       </div>
       <div class="panel dp-heat">
-        <div class="panel-head"><span class="glyph">♨</span> HEAT FLOW <span class="hint">chips → heat pipes → fans → out the vents</span></div>
-        <div class="dp-cv"><canvas id="dp-heat-c"></canvas></div>
-        <div class="dp-noise"><em>NOISE FEEL</em><b id="dp-noise-word">--</b><div class="dp-nbar"><i id="dp-noise-bar"></i></div><span id="dp-split"></span></div>
+        <div class="panel-head"><span class="glyph">♨</span> THERMAL VIEW <span class="hint" title="Measured: CPU and GPU temperature, power and fan speed. Simulated from those: heat spread across the board and pipes, and the air leaving the vents (shown slower than real). Assumes 25°C room air. Layout is a schematic.">measured temperatures, simulated heat and airflow</span></div>
+        <div class="dp-cv"><div id="dp-heat-c"></div></div>
+        <div class="dp-noise"><em>FAN SPEED</em><b id="dp-noise-word">--</b><div class="dp-nbar"><i id="dp-noise-bar"></i></div><span id="dp-split"></span></div>
       </div>
       <div class="panel dp-gpu">
-        <div class="panel-head"><span class="glyph">▣</span> GRAPHICS // ENGINE ROOM <span class="hint" id="dp-gpu-hint">each ring is one engine inside the chip</span></div>
+        <div class="panel-head"><span class="glyph">▣</span> GRAPHICS ENGINES <span class="hint" id="dp-gpu-hint">load of each graphics engine</span></div>
         <div class="dp-gpu-top"><div class="dp-ringcol"><div class="dp-cv dp-rings"><canvas id="dp-gpu-c"></canvas></div><div class="dp-ringleg" id="dp-ring-leg"></div></div><div class="dp-facts" id="dp-gpu-facts"></div></div>
         <div class="dp-table" id="dp-gpu-apps"></div>
       </div>
       <div class="panel dp-ram">
-        <div class="panel-head"><span class="glyph">▦</span> MEMORY MAP <span class="hint" id="dp-ram-hint">every square is a slice of your RAM</span></div>
+        <div class="panel-head"><span class="glyph">▦</span> MEMORY ALLOCATION <span class="hint" id="dp-ram-hint">each square is a fixed amount of RAM</span></div>
         <div class="dp-cv dp-map"><canvas id="dp-ram-c"></canvas><div class="dp-tip" id="dp-ram-tip" hidden></div></div>
         <div class="dp-legend" id="dp-ram-legend"></div>
         <div class="dp-sticks" id="dp-sticks"></div>
@@ -95,40 +75,50 @@
         <div class="dp-table" id="dp-ram-apps"></div>
       </div>
       <div class="panel dp-cpu">
-        <div class="panel-head"><span class="glyph">✺</span> PROCESSOR // EVERY THREAD <span class="hint" id="dp-cpu-hint">--</span></div>
+        <div class="panel-head"><span class="glyph">✺</span> PROCESSOR THREADS <span class="hint" id="dp-cpu-hint">--</span></div>
         <div class="dp-cv dp-cores"><canvas id="dp-cpu-c"></canvas></div>
         <div class="dp-facts dp-facts-wide" id="dp-cpu-facts"></div>
         <div class="dp-table" id="dp-cpu-apps"></div>
       </div>
       <div class="panel dp-disk">
-        <div class="panel-head"><span class="glyph">⛁</span> DRIVES &amp; TRAFFIC <span class="hint">who is reading and writing</span></div>
+        <div class="panel-head"><span class="glyph">⛁</span> STORAGE ACTIVITY <span class="hint">read and write load by app</span></div>
         <div id="dp-disks"></div>
         <div class="dp-table" id="dp-io-apps"></div>
+        <div class="dp-note" id="dp-io-note">Windows counts disk and network traffic together per app, so this list covers both. A split by drive is not available.</div>
       </div>
       <div class="panel dp-log">
-        <div class="panel-head"><span class="glyph">⌁</span> WHAT CHANGED <span class="hint">newest first · last 30 min</span></div>
-        <div class="dp-logl" id="dp-log"><div class="dim">watching… changes show up here as they happen</div></div>
+        <div class="panel-head"><span class="glyph">⌁</span> EVENT LOG <span class="hint">newest first · last 30 min</span></div>
+        <div class="dp-logl" id="dp-log"><div class="dim">No events recorded yet.</div></div>
       </div>
     </div>
-    <div class="dp-ticker"><span id="dp-ticker">DEEP SCAN // booting the sensors…</span></div>`;
+    <div class="dp-ticker"><span id="dp-ticker">DEEP SCAN // starting sensors…</span></div>`;
   view.appendChild(sec);
+  const heatBox = $('#dp-heat-c', sec);
   if (SOLO) document.body.classList.add('deep-solo');
   // always the last thing on OPERATIONS: add-ons that add their own panels later (FILE ROUTER, SENSES) go above it
-  try { new MutationObserver(() => { if (view.lastElementChild !== sec) view.appendChild(sec); }).observe(view, { childList: true }); } catch {}
+  // (only while it sits directly on the page: the widget board may have moved it into a box)
+  try { new MutationObserver(() => { if (sec.parentElement === view && view.lastElementChild !== sec) view.appendChild(sec); }).observe(view, { childList: true }); } catch {}
 
   // ---------------- settings (per window, saved) ----------------
   const ls = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-  let rate = Number(ls.get('hs-deep-rate', SOLO ? '2' : '4')) || 4;
+  let rate = Number(ls.get('hs-deep-rate', '4')) || 4;
   // the second screen (usually next to a game) and LITE start on LOW
   let anim = ls.get(SOLO ? 'hs-deep-anim-solo' : 'hs-deep-anim', SOLO || document.body.classList.contains('lite') ? 'low' : 'full');
   const mark = (id, v) => sec.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('on', b.dataset.v === String(v)));
   mark('dp-rate', rate); mark('dp-anim', anim);
   $('#dp-rate', sec).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; rate = Number(b.dataset.v); ls.set('hs-deep-rate', rate); mark('dp-rate', rate); });
-  $('#dp-anim', sec).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; anim = b.dataset.v; ls.set(SOLO ? 'hs-deep-anim-solo' : 'hs-deep-anim', anim); mark('dp-anim', anim); kick(); });
+  $('#dp-anim', sec).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; anim = b.dataset.v; ls.set(SOLO ? 'hs-deep-anim-solo' : 'hs-deep-anim', anim); mark('dp-anim', anim); heat?.mode(anim); kick(); });
   $('#dp-pop', sec).addEventListener('click', async () => {
-    try { await call('popOut', 'nexus', { deep: true }); } catch (e) { window.toast?.(`COULDN'T OPEN A WINDOW: ${e.message}`, true); }
+    try { await call('deepOpen'); } catch (e) { window.toast?.(`COULDN'T OPEN A WINDOW: ${e.message}`, true); }
   });
   if (SOLO) $('#dp-pop', sec).hidden = true;
+  // OPERATIONS: each panel gets a small link that opens the own window straight at that area
+  if (!SOLO) for (const [sel, a, label] of [['.dp-heat', 'cooling', 'cooling'], ['.dp-gpu', 'gpu', 'graphics'], ['.dp-ram', 'memory', 'memory'], ['.dp-cpu', 'cpu', 'processor'], ['.dp-disk', 'drives', 'storage']]) {
+    const h = $(`${sel} .panel-head`, sec); if (!h) continue;
+    const b = document.createElement('button'); b.className = 'dp-open'; b.textContent = '↗ OWN WINDOW'; b.title = `Open the ${label} detail view in the DEEP SCAN window`;
+    b.addEventListener('click', () => call('deepOpen', a).catch((e) => window.toast?.(`COULDN'T OPEN A WINDOW: ${e.message}`, true)));
+    h.append(b);
+  }
   // thread "Routing map" provides window.hsRouteMap.open(); the button only shows when it exists
   const routeBtn = $('#dp-route', sec);
   routeBtn.addEventListener('click', () => { try { window.hsRouteMap?.open(); } catch (e) { window.toast?.(`COULDN'T OPEN THE ROUTING MAP: ${e.message}`, true); } });
@@ -162,7 +152,7 @@
     try {
       const [d, p] = await Promise.all([call('deepScan').catch(() => null), call('perf').catch(() => null)]);
       if (p) S.perf = p;
-      if (d?.ok) { S.prevDeep = S.deep; S.deep = d; }
+      if (d?.ok) { S.prevDeep = S.deep; S.deep = d; pulls++; if (SOLO) sampleHist(); }
       // a failed read tries again in a second instead of waiting a whole interval
       lastPull = d?.ok ? Date.now() : Date.now() - rate * 1000 + 1500;
       if (!S.facts) call('deepStatic').then((f) => { if (f?.ok) { S.facts = f; renderStatic(); renderAll(); } }).catch(() => {});
@@ -171,172 +161,22 @@
   }
   setInterval(() => { if (visible() && Date.now() - lastPull >= rate * 1000 - 150) pull(); }, 500);
   // the verdict follows telemetry (about once a second) between the slower deep reads
-  setInterval(() => { if (visible() && (S.tele || S.fed)) { renderVerdict(); renderNoise(); } }, 1000);
+  setInterval(() => { if (visible() && (S.tele || S.fed)) { renderVerdict(); renderFans(); } }, 1000);
 
   // ---------------- shared numbers ----------------
   const tel = () => S.tele || {};
   const procList = () => (S.fed && S.procs) || HS.data.procs || [];
-  function groupBy(list, key) {
-    const m = new Map();
-    for (const p of list || []) {
-      const n = pretty(p.name).toLowerCase();
-      const g = m.get(n) || { name: pretty(p.name), n: 0 };
-      g.n++;
-      for (const k of key) g[k] = (g[k] || 0) + (Number(p[k]) || 0);
-      m.set(n, g);
-    }
-    return [...m.values()];
-  }
-  function adapters() {
-    const d = S.deep?.gpu;
-    if (!d) return [];
-    const names = (S.facts?.gpus || []).map((g) => g.name);
-    const discreteName = names.find((n) => /nvidia|geforce|rtx|gtx|radeon rx|arc a/i.test(n));
-    const igpName = names.find((n) => /intel|iris|uhd|radeon\(tm\) graphics|vega/i.test(n) && n !== discreteName);
-    const list = d.adapters.map((a) => ({ ...a, busy: Math.max(0, ...Object.values(a.eng || {})), mem: (a.ded || 0) + (a.shared || 0) }))
-      .filter((a) => a.busy > 0 || a.mem > 48 * MB);
-    // which chip is which: the card is the one whose own memory matches what the card itself reports (telemetry),
-    // else the one with the most memory of its own; the one that only borrows RAM is the built-in graphics
-    const tm = tel().gpu?.memUsed, tmB = tm == null ? null : tm > 1e7 ? tm : tm * MB;
-    const own = list.filter((a) => (a.ded || 0) > 16 * MB);
-    const card = tmB != null && own.length ? [...own].sort((a, b) => Math.abs(a.ded - tmB) - Math.abs(b.ded - tmB))[0] : [...own].sort((a, b) => b.ded - a.ded)[0];
-    for (const a of list) {
-      if (a === card) { a.kind = 'card'; a.label = discreteName || 'Graphics card'; }
-      else if ((a.shared || 0) > 32 * MB || a.busy > 0) { a.kind = 'igpu'; a.label = igpName || 'Built-in graphics'; }
-      else { a.kind = 'other'; a.label = 'Other display adapter'; }
-    }
-    return list.sort((a, b) => (a.kind === 'card' ? -1 : 0) - (b.kind === 'card' ? -1 : 0));
-  }
-  function gpuApps() {
-    const ads = adapters();
-    const kindOf = (luid) => ads.find((a) => a.luid === luid)?.kind || '';
-    const m = new Map();
-    for (const a of S.deep?.gpu?.apps || []) {
-      const key = pretty(a.name).toLowerCase();
-      const g = m.get(key) || { name: pretty(a.name), eng: {}, on: { card: {}, igpu: {}, other: {} }, ded: 0, shared: 0, kinds: new Set(), pids: new Set() };
-      g.pids.add(a.pid); g.ded += a.ded || 0; g.shared += a.shared || 0;
-      const kind = kindOf(a.luid) || 'other';
-      if ((a.ded || 0) > 0 || Object.values(a.eng || {}).some((v) => v >= 0.5)) g.kinds.add(kind);
-      for (const [k, v] of Object.entries(a.eng || {})) {
-        const t = engType(k);
-        g.on[kind][t] = Math.min(100, (g.on[kind][t] || 0) + v);
-        g.eng[t] = Math.max(g.eng[t] || 0, g.on[kind][t]);
-      }
-      m.set(key, g);
-    }
-    return [...m.values()].map((g) => ({ ...g, n: g.pids.size, load: Math.max(0, ...Object.values(g.eng)), card3d: g.on.card['3d'] || 0 }))
-      .sort((a, b) => b.load - a.load || b.ded - a.ded);
-  }
-  function ramSplit() {
-    const d = S.deep?.mem, f = S.facts, p = S.perf;
-    const total = p?.mem?.total || (d ? null : null);
-    if (!d || !total) return null;
-    const installed = f?.installed && f?.sticks?.length ? f.sticks.reduce((a, s) => a + (s.size || 0), 0) : total;
-    const reserved = Math.max(0, installed - total);
-    const standby = (d.standbyNormal || 0) + (d.standbyReserve || 0) + (d.standbyCore || 0);
-    const free = Math.max(0, d.free || 0);
-    const modified = Math.max(0, d.modified || 0);
-    const inUse = Math.max(0, total - (d.avail || 0) - modified);
-    const apps = groupBy(S.deep.procs, ['priv', 'ws', 'commit', 'cpu', 'faults', 'th', 'h', 'io']).filter((a) => a.name.toLowerCase() !== 'memory compression').sort((a, b) => b.priv - a.priv);
-    const top = apps.slice(0, 6).map((a) => ({ name: a.name, size: a.priv }));
-    const compressed = S.deep.compressed || 0;
-    const kernel = (d.nonPagedPool || 0) + (d.driverRes || 0);
-    const rest = Math.max(0, inUse - top.reduce((a, t) => a + t.size, 0) - compressed - kernel);
-    return { installed, total, reserved, standby, free, modified, inUse, top, compressed, kernel, rest, apps, avail: d.avail || 0 };
-  }
+  // the current reading in the shape deepscan-data.js wants
+  const R = () => ({ tele: S.tele, deep: S.deep, perf: S.perf, facts: S.facts, procs: procList(), hist: S.hist, get who() { return window.hsFanWho?.(); } }); // (who is only asked for when the diagnosis needs it)
+  const groupBy = DD.groupBy;
+  const adapters = () => DD.adapters(R());
+  const gpuApps = () => DD.gpuApps(R());
+  const ramSplit = () => DD.ramSplit(R());
 
-  // ---------------- the "why" engine ----------------
-  // ranked causes with the evidence behind each one; anything worked out rather than measured says "likely"
-  function causes() {
-    const t = tel(), g = t.gpu || {}, out = [];
-    const procs = groupBy(procList(), ['cpu', 'mem', 'gpu', 'vram']);
-    const topCpu = [...procs].filter((p) => !/^(system idle process|idle)$/i.test(p.name)).sort((a, b) => b.cpu - a.cpu)[0];
-    const ga = gpuApps();
-    // the app drawing the most on the graphics card (a game also shows up on the built-in chip, where its frames are shown)
-    const top3d = [...ga].filter((a) => a.card3d > 1).sort((a, b) => b.card3d - a.card3d)[0]
-      || [...ga].filter((a) => (a.eng['3d'] || 0) > 1).sort((a, b) => (b.eng['3d'] || 0) - (a.eng['3d'] || 0))[0]
-      || [...procs].sort((a, b) => (b.gpu || 0) - (a.gpu || 0))[0];
-    const cw = t.cpu?.power, gw = g.power, ct = t.cpu?.temp, gt = t.gpuTemp;
-    const rpm = Math.max(t.cpu?.fanRpm || 0, t.gpuFanRpm || 0);
-    const cpuX = S.deep?.cpu;
-
-    if (gw != null && (gw >= 18 || (g.util || 0) >= 35)) {
-      const app = top3d ? `${pretty(top3d.name)}${what(top3d.name) ? ` (${what(top3d.name)})` : ''}` : 'something';
-      const e3 = top3d?.card3d || top3d?.eng?.['3d'];
-      out.push({ s: gw * 1.15 + (gt > 75 ? 12 : 0), k: 'gpu', t: 'The graphics card is doing the heavy lifting',
-        why: `${app} keeps it busy${e3 ? ` (3D engine ${Math.round(e3)}%)` : ''}. Watts in = heat out, so the fans have to move it.`,
-        ev: [`${r0(gw)} W of ${r0(g.powerLimit) || '?'} W`, gt != null && `${gt}°C`, g.util != null && `${r0(g.util)}% busy`, g.clock && `${r0(g.clock)} MHz`] });
-    }
-    if (cw != null && (cw >= 20 || (S.perf?.cpu || 0) >= 45)) {
-      const app = topCpu ? `${pretty(topCpu.name)}${what(topCpu.name) ? ` (${what(topCpu.name)})` : ''}` : 'background work';
-      const boost = cpuX?.perfPct > 105 && cpuX.freq ? ` It's turbo-boosting to about ${(cpuX.freq * cpuX.perfPct / 100 / 1000).toFixed(1)} GHz, which costs extra watts.` : '';
-      out.push({ s: cw + (ct > 85 ? 12 : 0), k: 'cpu', t: 'The processor is working hard',
-        why: `Mostly ${app} at ${r0(topCpu?.cpu)}% of the whole chip.${boost}`,
-        ev: [`${r0(cw)} W`, ct != null && `${ct}°C`, S.perf && `${r0(S.perf.cpu)}% busy`] });
-    }
-    if (g.throttle?.length) {
-      out.push({ s: 40, k: 'hot', t: 'The graphics card is holding itself back',
-        why: `Limited by: ${g.throttle.join(', ')}. It slows down on purpose to stay inside its heat or power budget.`, ev: [gt != null && `${gt}°C`, gw != null && `${r0(gw)} W`] });
-    }
-    if (ct != null && ct >= 90) out.push({ s: 45, k: 'hot', t: 'The processor is at its heat limit', why: 'Above 90°C the fans go flat out and the chip trims its own speed. Normal under heavy load, but a cooling pad or clean vents help.', ev: [`${ct}°C`] });
-    // fans still loud after the load stopped: they follow temperature, which lags behind the work
-    const ago = S.hist.find((h) => h.t >= Date.now() - 75e3);
-    if (rpm > 3600 && (cw ?? 0) + (gw ?? 0) < 25 && ago && ((ago.ct ?? 0) > (ct ?? 0) + 6 || (ago.gt ?? 0) > (gt ?? 0) + 6 || (ago.cw ?? 0) + (ago.gw ?? 0) > (cw ?? 0) + (gw ?? 0) + 20)) {
-      out.push({ s: 30, k: 'fan', likely: true, t: 'The fans are still clearing heat from a minute ago',
-        why: `The work has stopped but the metal is still warm (CPU was ${r0(ago.ct)}°C, now ${r0(ct)}°C). Fans follow temperature, not load, so they wind down over the next minute.`, ev: [`${fmtN(rpm)} rpm`] });
-    }
-    const who = window.hsFanWho?.();
-    if (who && /MAX/.test(who.who) && rpm > 4500) out.push({ s: 50, k: 'fan', t: who.k === 'safety' ? 'The overheat safety net pinned the fans' : 'The fans are pinned at MAX', why: who.sub || '', ev: [`${fmtN(rpm)} rpm`] });
-    for (const a of adapters()) {
-      const dec = a.eng.videodecode || 0, enc = a.eng.videoencode || 0;
-      const owner = (k) => ga.filter((x) => (x.eng[k] || 0) > 1).sort((x, y) => (y.eng[k] || 0) - (x.eng[k] || 0))[0];
-      if (enc >= 3) { const o = owner('videoencode'); out.push({ s: 8 + enc / 4, k: 'vid', t: 'Something is recording or streaming', why: `${o ? pretty(o.name) : 'An app'} is using the video encoder on the ${a.kind === 'card' ? 'graphics card' : 'built-in graphics'}. Cheap on heat, but it adds a few watts.`, ev: [`encode ${r0(enc)}%`] }); }
-      if (dec >= 3) { const o = owner('videodecode'); out.push({ s: 4 + dec / 6, k: 'vid', t: 'A video is playing', why: `${o ? pretty(o.name) : 'An app'} is decoding video on the ${a.kind === 'card' ? 'graphics card' : 'built-in graphics'}: the efficient way, almost no heat.`, ev: [`decode ${r0(dec)}%`] }); }
-    }
-    const rs = ramSplit(), m = S.deep?.mem;
-    if (rs && m) {
-      const usedPct = (rs.inUse / rs.total) * 100;
-      if (usedPct >= 88 || (m.hardFaults || 0) > 400) {
-        const big = rs.apps[0];
-        out.push({ s: 25 + (m.hardFaults || 0) / 60, k: 'ram', t: 'RAM is nearly full', why: `Windows is fetching from the SSD ${fmtN(m.hardFaults)} times a second because things don't fit. Biggest: ${big ? `${big.name} ${fmtB(big.priv)}` : '?'}. That makes everything stutter more than it makes noise.`, ev: [`${r0(usedPct)}% in use`, `${fmtB(rs.avail)} available`] });
-      }
-    }
-    const disk = (S.deep?.disks || []).find((x) => (x.busy || 0) > 70 && !S.deep.first);
-    if (disk) { const io = groupBy(S.deep.ioProcs, ['io'])[0]; out.push({ s: 12, k: 'disk', t: `Drive ${disk.name.replace(/^\d+\s*/, '').toUpperCase()} is flat out`, why: `${io ? `${io.name} is moving ${fmtRate(io.io)}` : 'Something is reading or writing a lot'}. Busy drives make loading slow, not loud.`, ev: [`${r0(disk.busy)}% busy`] }); }
-    // well-known background chores
-    for (const [n, msg] of [['msmpeng', 'Windows Defender is scanning'], ['tiworker', 'Windows Update is installing'], ['searchindexer', 'Windows is indexing files for search'], ['compattelrunner', 'Windows is running a compatibility scan'], ['wmiprvse', 'Something is asking Windows lots of hardware questions']]) {
-      const p = procs.find((x) => x.name.toLowerCase() === n);
-      if (p && p.cpu >= 6) out.push({ s: 6 + p.cpu / 2, k: 'bg', t: msg, why: `${pretty(p.name)} is using ${r0(p.cpu)}% of the processor in the background. It finishes on its own.`, ev: [`${r0(p.cpu)}% CPU`] });
-    }
-    if (S.perf?.battery?.charging && (S.perf.battery.pct ?? 100) < 90) out.push({ s: 5, k: 'bg', likely: true, t: 'The battery is charging', why: 'Charging warms the laptop a little (the charger chip sits near the fans).', ev: [`${r0(S.perf.battery.pct)}%`] });
-    out.sort((a, b) => b.s - a.s);
-    // steady: keep the current main reason on top until another beats it by 20% (CPU and GPU often run neck and neck)
-    const cur = out.findIndex((c) => c.t === topHeld);
-    if (cur > 0 && out[cur].s * 1.2 >= out[0].s) out.unshift(...out.splice(cur, 1));
-    topHeld = out[0]?.t || '';
-    return out;
-  }
+  // ---------------- the "why" engine (deepscan-data.js) ----------------
   let topHeld = '';
-
-  function state() {
-    const t = tel();
-    const rpm = Math.max(t.cpu?.fanRpm || 0, t.gpuFanRpm || 0);
-    const hot = Math.max(t.cpu?.temp || 0, (t.gpuTemp || 0) + 5);
-    const w = (t.cpu?.power || 0) + (t.gpu?.power || 0);
-    if (!S.tele && !S.fed) return { k: 'wait', w: 'NO SENSORS', d: '' };
-    if (rpm >= 6500 || hot >= 95) return { k: 'scream', w: 'SCREAMING' };
-    if (rpm >= 4500 || hot >= 85 || w >= 90) return { k: 'hot', w: 'WORKING HARD' };
-    if (rpm >= 2600 || hot >= 72 || w >= 40) return { k: 'busy', w: 'BUSY' };
-    return { k: 'calm', w: 'CALM' };
-  }
-  function noiseWord(rpm) {
-    if (!rpm) return ['SILENT', 'fans stopped'];
-    if (rpm < 2200) return ['WHISPER', 'you\'d barely hear it'];
-    if (rpm < 3600) return ['HUM', 'a soft background hum'];
-    if (rpm < 5000) return ['WHOOSH', 'clearly audible'];
-    if (rpm < 6500) return ['LOUD', 'headphones territory'];
-    return ['JET ENGINE', 'both fans near full speed'];
-  }
+  function causes() { const l = DD.causes(R(), topHeld); topHeld = l[0]?.t || ''; return l; }
+  const state = () => DD.state(R());
 
   // ---------------- renderers ----------------
   let lastVerdictKey = '', lastVk = '';
@@ -349,19 +189,19 @@
     pill.dataset.s = st.k; pill.textContent = st.w;
     const rpm = Math.max(t.cpu?.fanRpm || 0, t.gpuFanRpm || 0);
     const fansKnown = t.cpu?.fanRpm != null || t.gpuFanRpm != null;
-    const nw = fansKnown ? noiseWord(rpm)[0] : st.w;
+    const band = fansKnown ? fanBand(rpm)[0] : '';
+    const fanSay = !fansKnown ? '' : band === 'OFF' ? '<b>Fans off.</b> ' : `<b>Fan speed ${band.toLowerCase()}.</b> `;
     let say;
     if (!S.tele && !S.fed) say = HS.core?.state === 'online' ? 'Waiting for the first sensor reading…' : 'Temperatures, watts and fan speeds come from HYPERSPACE\'s core, which isn\'t running yet. RAM, graphics engines and the processor below still work.';
-    else if (!list.length || st.k === 'calm') say = `<b>${nw}.</b> Nothing heavy is running: processor ${r0(t.cpu?.power)} W, graphics card ${r0(t.gpu?.power)} W. The fans only speed up when the chips warm up.`;
-    else if (!fansKnown) say = `<b>${nw}.</b> Biggest load right now: <b>${esc(list[0].t.charAt(0).toLowerCase() + list[0].t.slice(1))}</b>.`;
-    else say = `<b>${nw}</b> mainly because <b>${esc(list[0].t.charAt(0).toLowerCase() + list[0].t.slice(1))}</b>.`;
+    else if (!list.length || st.k === 'calm') say = `${fanSay}No significant load: processor ${r0(t.cpu?.power)} W, graphics card ${r0(t.gpu?.power)} W. Fan speed rises with chip temperature.`;
+    else say = `${fanSay}Main cause: <b>${esc(lc(list[0].t))}</b>.`;
     if (t.cpu?.temp == null && S.tele && HS.core?.state === 'online' && !HS.core.elevated) say += ' <span class="dim">(CPU temperature and fan speed need HYPERSPACE as admin: HYPERCORE drawer above.)</span>';
     $('#dp-say', sec).innerHTML = say;
-    // the verdict changed (state, noise word or main reason): glow, then fade over 2 s so it can be read
-    const vk = `${st.k}|${nw}|${list[0]?.t || ''}`;
+    // the verdict changed (state, fan band or main cause): glow, then fade over 2 s so it can be read
+    const vk = `${st.k}|${band}|${list[0]?.t || ''}`;
     if (lastVk && vk !== lastVk) glow();
     lastVk = vk;
-    const shown = list.slice(0, SOLO ? 3 : 5);
+    const shown = list.slice(0, 5);
     const title = (c) => `${esc(c.t)}${c.likely ? ' <span class="dp-likely" title="Worked out from the readings, not measured directly">likely</span>' : ''}`;
     const evs = (c) => c.ev.filter(Boolean).map((e) => `<i>${esc(e)}</i>`).join('');
     // the slide-in only plays when a reason appears or goes; a reshuffle of the same reasons just updates in place
@@ -370,19 +210,20 @@
     if (key !== lastVerdictKey) { box.innerHTML = shown.map((c, i) => `<li data-k="${c.k}" style="--i:${i}"><b>${title(c)}</b><span>${esc(c.why)}</span><div class="dp-ev">${evs(c)}</div></li>`).join(''); lastVerdictKey = key; }
     else box.querySelectorAll('li').forEach((li, i) => { const c = shown[i]; if (!c) return; li.dataset.k = c.k; li.querySelector('b').innerHTML = title(c); li.querySelector('span').textContent = c.why; li.querySelector('.dp-ev').innerHTML = evs(c); });
     const who = window.hsFanWho?.();
-    $('#dp-who', sec).innerHTML = who && who.k !== 'wait' ? `<em>WHO DRIVES THE FANS</em><b>${esc(who.who)}</b>` : '';
+    $('#dp-who', sec).innerHTML = who && who.k !== 'wait' ? `<em>FAN CONTROL</em><b>${esc(who.who)}</b>` : '';
     logChanges(list);
   }
 
-  function renderNoise() {
+  function renderFans() {
+    heatUp();
     const t = tel(), rpm = Math.max(t.cpu?.fanRpm || 0, t.gpuFanRpm || 0);
     const known = t.cpu?.fanRpm != null || t.gpuFanRpm != null;
-    const [w, d] = known ? noiseWord(rpm) : ['UNKNOWN', 'fan speeds need the HYPERSPACE core running as admin'];
+    const [w, d] = known ? fanBand(rpm) : ['UNKNOWN', 'fan speeds need the HYPERSPACE core running as admin'];
     $('#dp-noise-word', sec).textContent = w;
     $('#dp-noise-word', sec).title = d;
     $('#dp-noise-bar', sec).style.width = `${clamp(rpm / FAN_MAX * 100, 0, 100)}%`;
     const cw = t.cpu?.power || 0, gw = t.gpu?.power || 0, sum = cw + gw;
-    $('#dp-split', sec).innerHTML = sum > 0 ? `HEAT SOURCES <b class="c">CPU ${r0(cw)} W</b><span class="dp-sbar"><i style="width:${(cw / sum * 100).toFixed(1)}%"></i></span><b class="g">GPU ${r0(gw)} W</b>` : '';
+    $('#dp-split', sec).innerHTML = sum > 0 ? `POWER <b class="c">CPU ${r0(cw)} W</b><span class="dp-sbar"><i style="width:${(cw / sum * 100).toFixed(1)}%"></i></span><b class="g">GPU ${r0(gw)} W</b>` : '';
   }
 
   function table(el, head, rows, empty) {
@@ -404,17 +245,17 @@
     const fact = (k, v, tip) => f.push(`<div title="${esc(tip || '')}"><em>${esc(k)}</em><b>${v}</b></div>`);
     if (card) fact('CARD', esc(card.label.replace(/ Laptop GPU/i, '')), 'The graphics card with its own memory (matched by memory use)');
     fact('POWER', g.power != null ? `${r0(g.power)} / ${r0(g.powerLimit) || '?'} W` : '--', 'Watts the card pulls now / the most it is allowed');
-    fact('TEMP', t.gpuTemp != null ? `${t.gpuTemp}°C` : '--', 'Around 87°C it starts slowing itself down');
-    fact('CORE', g.clock ? `${r0(g.clock)} MHz` : '--', 'How fast the graphics chip ticks right now');
+    fact('TEMP', t.gpuTemp != null ? `${t.gpuTemp}°C` : '--', 'Throttling begins at about 87°C');
+    fact('CORE', g.clock ? `${r0(g.clock)} MHz` : '--', 'Current graphics clock speed');
     fact('MEMORY', g.memClock ? `${r0(g.memClock)} MHz` : '--', 'Speed of the card\'s own memory');
-    fact('STATE', g.pstate != null ? `P${g.pstate} ${g.pstate === 0 ? '· full power' : g.pstate >= 8 ? '· resting' : '· partway'}` : '--', 'P0 = flat out, P8 = idle');
+    fact('STATE', g.pstate != null ? `P${g.pstate} ${g.pstate === 0 ? '· full power' : g.pstate >= 8 ? '· idle' : '· intermediate'}` : '--', 'Performance state: P0 = maximum, P8 = idle');
     const bytes = (v) => v == null ? null : v > 1e7 ? v : v * MB; // the core reports bytes; older cores MB
     const vram = card?.ded ?? bytes(g.memUsed);
     const vtot = bytes(g.memTotal) || (S.facts?.gpus || []).find((x) => x.name === card?.label)?.ram;
     fact('VRAM', vram != null ? `${fmtB(vram)}${vtot ? ` / ${fmtB(vtot)}` : ''}` : '--', 'The card\'s own memory: textures, frames, models');
     if (igp) fact('BUILT-IN', `${esc(igp.label.replace(/\(R\)|\(TM\)/g, ''))} · ${r0(igp.busy)}%`, 'The graphics built into the processor: desktop, browser, video');
-    fact('SHARED', fmtB((card?.shared || 0) + (igp?.shared || 0)), 'Normal RAM the graphics borrow when their own runs out (slower)');
-    if (g.throttle?.length) fact('LIMITED BY', esc(g.throttle.join(', ')), 'Why the card is holding back');
+    fact('SHARED', fmtB((card?.shared || 0) + (igp?.shared || 0)), 'System RAM used by the graphics (slower than VRAM)');
+    if (g.throttle?.length) fact('LIMITED BY', esc(g.throttle.join(', ')), 'Active throttle reasons');
     $('#dp-gpu-facts', sec).innerHTML = f.join('');
     // ring legend: outer ring first, one row per chip
     $('#dp-ring-leg', sec).innerHTML = ads.filter((a) => a.kind !== 'other').slice(0, 2).map((a) => {
@@ -423,14 +264,14 @@
       return `<div><em>${a.kind === 'card' ? 'CARD' : 'BUILT-IN'}</em>${RING_ORDER.filter((k) => k in eng).map((k) => `<span title="${esc(ENGINE[k][1])}"><i style="background:${ENGC[k]}"></i>${esc(engName(k))} <b>${r0(eng[k])}%</b></span>`).join('')}</div>${ringApps(a)}`;
     }).join('');
 
-    const apps = gpuApps().slice(0, SOLO ? 5 : 10);
-    table($('#dp-gpu-apps', sec), [['APP', ''], ['ON', 'Which graphics chip'], ['ENGINES', 'What part of the chip it uses'], ['VRAM', 'Graphics memory it holds'], ['SHARED', 'Normal RAM lent to graphics']],
+    const apps = gpuApps().slice(0, 10);
+    table($('#dp-gpu-apps', sec), [['APP', ''], ['ON', 'Which graphics chip'], ['ENGINES', 'What part of the chip it uses'], ['VRAM', 'Graphics memory it holds'], ['SHARED', 'System RAM used for graphics']],
       apps.map((a) => {
         const engs = Object.entries(a.eng).filter(([, v]) => v >= 0.5).sort((x, y) => y[1] - x[1]).map(([k, v]) => `<i class="dp-eng" data-e="${esc(k)}" title="${esc((ENGINE[k] || ['', ''])[1])}">${esc(engName(k))} ${r0(v)}%</i>`).join('') || '<i class="dim">holding memory only</i>';
         const on = a.kinds.has('card') && a.kinds.has('igpu') ? 'BOTH' : a.kinds.has('card') ? 'CARD' : a.kinds.has('igpu') ? 'BUILT-IN' : '--';
         return `<div class="dt-row"><span title="${esc(what(a.name))}"><b>${esc(a.name)}</b>${a.n > 1 ? ` <em>×${a.n}</em>` : ''}${what(a.name) ? `<small>${esc(what(a.name))}</small>` : ''}</span><span>${on}</span><span class="dp-engs">${engs}</span><span>${fmtB(a.ded)}</span><span>${fmtB(a.shared)}</span></div>`;
       }), S.deep ? 'Nothing is using the graphics right now.' : 'measuring…');
-    $('#dp-gpu-hint', sec).textContent = S.deep?.first ? 'measuring (needs two readings)…' : 'each ring is one engine inside the chip';
+    $('#dp-gpu-hint', sec).textContent = S.deep?.first ? 'measuring (needs two readings)…' : 'load of each graphics engine';
   }
 
   const RAMC = ['#00ff6e', '#1de9b6', '#c6ff00', '#64ffda', '#00e5ff', '#b2ff59'];
@@ -442,9 +283,9 @@
       ...rs.top.map((a, i) => ({ k: `app${i}`, name: a.name, size: a.size, c: RAMC[i], tip: `${a.name}: RAM only this app uses (private working set)${what(a.name) ? ` · ${what(a.name)}` : ''}` })),
       { k: 'rest', name: 'Windows + other apps', size: rs.rest, c: '#0b9b4a', tip: 'Everything else in use: smaller apps, services, shared libraries' },
       { k: 'kern', name: 'Kernel + drivers', size: rs.kernel, c: '#7c4dff', tip: 'Windows\' own memory that can never be paged out (non-paged pool + drivers)' },
-      { k: 'comp', name: 'Compressed', size: rs.compressed, c: '#40c4ff', tip: 'Idle memory Windows squeezed to fit more in (instead of writing it to the SSD)' },
+      { k: 'comp', name: 'Compressed', size: rs.compressed, c: '#40c4ff', tip: 'Idle memory Windows compressed instead of writing it to the SSD' },
       { k: 'mod', name: 'Modified', size: rs.modified, c: '#ffc400', tip: 'Changed data waiting to be saved to the page file before it can be reused' },
-      { k: 'stby', name: 'Standby cache', size: rs.standby, c: '#0d5c46', tip: 'Recently used files kept ready. Counts as available: Windows hands it over instantly' },
+      { k: 'stby', name: 'Standby cache', size: rs.standby, c: '#0d5c46', tip: 'Recently used files kept ready. Counts as available: released immediately when an app needs it' },
       { k: 'free', name: 'Free', size: rs.free, c: '#06210f', tip: 'Completely empty, zeroed and ready' },
       { k: 'hw', name: 'Hardware reserved', size: rs.reserved, c: '#ff2d55', tip: 'Set aside for the built-in graphics and firmware: Windows can\'t use it' },
     ].filter((p) => p.size > 0);
@@ -453,7 +294,7 @@
     const cells = [];
     for (const p of parts) { const n = Math.max(p.size > step / 3 ? 1 : 0, Math.round(p.size / step)); for (let i = 0; i < n; i++) cells.push(p); }
     ramCells = cells;
-    $('#dp-ram-hint', sec).textContent = `every square = ${fmtB(step)} · ${fmtB(rs.installed)} installed`;
+    $('#dp-ram-hint', sec).textContent = `each square = ${fmtB(step)} · ${fmtB(rs.installed)} installed`;
     sec.querySelectorAll('.dp-stick').forEach((el) => el.style.setProperty('--act', clamp(rs.inUse / rs.total, 0.05, 1).toFixed(2)));
     $('#dp-ram-legend', sec).innerHTML = parts.map((p) => `<span title="${esc(p.tip)}"><i style="background:${p.c}"></i>${esc(p.name)} <b>${fmtB(p.size)}</b></span>`).join('');
     const cp = m.commitLimit ? (m.committed / m.commitLimit) * 100 : 0;
@@ -461,19 +302,19 @@
     const facts = [
       ['IN USE', `${fmtB(rs.inUse)} · ${r0(rs.inUse / rs.total * 100)}%`, 'Task Manager\'s "In use"'],
       ['AVAILABLE', fmtB(rs.avail), 'Free + standby cache: what new apps can have right away'],
-      ['COMMITTED', `${fmtB(m.committed)} / ${fmtB(m.commitLimit)}<span class="dt-bar ${cp > 85 ? 'hot' : ''}"><i style="width:${cp.toFixed(1)}%"></i></span>`, 'Memory apps were promised (RAM + page file). If this fills up, apps crash or refuse to open'],
-      ['PAGE FILE', pfs && pf?.pct != null ? `${fmtN(pfs.sizeMb * pf.pct / 100)} MB used of ${fmtN(pfs.sizeMb)} MB · ${pf.pct.toFixed(1)}%` : pfs ? `${fmtN(pfs.sizeMb)} MB` : '--', 'Overflow space on the SSD for memory nobody is touching (used now, of its current size)'],
+      ['COMMITTED', `${fmtB(m.committed)} / ${fmtB(m.commitLimit)}<span class="dt-bar ${cp > 85 ? 'hot' : ''}"><i style="width:${cp.toFixed(1)}%"></i></span>`, 'Memory reserved by apps (RAM + page file). At the limit, apps fail to allocate memory'],
+      ['PAGE FILE', pfs && pf?.pct != null ? `${fmtN(pfs.sizeMb * pf.pct / 100)} MB used of ${fmtN(pfs.sizeMb)} MB · ${pf.pct.toFixed(1)}%` : pfs ? `${fmtN(pfs.sizeMb)} MB` : '--', 'SSD space for memory that is not in active use (used now, of its current size)'],
       ['HARD FAULTS', `${fmtN(m.hardFaults)}/s`, 'Times per second Windows had to fetch memory back from the SSD. Above a few hundred = RAM is too full'],
-      ['SOFT FAULTS', `${fmtN(m.faults)}/s`, 'Memory found somewhere else in RAM: cheap and normal'],
-      ['CACHE LIFE', m.standbyLife ? `${fmtN(m.standbyLife / 60)} min` : '--', 'How long cached files stay in standby before being thrown out. Short = memory pressure'],
+      ['SOFT FAULTS', `${fmtN(m.faults)}/s`, 'Memory found somewhere else in RAM: low cost and normal'],
+      ['CACHE LIFE', m.standbyLife ? `${fmtN(m.standbyLife / 60)} min` : '--', 'How long cached files stay in standby before being discarded. Short = memory pressure'],
       ['PAGED POOL', fmtB(m.pagedPool), 'Windows\' own memory that can be moved to the SSD'],
-      ['NON-PAGED', fmtB(m.nonPagedPool), 'Windows + driver memory that must stay in RAM. Growing for hours = a leaky driver'],
+      ['NON-PAGED', fmtB(m.nonPagedPool), 'Windows + driver memory that must stay in RAM. Steady growth over hours suggests a driver memory leak'],
       ['HANDLES', fmtN(S.deep.handles), 'Open files, keys and objects across all apps'],
     ];
     $('#dp-ram-facts', sec).innerHTML = facts.map(([k, v, tip]) => `<div title="${esc(tip)}"><em>${k}</em><b>${v}</b></div>`).join('');
     const max = rs.apps[0]?.ws || 1;
-    table($('#dp-ram-apps', sec), [['APP', ''], ['PRIVATE', 'RAM only this app uses (what Task Manager shows)'], ['SHARED', 'RAM it shares with other apps (libraries, fonts)'], ['COMMITTED', 'Memory promised to it, including what sits in the page file'], ['FAULTS/S', 'How often it reaches for memory that isn\'t at hand'], ['THREADS', 'Things it is doing at once']],
-      rs.apps.slice(0, SOLO ? 6 : 14).map((a) => `<div class="dt-row"><span title="${esc(what(a.name))}"><b>${esc(a.name)}</b>${a.n > 1 ? ` <em>×${a.n}</em>` : ''}${what(a.name) ? `<small>${esc(what(a.name))}</small>` : ''}</span><span>${fmtB(a.priv)}${bar(a.priv / max * 100)}</span><span>${fmtB(Math.max(0, a.ws - a.priv))}</span><span>${fmtB(a.commit)}</span><span>${fmtN(a.faults)}</span><span>${fmtN(a.th)}</span></div>`), 'measuring…');
+    table($('#dp-ram-apps', sec), [['APP', ''], ['PRIVATE', 'RAM only this app uses (what Task Manager shows)'], ['SHARED', 'RAM it shares with other apps (libraries, fonts)'], ['COMMITTED', 'Memory reserved for it, including what sits in the page file'], ['FAULTS/S', 'Page faults per second'], ['THREADS', 'Threads in this app']],
+      rs.apps.slice(0, 14).map((a) => `<div class="dt-row"><span title="${esc(what(a.name))}"><b>${esc(a.name)}</b>${a.n > 1 ? ` <em>×${a.n}</em>` : ''}${what(a.name) ? `<small>${esc(what(a.name))}</small>` : ''}</span><span>${fmtB(a.priv)}${bar(a.priv / max * 100)}</span><span>${fmtB(Math.max(0, a.ws - a.priv))}</span><span>${fmtB(a.commit)}</span><span>${fmtN(a.faults)}</span><span>${fmtN(a.th)}</span></div>`), 'measuring…');
   }
 
 
@@ -530,7 +371,7 @@
     const sizes = sticks.map((s) => s.size);
     const mixed = sticks.length === 2 && sizes[0] !== sizes[1];
     let chan = '';
-    if (sticks.length >= 2) chan = mixed ? `Flex mode: the first ${fmtB(Math.min(...sizes) * 2)} run dual-channel (fast), the last ${fmtB(Math.abs(sizes[0] - sizes[1]))} single-channel` : 'Dual-channel: both sticks work side by side for double the bandwidth';
+    if (sticks.length >= 2) chan = mixed ? `Flex mode: the first ${fmtB(Math.min(...sizes) * 2)} run dual-channel (fast), the last ${fmtB(Math.abs(sizes[0] - sizes[1]))} single-channel` : 'Dual-channel: both modules are accessed in parallel for double the bandwidth';
     else if (sticks.length === 1) chan = 'Single-channel: a second matching stick would roughly double memory bandwidth (helps built-in graphics a lot)';
     $('#dp-sticks', sec).innerHTML = sticks.map((s, i) => `<div class="dp-stick" style="--i:${i}">${stickSvg(s, i, TYPE)}<b>${fmtB(s.size)} ${TYPE[s.type] || ''}-${s.conf || s.speed}</b><span>${esc(s.maker)} · ${esc(s.part)}</span><em>${esc(s.slot)}${s.volt ? ` · ${(s.volt / 1000).toFixed(2)} V` : ''}</em></div>`).join('')
       + (chan ? `<div class="dp-chan">${esc(chan)}${f.slots ? ` · ${sticks.length} of ${f.slots} slots used` : ''}${f.maxRam ? ` · board takes up to ${fmtB(f.maxRam)}` : ''}</div>` : '');
@@ -544,17 +385,17 @@
       ['SPEED NOW', ghz ? `${ghz.toFixed(2)} GHz${x.perfPct > 100 ? ' · TURBO' : ''}` : '--', 'Actual clock right now (base clock × performance %). Above base = turbo boost'],
       ['POWER', t.cpu?.power != null ? `${r0(t.cpu.power)} W` : '--', 'Watts the processor pulls: all of it ends up as heat'],
       ['TEMP', t.cpu?.temp != null ? `${t.cpu.temp}°C` : '--', 'Up to ~95°C is allowed for this chip; 100°C is its hard limit'],
-      ['WAITING', sy?.queue != null ? `${r0(sy.queue)} threads` : '--', 'Threads waiting for a free core. Over ~2 per core = the processor can\'t keep up'],
+      ['QUEUE', sy?.queue != null ? `${r0(sy.queue)} threads` : '--', 'Threads waiting for a free core. Over ~2 per core = the processor is overloaded'],
       ['SWITCHES', sy?.ctx != null ? `${fmtN(sy.ctx)}/s` : '--', 'How often a core swaps from one task to another'],
       ['SYSTEM CALLS', sy?.syscalls != null ? `${fmtN(sy.syscalls)}/s` : '--', 'Requests apps make to Windows every second'],
-      ['INTERRUPTS', x?.intrPerSec != null ? `${fmtN(x.intrPerSec)}/s` : '--', 'Hardware tapping the processor on the shoulder (mouse, network, audio, USB)'],
+      ['INTERRUPTS', x?.intrPerSec != null ? `${fmtN(x.intrPerSec)}/s` : '--', 'Hardware requests for processor time (mouse, network, audio, USB)'],
       ['DRIVER TIME', x?.dpc != null ? `${(x.dpc + (x.intr || 0)).toFixed(1)}%` : '--', 'Time spent in drivers. Over ~5% can cause audio crackle or stutter (DPC latency)'],
       ['PROCESSES', fmtN(sy?.processes), 'Programs running, including background ones'],
-      ['THREADS', fmtN(sy?.threads), 'All the separate jobs those programs are juggling'],
-      ['UP FOR', sy?.upSec ? `${Math.floor(sy.upSec / 86400)}d ${Math.floor(sy.upSec % 86400 / 3600)}h ${Math.floor(sy.upSec % 3600 / 60)}m` : '--', 'Since the last real restart (Fast Startup shutdowns don\'t count)'],
+      ['THREADS', fmtN(sy?.threads), 'Threads across all processes'],
+      ['UPTIME', sy?.upSec ? `${Math.floor(sy.upSec / 86400)}d ${Math.floor(sy.upSec % 86400 / 3600)}h ${Math.floor(sy.upSec % 3600 / 60)}m` : '--', 'Since the last real restart (Fast Startup shutdowns don\'t count)'],
     ];
     $('#dp-cpu-facts', sec).innerHTML = facts.map(([k, v, tip]) => `<div title="${esc(tip)}"><em>${k}</em><b>${v}</b></div>`).join('');
-    const top = groupBy(procList(), ['cpu', 'mem']).filter((a) => !/^(system idle process|idle)$/i.test(a.name)).sort((a, b) => b.cpu - a.cpu).slice(0, SOLO ? 4 : 8);
+    const top = DD.cpuApps(R()).slice(0, 8).map((a) => ({ ...a, mem: a.priv }));
     table($('#dp-cpu-apps', sec), [['APP', ''], ['CPU', 'Share of the whole processor'], ['RAM', 'Memory it uses']],
       top.map((a) => `<div class="dt-row"><span title="${esc(what(a.name))}"><b>${esc(a.name)}</b>${a.n > 1 ? ` <em>×${a.n}</em>` : ''}${what(a.name) ? `<small>${esc(what(a.name))}</small>` : ''}</span><span>${a.cpu.toFixed(1)}%${bar(a.cpu)}</span><span>${fmtB(a.mem)}</span></div>`), 'reading…');
   }
@@ -563,9 +404,9 @@
     const d = S.deep;
     if (!d?.disks) return;
     $('#dp-disks', sec).innerHTML = d.disks.map((k) => `<div class="dp-drive"><b>${esc(k.name.replace(/^\d+\s*/, '').toUpperCase() || k.name)}</b>${bar(d.first ? 0 : k.busy || 0, (k.busy || 0) > 80 ? 'hot' : '')}<span>${d.first ? 'measuring…' : `${r0(k.busy)}% busy · read ${fmtRate(k.read)} · write ${fmtRate(k.write)}${k.lat ? ` · ${(k.lat * 1000).toFixed(1)} ms per request` : ''}`}</span></div>`).join('');
-    const io = groupBy(d.ioProcs, ['io']).sort((a, b) => b.io - a.io).slice(0, SOLO ? 3 : 6);
+    const io = groupBy(d.ioProcs, ['io']).sort((a, b) => b.io - a.io).slice(0, 6);
     table($('#dp-io-apps', sec), [['APP', ''], ['DISK + NETWORK', 'Bytes it reads and writes per second (files and network together)']],
-      io.map((a) => `<div class="dt-row"><span title="${esc(what(a.name))}"><b>${esc(a.name)}</b>${what(a.name) ? `<small>${esc(what(a.name))}</small>` : ''}</span><span>${fmtRate(a.io)}</span></div>`), d.first ? 'measuring…' : 'Nothing is reading or writing much.');
+      io.map((a) => `<div class="dt-row"><span title="${esc(what(a.name))}"><b>${esc(a.name)}</b>${what(a.name) ? `<small>${esc(what(a.name))}</small>` : ''}</span><span>${fmtRate(a.io)}</span></div>`), d.first ? 'measuring…' : 'No significant disk activity.');
   }
 
   // ---------------- WHAT CHANGED log ----------------
@@ -574,7 +415,7 @@
     S.log.unshift({ t: Date.now(), kind, text });
     S.log = S.log.filter((l) => Date.now() - l.t < 30 * 60e3).slice(0, 80);
     const el = $('#dp-log', sec);
-    el.innerHTML = S.log.slice(0, SOLO ? 12 : 40).map((l, i) => `<div class="dp-le${i === 0 ? ' new' : ''}" data-k="${l.kind}"><time>${hm(l.t)}</time><span>${esc(l.text)}</span></div>`).join('');
+    el.innerHTML = S.log.slice(0, 40).map((l, i) => `<div class="dp-le${i === 0 ? ' new' : ''}" data-k="${l.kind}"><time>${hm(l.t)}</time><span>${esc(l.text)}</span></div>`).join('');
   }
   function logChanges(list) {
     const t = tel(), now = Date.now();
@@ -582,39 +423,39 @@
     if (seenLog.rpm == null) { seenLog.rpm = rpm; seenLog.rpmT = now; }
     else if (Math.abs(rpm - seenLog.rpm) >= 1200) {
       const up = rpm > seenLog.rpm;
-      addLog('fan', `Fans ${up ? 'ramped up' : 'slowed down'} ${fmtN(seenLog.rpm)} → ${fmtN(rpm)} rpm${up && list[0] ? ` · ${list[0].t.toLowerCase()}` : ''} (CPU ${r0(t.cpu?.temp)}°C · GPU ${r0(t.gpuTemp)}°C)`);
+      addLog('fan', `Fan speed ${up ? 'increased' : 'decreased'} ${fmtN(seenLog.rpm)} → ${fmtN(rpm)} rpm${up && list[0] ? ` · ${lc(list[0].t)}` : ''} (CPU ${r0(t.cpu?.temp)}°C · GPU ${r0(t.gpuTemp)}°C)`);
       seenLog.rpm = rpm; seenLog.rpmT = now;
     }
     const top = list[0]?.t || '';
-    if (top && top !== seenLog.causes && list[0].s >= 15) addLog(list[0].k, `Main reason now: ${top.toLowerCase()}`);
+    if (top && top !== seenLog.causes && list[0].s >= 15) addLog(list[0].k, `Main cause: ${lc(top)}`);
     seenLog.causes = top;
     const ga = gpuApps().filter((a) => a.card3d >= 20).sort((a, b) => b.card3d - a.card3d)[0];
     const gname = ga?.name || '';
-    if (gname && gname !== seenLog.gpuApp) addLog('gpu', `${gname} took over the graphics card (${r0(ga.card3d)}% 3D)`);
+    if (gname && gname !== seenLog.gpuApp) addLog('gpu', `${gname} is now the main graphics card load (${r0(ga.card3d)}% 3D)`);
     if (gname || (S.deep && !S.deep.first)) seenLog.gpuApp = gname;
     const hot = (t.cpu?.temp || 0) >= 90 || (t.gpuTemp || 0) >= 85;
-    if (hot !== seenLog.hot) { addLog('hot', hot ? `Hot: CPU ${r0(t.cpu?.temp)}°C · GPU ${r0(t.gpuTemp)}°C` : 'Back under the hot line'); seenLog.hot = hot; }
+    if (hot !== seenLog.hot) { addLog('hot', hot ? `High temperature: CPU ${r0(t.cpu?.temp)}°C · GPU ${r0(t.gpuTemp)}°C` : 'Temperatures back to normal range'); seenLog.hot = hot; }
     const thr = (t.gpu?.throttle || []).join(', ');
-    if (thr !== seenLog.thr) { if (thr) addLog('hot', `Graphics card started holding back (${thr})`); else if (seenLog.thr) addLog('gpu', 'Graphics card is back to full speed'); seenLog.thr = thr; }
+    if (thr !== seenLog.thr) { if (thr) addLog('hot', `Graphics card throttling (${thr})`); else if (seenLog.thr) addLog('gpu', 'Graphics card no longer throttling'); seenLog.thr = thr; }
     const rs = ramSplit();
     if (rs) { const hi = rs.inUse / rs.total >= 0.85; if (hi !== seenLog.ramHi) { addLog('ram', hi ? `RAM passed 85% (${rs.apps[0]?.name || '?'} is the biggest at ${fmtB(rs.apps[0]?.priv)})` : 'RAM back under 85%'); seenLog.ramHi = hi; } }
   }
 
-  // ---------------- ticker: one surprising true fact at a time ----------------
+  // ---------------- ticker: one reading at a time ----------------
   let tickN = 0;
   function tickerLine() {
     const d = S.deep, f = S.facts, t = tel(), p = S.perf;
     const L = [];
-    if (d?.sys?.ctx) L.push(`your processor switched tasks ${fmtN(d.sys.ctx)} times in the last second`);
-    if (d?.sys?.syscalls) L.push(`apps asked Windows for something ${fmtN(d.sys.syscalls)} times this second`);
-    if (d?.compressed) L.push(`Windows is quietly squeezing ${fmtB(d.compressed)} of idle RAM so it doesn't have to touch the SSD`);
-    if (d?.mem?.standbyNormal) L.push(`${fmtB((d.mem.standbyNormal || 0) + (d.mem.standbyReserve || 0) + (d.mem.standbyCore || 0))} of recently used files are parked in RAM, ready to open instantly`);
-    if (f?.sticks?.length) L.push(`inside: ${f.sticks.map((s) => `${fmtB(s.size)} ${s.maker.split(' ')[0]}`).join(' + ')} at ${f.sticks[0].conf || f.sticks[0].speed} MT/s`);
-    if (t.cpu?.fanRpm) L.push(`the CPU fan is turning ${fmtN(t.cpu.fanRpm / 60)} times a second`);
-    if (t.gpu?.power && t.cpu?.power) L.push(`the chips are turning ${r0(t.gpu.power + t.cpu.power)} W into heat: about ${r0((t.gpu.power + t.cpu.power) / 6)} phone chargers' worth`);
-    if (d?.sys?.threads) L.push(`${fmtN(d.sys.threads)} threads across ${fmtN(d.sys.processes)} processes, all sharing ${p?.cores?.length || '?'} hardware threads`);
+    if (d?.sys?.ctx) L.push(`context switches: ${fmtN(d.sys.ctx)} per second`);
+    if (d?.sys?.syscalls) L.push(`system calls: ${fmtN(d.sys.syscalls)} per second`);
+    if (d?.compressed) L.push(`compressed memory: ${fmtB(d.compressed)}`);
+    if (d?.mem?.standbyNormal) L.push(`${fmtB((d.mem.standbyNormal || 0) + (d.mem.standbyReserve || 0) + (d.mem.standbyCore || 0))} of recently used files cached in RAM`);
+    if (f?.sticks?.length) L.push(`memory modules: ${f.sticks.map((s) => `${fmtB(s.size)} ${s.maker.split(' ')[0]}`).join(' + ')} at ${f.sticks[0].conf || f.sticks[0].speed} MT/s`);
+    if (t.cpu?.fanRpm) L.push(`CPU fan: ${fmtN(t.cpu.fanRpm / 60)} revolutions per second`);
+    if (t.gpu?.power && t.cpu?.power) L.push(`combined CPU and GPU power: ${r0(t.gpu.power + t.cpu.power)} W`);
+    if (d?.sys?.threads) L.push(`${fmtN(d.sys.threads)} threads across ${fmtN(d.sys.processes)} processes on ${p?.cores?.length || '?'} hardware threads`);
     if (d?.handles) L.push(`${fmtN(d.handles)} open handles: files, registry keys, events, windows`);
-    if (d?.cpu?.intrPerSec) L.push(`hardware interrupted the processor ${fmtN(d.cpu.intrPerSec)} times this second`);
+    if (d?.cpu?.intrPerSec) L.push(`hardware interrupts: ${fmtN(d.cpu.intrPerSec)} per second`);
     const vs = (f?.gpus || []).find((g) => g.hz > 1);
     if (vs) L.push(`${vs.name.replace(/\(R\)|\(TM\)/g, '')} is driving ${vs.res} at ${vs.hz} Hz`);
     if (!L.length) return 'DEEP SCAN // reading the counters…';
@@ -625,19 +466,19 @@
   function renderAll() {
     routeCheck();
     try { renderVerdict(); } catch (e) { console.error('deep verdict', e); }
-    try { renderNoise(); } catch (e) { console.error(e); }
+    try { renderFans(); } catch (e) { console.error(e); }
     try { renderGpu(); } catch (e) { console.error('deep gpu', e); }
     try { renderRam(); } catch (e) { console.error('deep ram', e); }
     try { renderCpu(); } catch (e) { console.error('deep cpu', e); }
     try { renderDisks(); } catch (e) { console.error('deep disk', e); }
+    try { renderSolo(); } catch (e) { console.error('deep solo', e); }
     kick();
   }
 
   // ================= ANIMATION =================
-  const cv = {};
   function fit(id) {
     const c = $(`#${id}`, sec);
-    if (!c) return null;
+    if (!c || !c.offsetParent) return null; // not on screen (another area is open): nothing to draw
     const r = c.parentElement.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(10, Math.round(r.width * dpr)), h = Math.max(10, Math.round(r.height * dpr));
@@ -646,12 +487,6 @@
   }
   const css = getComputedStyle(document.documentElement);
   const G = (css.getPropertyValue('--g') || '#00ff6e').trim();
-  function tempColor(tc, a = 1) {
-    // green under 60, amber around 80, red from 92
-    const k = clamp(((tc ?? 40) - 55) / 37, 0, 1);
-    const r = Math.round(k < 0.5 ? k * 2 * 255 : 255), g = Math.round(k < 0.5 ? 255 : 255 - (k - 0.5) * 2 * 210), b = Math.round(110 * (1 - k));
-    return `rgba(${r},${g},${b},${a})`;
-  }
 
   // ---- shared canvas helpers ----
   const FONT = '"Share Tech Mono", monospace';
@@ -664,240 +499,21 @@
     x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill();
   }
 
-  // ---- HEAT FLOW: top view of the laptop's insides ----
-  // Everything that moves is driven by the real readings: pipe heat by watts + temperature, fan spin and gauge by rpm.
-  const parts = [];
-  const heatS = {}; // smoothed readings, so the picture eases instead of jumping
-  let fanAng = [0, 0], lastF = 0, flowPh = 0, heatG = null;
-  function heatGeom(w, h, dpr) {
-    const key = `${w}x${h}`;
-    if (heatG && heatG.key === key) return heatG;
-    const pad = 12 * dpr, bx = pad, by = pad, bw = w - pad * 2, bh = h - pad * 2;
-    const fr = Math.max(14 * dpr, Math.min(bh * 0.19, bw * 0.1));
-    const finH = fr * 1.1, fy = by + 14 * dpr + finH + fr * 0.95;
-    const fans = [{ x: bx + bw * 0.18, y: fy, lbl: 'CPU FAN', finH }, { x: bx + bw * 0.82, y: fy, lbl: 'GPU FAN', finH }];
-    const s0 = Math.min(bw * 0.13, bh * 0.17);
-    const cy = Math.max(fy + fr * 1.2 + 34 * dpr + s0 / 2, by + bh * 0.66), cyy = Math.min(cy, by + bh - s0 - 38 * dpr);
-    const chips = [{ x: bx + bw * 0.36, y: cyy, s: s0, lbl: 'CPU', fan: 0 }, { x: bx + bw * 0.66, y: cyy, s: s0 * 1.15, lbl: 'GPU', fan: 1 }];
-    // every chip feeds its own fan (thick pipe) and the other fan (thin shared pipe)
-    const pipes = [];
-    for (const [ci, c] of chips.entries()) for (const [fi, f] of fans.entries()) {
-      const own = fi === c.fan;
-      pipes.push({ ci, fi, own, wd: (own ? 5 : 3) * dpr, p: [c.x, c.y - c.s * 0.35, (c.x + f.x) / 2 + (own ? 0 : (ci ? -1 : 1) * bw * 0.04), c.y - bh * (own ? 0.3 : 0.4), f.x, f.y] });
-    }
-    heatG = { key, w, h, dpr, bx, by, bw, bh, fr, fans, chips, pipes, layer: null };
-    return heatG;
-  }
-  function heatStatic(G) {
-    const { w, h, dpr, bx, by, bw, bh, fr, fans } = G;
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d');
-    // blueprint grid
-    x.strokeStyle = 'rgba(0,255,110,.05)'; x.lineWidth = 1;
-    const gs = 16 * dpr;
-    x.beginPath();
-    for (let gx = bx + gs; gx < bx + bw; gx += gs) { x.moveTo(gx, by); x.lineTo(gx, by + bh); }
-    for (let gy = by + gs; gy < by + bh; gy += gs) { x.moveTo(bx, gy); x.lineTo(bx + bw, gy); }
-    x.stroke();
-    // chassis, neon edge
-    x.save();
-    x.shadowColor = 'rgba(0,255,110,.7)'; x.shadowBlur = 12 * dpr;
-    x.strokeStyle = 'rgba(0,255,110,.6)'; x.lineWidth = 1.4 * dpr;
-    x.beginPath(); x.roundRect(bx, by, bw, bh, 14 * dpr); x.stroke();
-    x.restore();
-    // vents along the back edge
-    x.fillStyle = 'rgba(0,255,110,.35)';
-    const nv = Math.max(10, Math.round(bw / (11 * dpr)));
-    for (let i = 0; i < nv; i++) x.fillRect(bx + bw * 0.08 + i * (bw * 0.84 / nv), by - 1 * dpr, 4 * dpr, 4 * dpr);
-    // fin stacks above each fan
-    for (const f of fans) {
-      const top = by + 14 * dpr, bot = f.y - fr * 0.95;
-      if (bot - top < 6 * dpr) continue;
-      x.strokeStyle = 'rgba(0,255,110,.28)'; x.lineWidth = 1 * dpr;
-      x.strokeRect(f.x - fr * 1.05, top, fr * 2.1, bot - top);
-      x.beginPath();
-      for (let fx = f.x - fr * 1.05 + 4 * dpr; fx < f.x + fr * 1.05; fx += 4 * dpr) { x.moveTo(fx, top); x.lineTo(fx, bot); }
-      x.stroke();
-    }
-    // quiet parts that give it a laptop feel: RAM slots and a drive, labelled
-    x.strokeStyle = 'rgba(0,255,110,.16)'; x.fillStyle = 'rgba(0,255,110,.3)'; x.font = `${8 * dpr}px ${FONT}`; x.textAlign = 'left';
-    x.setLineDash([3 * dpr, 3 * dpr]);
-    x.strokeRect(bx + bw * 0.05, by + bh * 0.87, bw * 0.2, bh * 0.07); x.fillText('RAM', bx + bw * 0.05 + 3 * dpr, by + bh * 0.87 + 10 * dpr);
-    x.strokeRect(bx + bw * 0.75, by + bh * 0.87, bw * 0.2, bh * 0.07); x.fillText('SSD', bx + bw * 0.75 + 3 * dpr, by + bh * 0.87 + 10 * dpr);
-    x.setLineDash([]);
-    return c;
-  }
-  function drawHeat(dt, now) {
-    const F = fit('dp-heat-c'); if (!F) return;
-    const { x, w, h, dpr } = F, t = tel();
-    const G = heatGeom(w, h, dpr);
-    if (G.bw < 80 * dpr || G.bh < 80 * dpr) return; // not laid out yet
-    if (!G.layer) G.layer = heatStatic(G);
-    x.clearRect(0, 0, w, h);
-    x.drawImage(G.layer, 0, 0);
-    const sensors = !!(S.tele || S.fed);
-    const { fr, fans, chips, pipes } = G;
-    // real numbers, smoothed
-    const tI = (tc) => clamp(((tc ?? 35) - 40) / 55, 0, 1);
-    const cLim = t.cpu?.powerLimit || 65, gLim = t.gpu?.powerLimit || 80;
-    const N = heatS;
-    const tgt = [
-      { tc: t.cpu?.temp, w: t.cpu?.power || 0, lim: cLim, rpm: t.cpu?.fanRpm || 0 },
-      { tc: t.gpuTemp, w: t.gpu?.power || 0, lim: gLim, rpm: t.gpuFanRpm || 0 },
-    ];
-    tgt.forEach((g, i) => {
-      N[i] = N[i] || {};
-      N[i].tc = ease(N[i].tc, g.tc ?? 35, dt, 2);
-      N[i].w = ease(N[i].w, g.w, dt, 2.5);
-      N[i].rpm = ease(N[i].rpm, g.rpm, dt, 2);
-      N[i].I = clamp(0.6 * clamp(N[i].w / g.lim, 0, 1) + 0.4 * tI(N[i].tc), 0, 1);
-      N[i].raw = i ? t.gpuFanRpm : t.cpu?.fanRpm;
-      N[i].rawTc = g.tc;
-    });
-    flowPh += dt * (14 + (N[0].I + N[1].I) * 70 + ((N[0].rpm + N[1].rpm) / 2 / FAN_MAX) * 60) * dpr;
-
-    // heat pipes: dark tube, then the heat itself (colour = chip temp, strength = watts + temp), then flowing dashes
-    x.lineCap = 'round'; x.lineJoin = 'round';
-    for (const pp of pipes) {
-      const c = chips[pp.ci], n = N[pp.ci], p = pp.p, I = n.I * (pp.own ? 1 : 0.55);
-      const path = () => { x.beginPath(); x.moveTo(p[0], p[1]); x.quadraticCurveTo(p[2], p[3], p[4], p[5]); };
-      path(); x.strokeStyle = 'rgba(0,255,110,.22)'; x.lineWidth = pp.wd + 2 * dpr; x.stroke();
-      path(); x.strokeStyle = 'rgba(2,20,10,.95)'; x.lineWidth = pp.wd; x.stroke();
-      x.globalCompositeOperation = 'lighter';
-      const gr = x.createLinearGradient(p[0], p[1], p[4], p[5]);
-      gr.addColorStop(0, tempColor(n.tc, 0.15 + I * 0.8)); gr.addColorStop(1, tempColor(n.tc - 30, 0.08 + I * 0.5));
-      path(); x.strokeStyle = gr; x.lineWidth = pp.wd * 0.85; x.stroke();
-      if (anim !== 'off') {
-        x.setLineDash([4 * dpr, 12 * dpr]); x.lineDashOffset = -flowPh * (pp.own ? 1 : 0.7);
-        path(); x.strokeStyle = tempColor(n.tc + 10, 0.1 + I * 0.55); x.lineWidth = pp.wd * 0.4; x.stroke();
-        x.setLineDash([]); x.lineDashOffset = 0;
-      }
-      x.globalCompositeOperation = 'source-over';
-    }
-    // fin stacks warm up with the fan's chip temperature
-    for (const [i, f] of fans.entries()) {
-      const top = G.by + 14 * dpr, bot = f.y - fr * 0.95;
-      if (bot - top < 6 * dpr) continue;
-      const n = N[i], g = x.createLinearGradient(0, bot, 0, top);
-      g.addColorStop(0, tempColor(n.tc - 8, 0.12 + n.I * 0.42)); g.addColorStop(1, tempColor(n.tc - 25, 0.02 + n.I * 0.12));
-      x.globalCompositeOperation = 'lighter'; x.fillStyle = g; x.fillRect(f.x - fr * 1.05, top, fr * 2.1, bot - top); x.globalCompositeOperation = 'source-over';
-    }
-    // heat orbs ride the pipes: more watts = more orbs
-    if (anim !== 'off' && dt) {
-      chips.forEach((c, ci) => {
-        const mine = pipes.filter((p) => p.ci === ci), n = N[ci], rate = (0.5 + n.w) * dt * 0.55;
-        for (let k = 0; k < rate || Math.random() < rate - k; k++) {
-          if (k > 14) break;
-          const pp = Math.random() < 0.7 ? mine.find((p) => p.own) : mine.find((p) => !p.own);
-          parts.push({ type: 'heat', pp, u: 0, sp: 0.3 + Math.random() * 0.3, ci });
-          if (parts.length > 420) parts.shift();
-        }
-      });
-    }
-    // steady air out of the vents, as many streaks as the fan is fast (not only when an orb arrives)
-    if (anim !== 'off' && dt) fans.forEach((f, i) => { const k = (N[i].rpm / 1000) * dt * 2.2; for (let q = 0; q < k || Math.random() < k - q; q++) { if (q > 6) break; airOut(i, G, N); } });
-    // chips: halo (size = watts, colour = temperature), watt ring, die
-    for (const [ci, c] of chips.entries()) {
-      const n = N[ci], I = n.I;
-      const pulse = sensors && anim !== 'off' ? 0.5 + 0.5 * Math.sin(now / (520 - I * 360)) : 0.5;
-      x.globalCompositeOperation = 'lighter';
-      blob(x, c.x, c.y, c.s * (0.9 + I * 2.3) * (1 + pulse * 0.08 * I), (a) => tempColor(n.tc, a * (0.18 + I * 0.7)));
-      x.globalCompositeOperation = 'source-over';
-      // heat shimmer: wavy lines rising off the chip, taller and hotter with load
-      if (anim !== 'off' && I > 0.25) {
-        x.save(); x.globalCompositeOperation = 'lighter'; x.lineWidth = 1.2 * dpr; x.lineCap = 'round';
-        for (let q = -1; q <= 1; q++) {
-          x.strokeStyle = tempColor(n.tc, 0.1 + I * 0.28); x.beginPath();
-          for (let yy = 0; yy < c.s * (0.5 + I * 0.9); yy += 3 * dpr) { const xx = c.x + q * c.s * 0.28 + Math.sin(now / 260 + yy / (6 * dpr) + q * 2) * 2.2 * dpr * I; if (yy) x.lineTo(xx, c.y - c.s / 2 - yy); else x.moveTo(xx, c.y - c.s / 2); }
-          x.stroke();
-        }
-        x.restore();
-      }
-      // watt ring
-      x.lineCap = 'round';
-      x.strokeStyle = 'rgba(0,255,110,.12)'; x.lineWidth = 2.5 * dpr; x.beginPath(); x.arc(c.x, c.y, c.s * 0.82, 0, Math.PI * 2); x.stroke();
-      const frac = clamp(n.w / tgt[ci].lim, 0, 1);
-      if (frac > 0.005) { x.strokeStyle = tempColor(n.tc, 0.95); x.lineWidth = 2.5 * dpr; x.beginPath(); x.arc(c.x, c.y, c.s * 0.82, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); x.stroke(); }
-      // package + die
-      x.fillStyle = '#021a0c'; x.strokeStyle = tempColor(n.tc, 0.95); x.lineWidth = 1.5 * dpr;
-      x.beginPath(); x.roundRect(c.x - c.s / 2, c.y - c.s / 2, c.s, c.s, 3 * dpr); x.fill(); x.stroke();
-      const d = c.s * 0.52;
-      x.fillStyle = tempColor(n.tc, 0.16 + I * 0.5 + pulse * 0.12 * I); x.fillRect(c.x - d / 2, c.y - d / 2, d, d);
-      x.strokeStyle = tempColor(n.tc, 0.4); x.lineWidth = 1;
-      x.beginPath();
-      for (let i = 1; i < 4; i++) { const o = -d / 2 + d * i / 4; x.moveTo(c.x + o, c.y - d / 2); x.lineTo(c.x + o, c.y + d / 2); x.moveTo(c.x - d / 2, c.y + o); x.lineTo(c.x + d / 2, c.y + o); }
-      x.stroke();
-      // pins
-      x.strokeStyle = tempColor(n.tc, 0.45); x.beginPath();
-      for (let i = 0; i < 6; i++) { const o = -c.s / 2 + c.s * (i + 0.5) / 6; x.moveTo(c.x + o, c.y - c.s / 2); x.lineTo(c.x + o, c.y - c.s / 2 - 3 * dpr); x.moveTo(c.x + o, c.y + c.s / 2); x.lineTo(c.x + o, c.y + c.s / 2 + 3 * dpr); }
-      x.stroke();
-      const fs = Math.max(10, 11 * dpr / 1);
-      x.textAlign = 'center'; x.font = `${fs}px ${FONT}`;
-      x.fillStyle = 'rgba(235,255,240,.95)'; x.fillText(`${c.lbl} ${n.rawTc != null ? `${Math.round(n.rawTc)}°C` : '--'}`, c.x, c.y + c.s / 2 + 15 * dpr);
-      x.fillStyle = 'rgba(200,255,220,.8)'; x.fillText(tgt[ci].w ? `${Math.round(tgt[ci].w)} W` : '-- W', c.x, c.y + c.s / 2 + 28 * dpr);
-    }
-    // particles
-    x.globalCompositeOperation = 'lighter';
-    for (let i = parts.length - 1; i >= 0; i--) {
-      const p = parts[i];
-      if (p.type === 'heat') {
-        const n = N[p.pp.ci], spd = 0.35 + (N[p.pp.fi].rpm / FAN_MAX) * 0.9;
-        p.u += dt * p.sp * spd;
-        if (p.u >= 1) { parts.splice(i, 1); if (anim !== 'off' && N[p.pp.fi].rpm > 600) airOut(p.pp.fi, G, N); continue; }
-        const [x0, y0, cx, cy, x1, y1] = p.pp.p, u = p.u, iu = 1 - u;
-        const px = iu * iu * x0 + 2 * iu * u * cx + u * u * x1, py = iu * iu * y0 + 2 * iu * u * cy + u * u * y1;
-        blob(x, px, py, (3.2 - u * 1.6) * dpr, (a) => tempColor(n.tc - u * 22, a * (0.85 - u * 0.45)));
-      } else {
-        p.y += p.vy * dt; p.x += p.vx * dt; p.life -= dt * 1.3;
-        if (p.life <= 0 || p.y < 2 * dpr) { parts.splice(i, 1); continue; }
-        x.strokeStyle = tempColor(p.tc - 12, p.life * 0.55); x.lineWidth = 1.2 * dpr; x.lineCap = 'round';
-        x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x - p.vx * 0.04, p.y + p.len); x.stroke();
-      }
-    }
-    x.globalCompositeOperation = 'source-over';
-    // fans
-    for (const [i, f] of fans.entries()) {
-      const n = N[i], spd = n.rpm / 60, frac = clamp(n.rpm / FAN_MAX, 0, 1);
-      fanAng[i] += dt * Math.PI * 2 * Math.min(spd / 16, 2.4);
-      x.save(); x.translate(f.x, f.y);
-      x.fillStyle = 'rgba(2,18,9,.94)'; x.beginPath(); x.arc(0, 0, fr * 1.02, 0, Math.PI * 2); x.fill();
-      x.strokeStyle = 'rgba(0,255,110,.4)'; x.lineWidth = 1.2 * dpr; x.beginPath(); x.arc(0, 0, fr * 1.02, 0, Math.PI * 2); x.stroke();
-      // rpm gauge
-      x.lineCap = 'round';
-      x.strokeStyle = 'rgba(0,255,110,.1)'; x.lineWidth = 3 * dpr; x.beginPath(); x.arc(0, 0, fr * 1.2, 0, Math.PI * 2); x.stroke();
-      if (frac > 0.004) {
-        x.save(); x.shadowColor = tempColor(n.tc, 0.9); x.shadowBlur = 8 * dpr;
-        x.strokeStyle = tempColor(n.tc, 0.95); x.beginPath(); x.arc(0, 0, fr * 1.2, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); x.stroke(); x.restore();
-      }
-      // blades, with ghost copies when it spins fast (motion blur)
-      const ghosts = frac > 0.55 ? 3 : frac > 0.3 ? 1 : 0;
-      for (let gh = ghosts; gh >= 0; gh--) {
-        x.save(); x.rotate(fanAng[i] - gh * 0.13 * (0.5 + frac));
-        x.fillStyle = `rgba(0,255,110,${gh ? 0.1 : 0.7 - frac * 0.3})`;
-        for (let b = 0; b < 9; b++) {
-          x.rotate(Math.PI * 2 / 9); x.beginPath(); x.moveTo(fr * 0.2, 0);
-          x.bezierCurveTo(fr * 0.45, fr * 0.3, fr * 0.78, fr * 0.3, fr * 0.92, fr * 0.1);
-          x.lineTo(fr * 0.9, -fr * 0.03); x.bezierCurveTo(fr * 0.7, fr * 0.1, fr * 0.42, fr * 0.1, fr * 0.2, -fr * 0.08); x.fill();
-        }
-        x.restore();
-      }
-      x.fillStyle = '#021a0c'; x.strokeStyle = G_C; x.lineWidth = 1.2 * dpr; x.beginPath(); x.arc(0, 0, fr * 0.2, 0, Math.PI * 2); x.fill(); x.stroke();
-      x.globalCompositeOperation = 'lighter'; blob(x, 0, 0, fr * 0.5, (a) => tempColor(n.tc, a * 0.25 * frac)); x.globalCompositeOperation = 'source-over';
-      x.restore();
-      x.textAlign = 'center'; x.font = `${Math.max(10, 11 * dpr)}px ${FONT}`;
-      x.fillStyle = 'rgba(200,255,220,.9)'; x.fillText(n.raw != null ? `${fmtN(n.raw)} rpm` : '-- rpm', f.x, f.y + fr * 1.2 + 15 * dpr);
-      x.fillStyle = 'rgba(0,255,110,.55)'; x.fillText(f.lbl, f.x, f.y + fr * 1.2 + 28 * dpr);
-    }
-    if (!sensors) { x.fillStyle = 'rgba(0,255,110,.55)'; x.textAlign = 'center'; x.font = `${11 * dpr}px ${FONT}`; x.fillText('waiting for sensors…', w / 2, G.by + G.bh * 0.5); }
-  }
-  const G_C = G;
-  function airOut(fi, G, N) { // a streak leaves through the vents above the fan, faster with rpm
-    const f = G.fans[fi], n = N[fi];
-    if (parts.length > 520 || Math.random() > 0.35 + n.rpm / FAN_MAX) return;
-    parts.push({ type: 'air', x: f.x + (Math.random() - 0.5) * G.fr * 1.7, y: G.by + 14 * G.dpr, vx: (Math.random() - 0.5) * 30, vy: -(30 + n.rpm / 50) * G.dpr, len: (4 + n.rpm / 900) * G.dpr, life: 1, tc: n.tc });
+  // ---- HEAT FLOW lives in heatflow.js (fetched the first time DEEP SCAN is on screen; it frees itself when hidden) ----
+  let heat = null, heatAsked = false;
+  function heatUp() {
+    if (SOLO && area !== 'cooling' && !heat) return; // the own window only builds the heat picture when COOLING is open
+    if (heat) { const t = tel(); heat.set({ cpuTemp: t.cpu?.temp, gpuTemp: t.gpuTemp, cpuW: t.cpu?.power, gpuW: t.gpu?.power, cpuRpm: t.cpu?.fanRpm, gpuRpm: t.gpuFanRpm }); return; }
+    if (heatAsked) return;
+    heatAsked = true;
+    const s = document.createElement('script');
+    s.src = 'heatflow.js';
+    s.onload = () => { heat = window.HSHeatFlow.create(heatBox, { mode: anim }); heatUp(); };
+    s.onerror = () => { heatAsked = false; };
+    document.head.appendChild(s);
   }
 
-  // ---- ENGINE ROOM: one ring per graphics engine, sized by its real load; dots orbiting a ring are the apps using it ----
+  // ---- GRAPHICS ENGINES: one ring per graphics engine, sized by its real load; dots orbiting a ring are the apps using it ----
   const ENGC = { '3d': G, copy: '#c6ff00', videodecode: '#40c4ff', videoencode: '#ff6ec7', compute: '#ffc400' };
   const RING_ORDER = ['3d', 'copy', 'videodecode', 'videoencode', 'compute'];
   const ringS = {};
@@ -1050,8 +666,187 @@
     }
   }
 
+  // ================= OWN WINDOW: overview tiles and click-in detail views (SOLO only) =================
+  // The window opens on an overview of six areas. Click one (or Enter on it, or press 1 to 6) for its detail view in the
+  // same window; ← OVERVIEW, Esc and Alt+Left / Alt+Right (or the mouse back button) move between them. The existing
+  // panels (thermal view, graphics rings, memory map, thread tiles, drives) are moved into the detail view that needs them.
+  // Every number comes from deepscan-data.js (pure), and anything the reading does not contain says "not available".
+  const AREA = Object.fromEntries(DD.AREAS.map((a) => [a.id, a]));
+  const hub = $('#dp-hub', sec), det = $('#dp-det', sec), detBody = $('#dp-det-body', sec), gridEl = $('.dp-grid', sec), navEl = $('#dp-nav', sec);
+  const AH = {}; // 2 minutes of history per area, kept in memory: { area: [{ t, v }] }
+  let area = 'overview', pulls = 0, lastSampleT = 0, opener = null;
+  const NAV = { stack: ['overview'], i: 0 };
+  const PANELS = { cooling: ['.dp-heat', '.dp-verdict', '.dp-log'], gpu: ['.dp-gpu'], memory: ['.dp-ram'], cpu: ['.dp-cpu'], drives: ['.dp-disk'], network: [] };
+  const EXTRAS = { cooling: ['cool'], gpu: ['gpu', 'gpumem'], memory: ['mem'], network: ['net'], cpu: [], drives: [] };
+  const NA = 'not available';
+  const mkX = (id, glyph, title, hint) => { const d = document.createElement('div'); d.className = 'panel dp-x'; d.id = `dpx-${id}`; d.hidden = true; d.innerHTML = `<div class="panel-head"><span class="glyph">${glyph}</span> ${title} <span class="hint">${hint || ''}</span></div><div class="dx-body"></div>`; return d; };
+  const X = {
+    cool: mkX('cool', '♨', 'TEMPERATURES, FANS AND POWER', 'measured by HYPERSPACE\'s hardware core'),
+    gpu: mkX('gpu', '▣', 'WHICH APP USES WHICH ENGINE', 'load per engine, biggest app first'),
+    gpumem: mkX('gpumem', '▤', 'VIDEO MEMORY PER APP', 'dedicated memory on the card'),
+    mem: mkX('mem', '▦', 'WHO HOLDS THE RAM', 'biggest first'),
+    net: mkX('net', '⇅', 'NETWORK ADAPTERS', 'bytes per second, now'),
+  };
+  const xb = (k) => $('.dx-body', X[k]);
+  const PCT = (v) => (v == null || !isFinite(v) ? null : clamp(v, 0, 100));
+  const xrow = (name, value, pct, o = {}) => `<div class="dx-row"><span class="dx-n">${esc(name)}${o.n > 1 ? ` <em>×${o.n}</em>` : ''}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span><span class="dx-v">${value}</span>${pct == null ? '' : `<span class="dx-b ${o.cls || ''}"><i style="width:${PCT(pct).toFixed(1)}%"></i></span>`}</div>`;
+  const xh = (t, v) => `<div class="dx-h">${esc(t)}${v ? `<b>${v}</b>` : ''}</div>`;
+  const xna = (t) => `<div class="dx-na">${esc(t || NA)}</div>`;
+
+  function renderExtras() {
+    if (!SOLO || area === 'overview' || !(EXTRAS[area] || []).length) return;
+    const r = R();
+    const d = DD.detail(r, area, topHeld);
+    try {
+      if (area === 'cooling' && d) {
+        const row = (k, v, pct, cls) => v == null ? xrow(k, NA, null) : xrow(k, v, pct, { cls });
+        xb('cool').innerHTML = xh('TEMPERATURE') + row('Processor', d.cpuTemp != null ? `${d.cpuTemp}°C` : null, d.cpuTemp, d.cpuTemp >= 90 ? 'hot' : '') + row('Graphics card', d.gpuTemp != null ? `${d.gpuTemp}°C` : null, d.gpuTemp, d.gpuTemp >= 85 ? 'hot' : '')
+          + xh('POWER') + row('Processor', d.cpuW != null ? `${r0(d.cpuW)} W` : null, d.cpuW != null ? d.cpuW / 65 * 100 : null) + row('Graphics card', d.gpuW != null ? `${r0(d.gpuW)} W` : null, d.gpuW != null ? d.gpuW / (r.tele?.gpu?.powerLimit || 80) * 100 : null)
+          + xh('FANS', d.fan ? d.fan[0] : '') + row('Processor fan', d.cpuFan != null ? `${fmtN(d.cpuFan)} rpm` : null, d.cpuFan != null ? d.cpuFan / FAN_MAX * 100 : null) + row('Graphics fan', d.gpuFan != null ? `${fmtN(d.gpuFan)} rpm` : null, d.gpuFan != null ? d.gpuFan / FAN_MAX * 100 : null)
+          + (d.throttle.length ? xh('LIMITED BY') + `<div class="dx-note">${esc(d.throttle.join(', '))}</div>` : '')
+          + `<div class="dx-note">Temperatures, watts and fan speeds are read from the HYPERSPACE core${HS.core?.elevated ? '' : ' (CPU temperature and fan speed need it running as admin)'}. Loudness is not measured.</div>`;
+      } else if (area === 'gpu' && d) {
+        xb('gpu').innerHTML = d.engines.length ? d.engines.map((e) => xh(`${e.chipLabel} · ${e.name}`, `${r0(e.pct)}%`) + (e.users.length ? e.users.map((u) => xrow(u.name, `${r0(u.v)}%`, u.v, { sub: what(u.name) })).join('') : '<div class="dx-na">no single app: the desktop and system share it</div>')).join('')
+          : xna(S.deep?.gpu ? 'No graphics engine is busy right now.' : NA);
+        const withMem = d.apps.filter((a) => a.ded > 0 || a.shared > 0).sort((a, b) => b.ded - a.ded || b.shared - a.shared).slice(0, 12);
+        const tot = d.vramTotal || d.vram || Math.max(1, ...withMem.map((a) => a.ded));
+        $('.hint', X.gpumem).textContent = d.vramTotal ? `of ${fmtB(d.vramTotal)} on the card` : 'dedicated memory on the card';
+        xb('gpumem').innerHTML = withMem.length ? withMem.map((a) => xrow(a.name, `${fmtB(a.ded)}${a.shared > 0 ? ` <em>+ ${fmtB(a.shared)} shared</em>` : ''}`, a.ded / tot * 100, { n: a.n, sub: what(a.name) })).join('') + `<div class="dx-note">Shared = system RAM the app uses for graphics (slower than the card's own memory).</div>` : xna(S.deep?.gpu ? 'No app holds graphics memory right now.' : NA);
+      } else if (area === 'memory') {
+        const m = d;
+        xb('mem').innerHTML = !m ? xna() :
+          xh('WHERE MEMORY IS', `${fmtB(m.total)} usable`) + m.states.map((x) => xrow(x.name, `${fmtB(x.size)} · ${r0(x.pct)}%`, x.pct, { sub: x.note })).join('')
+          + xh('BY KIND OF PROGRAM', 'private RAM') + m.categories.map((c) => xrow(c.name, `${fmtB(c.size)} · ${r0(c.pct)}%`, c.pct, { sub: c.top.length ? c.top.map(pretty).join(', ') : '' })).join('')
+          + xh('BIGGEST APPS', 'private RAM') + m.apps.slice(0, 12).map((a) => xrow(a.name, `${fmtB(a.priv)} · ${a.pct.toFixed(1)}%`, a.bar, { n: a.n, sub: `${a.cat}${a.note ? ` · ${a.note}` : ''}` })).join('')
+          + xh(m.sticks?.estimate ? 'PER MODULE' : 'MODULES') + (m.sticks && m.sticks.modules.length ? `<div class="dx-note">${m.sticks.estimate ? '<span class="dx-badge">ESTIMATE</span> ' : ''}${esc(m.sticks.note)}</div>`
+            + m.sticks.modules.map((s) => xrow(`${s.slot}${s.maker ? ` · ${s.maker}` : ''}`, `${fmtB(s.size)} · in use ${m.sticks.estimate ? '≈ ' : ''}${fmtB(s.estInUse)}`, s.size ? s.estInUse / s.size * 100 : null, { cls: m.sticks.estimate ? 'est' : '', sub: [s.part, s.speed ? `${s.speed} MT/s` : ''].filter(Boolean).join(' · ') })).join('') : xna(m.sticks?.note || NA));
+      } else if (area === 'network' && d) {
+        xb('net').innerHTML = (d.rx == null && d.tx == null ? xna() : xh('NOW', fmtRate((d.rx || 0) + (d.tx || 0))) + xrow('Download', fmtRate(d.rx), d.link ? (d.rx || 0) / d.link * 100 : null) + xrow('Upload', fmtRate(d.tx), d.link ? (d.tx || 0) / d.link * 100 : null))
+          + xh('ADAPTERS') + (d.adapters.length ? d.adapters.map((a) => xrow(a.name, `↓ ${fmtRate(a.rx)} · ↑ ${fmtRate(a.tx)}`, a.pct, { sub: a.link ? `link speed ${fmtRate(a.link)} each way` : 'link speed not reported' })).join('') : xna(S.deep ? 'No adapter reported.' : NA))
+          + `<div class="dx-note">${esc(d.procNote)}</div>`;
+      }
+    } catch (e) { console.error('deep detail', e); }
+  }
+
+  // ---- overview tiles ----
+  const tileEls = {};
+  function buildTiles() {
+    const box = $('#dp-tiles', sec);
+    DD.AREAS.forEach((a, i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'dp-tile'; b.dataset.area = a.id; b.dataset.s = 'na';
+      b.title = `${a.title}: ${a.about}. Click, or press ${i + 1}.`;
+      b.innerHTML = `<span class="dt-k"><i>${a.glyph}</i>${a.title}<kbd>${i + 1}</kbd></span><b class="dt-big">--</b><span class="dt-sub">${NA}</span><svg class="dt-spark" viewBox="0 0 120 30" preserveAspectRatio="none" aria-hidden="true"><polyline points=""/></svg><span class="dt-top"></span>`;
+      b.addEventListener('click', () => { opener = b; go(a.id); });
+      box.append(b); tileEls[a.id] = b;
+    });
+    const tabs = $('#dp-tabs', sec);
+    tabs.innerHTML = [['overview', 'OVERVIEW', 0], ...DD.AREAS.map((a, i) => [a.id, a.title, i + 1])].map(([id, t, n]) => `<button type="button" role="tab" data-area="${id}" aria-selected="false"><kbd>${n}</kbd>${t}</button>`).join('');
+    tabs.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.area); });
+  }
+  function sampleHist(force) {
+    const now = Date.now();
+    if (!force && now - lastSampleT < 1500) return;
+    lastSampleT = now;
+    DD.pushHist(AH, now, DD.sample(R()));
+  }
+  function renderHub() {
+    const r = R();
+    const v = DD.verdictLine(r, topHeld), st = DD.state(r);
+    const vs = $('#dp-hvs', sec), vt = $('#dp-hvt', sec);
+    vs.dataset.s = st.k; vs.textContent = st.w;
+    const target = v.area && v.k !== 'calm' && v.k !== 'wait' ? v.area : null;
+    if (vt.dataset.go !== String(target)) { const el = document.createElement(target ? 'button' : 'span'); el.id = 'dp-hvt'; el.className = 'dp-hvt'; if (target) { el.type = 'button'; el.dataset.go = target; el.title = `Open ${AREA[target]?.title || target}`; el.addEventListener('click', () => go(target)); } else el.dataset.go = 'null'; vt.replaceWith(el); }
+    $('#dp-hvt', sec).textContent = v.text;
+    for (const a of DD.AREAS) {
+      const t = DD.tile(r, a.id), el = tileEls[a.id];
+      if (!el) continue;
+      el.dataset.s = t.status;
+      el.querySelector('.dt-big').textContent = t.big;
+      el.querySelector('.dt-sub').textContent = t.sub;
+      el.querySelector('.dt-top').innerHTML = t.top ? `<em>TOP</em>${esc(t.top.name)}${t.top.text ? ` <b>${esc(t.top.text)}</b>` : ''}` : t.topNote ? `<em>TOP</em>${esc(t.topNote)}` : '';
+      const sp = t.spark || {};
+      el.querySelector('.dt-spark polyline').setAttribute('points', DD.sparkPoints(AH[a.id], 120, 30, { min: sp.min, max: sp.max }));
+      el.setAttribute('aria-label', `${a.title}: ${t.ok ? `${t.big}, ${t.sub}` : NA}${t.top ? `. Top: ${t.top.name} ${t.top.text}` : ''}. Open details.`);
+    }
+  }
+  function renderHist() {
+    const r = R(), t = DD.tile(r, area), arr = AH[area] || [];
+    const sp = t.spark || {};
+    const vals = arr.map((p) => p.v), lo = vals.length ? Math.min(...vals) : null, hi = vals.length ? Math.max(...vals) : null;
+    const unit = area === 'network' ? fmtRate : area === 'cooling' ? (x) => `${r0(x)}°C` : (x) => `${r0(x)}%`;
+    const pts = DD.sparkPoints(arr, 600, 34, { min: sp.min, max: sp.max });
+    $('#dp-hist', sec).innerHTML = `<b>${AREA[area].long}</b><span class="hv">${esc(t.big)}</span><svg viewBox="0 0 600 34" preserveAspectRatio="none" aria-hidden="true">${pts ? `<polygon points="0,34 ${pts} 600,34"/><polyline points="${pts}"/>` : ''}</svg><em>${esc(AREA[area].about)} · ${arr.length > 1 ? `last 2 minutes: low ${unit(lo)} · high ${unit(hi)}` : 'collecting the last 2 minutes…'}</em>`;
+  }
+  function renderSolo() {
+    if (!SOLO) return;
+    if (area === 'overview') { renderHub(); return; }
+    renderHist(); renderExtras();
+  }
+  function show(a) {
+    area = a;
+    sec.dataset.area = a;
+    const want = a === 'overview' ? [] : PANELS[a].map((sel) => $(sel, sec)).filter(Boolean);
+    for (const el of [...sec.querySelectorAll('.dp-grid > .panel, #dp-det-body > .panel:not(.dp-x)')]) if (!want.includes(el) && el.parentElement === detBody) gridEl.append(el);
+    for (const el of want) detBody.append(el);
+    const ex = EXTRAS[a] || [];
+    for (const [k, el] of Object.entries(X)) { el.hidden = !ex.includes(k); detBody.append(el); }
+    hub.hidden = a !== 'overview'; det.hidden = a === 'overview';
+    $('#dp-back', sec).hidden = a === 'overview';
+    sec.querySelectorAll('#dp-tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.area === a)));
+    $('#dp-hback', sec).disabled = NAV.i <= 0; $('#dp-hfwd', sec).disabled = NAV.i >= NAV.stack.length - 1;
+    document.title = a === 'overview' ? 'HYPERSPACE · DEEP SCAN' : `HYPERSPACE · DEEP SCAN · ${AREA[a].title}`;
+    if (a === 'overview') det.scrollTop = 0; else { det.scrollTop = 0; heatUp(); }
+    renderSolo(); if (a === 'cooling') { renderVerdict(); renderFans(); }
+    ls.set('hs-deep-area', a);
+    if (SOLO) call('deepWinSet', { area: a }).catch(() => {});
+    // keyboard focus follows: the back button inside a detail view, the tile you came from on the overview
+    try { if (a === 'overview') (opener || tileEls.cpu)?.focus({ preventScroll: true }); else $('#dp-back', sec).focus({ preventScroll: true }); } catch {}
+    renderAll(true);
+    kick();
+  }
+  function go(a, push = true) {
+    if (!SOLO) return false;
+    if (a !== 'overview' && !AREA[a]) a = 'overview';
+    if (push && NAV.stack[NAV.i] !== a) { NAV.stack = NAV.stack.slice(0, NAV.i + 1); NAV.stack.push(a); NAV.i++; }
+    show(a);
+    return true;
+  }
+  const back = () => { if (NAV.i > 0) { NAV.i--; show(NAV.stack[NAV.i]); } };
+  const fwd = () => { if (NAV.i < NAV.stack.length - 1) { NAV.i++; show(NAV.stack[NAV.i]); } };
+  function soloInit() {
+    buildTiles();
+    navEl.hidden = false;
+    navEl.append($('#dp-rate', sec), $('#dp-anim', sec)); // the own window keeps its settings on the navigation row, so the header stays one line
+    $('#dp-back', sec).addEventListener('click', () => go('overview'));
+    $('#dp-hback', sec).addEventListener('click', back); $('#dp-hfwd', sec).addEventListener('click', fwd);
+    hs.on('deep-area', (a) => go(a === 'overview' || AREA[a] ? a : 'overview'));
+    hs.on('deep-nav', (d) => (d === 'forward' ? fwd() : back()));
+    document.addEventListener('keydown', (e) => {
+      const t = e.target;
+      if (e.ctrlKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t?.tagName || '') || t?.isContentEditable) return;
+      let done = true;
+      if (e.altKey && e.key === 'ArrowLeft') back();
+      else if (e.altKey && e.key === 'ArrowRight') fwd();
+      else if (e.altKey) done = false;
+      else if (e.key === 'Escape' && area !== 'overview') go('overview');
+      else if (e.key === 'Backspace') back();
+      else if (/^[0-6]$/.test(e.key)) go(e.key === '0' ? 'overview' : DD.AREAS[Number(e.key) - 1].id);
+      else done = false;
+      if (done) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    // ALWAYS ON TOP: asked of the window, remembered by it
+    const pin = $('#dp-pin', sec);
+    pin.hidden = false;
+    const pinned = (on) => { pin.setAttribute('aria-pressed', String(!!on)); };
+    call('deepWinState').then((s) => pinned(s?.top)).catch(() => {});
+    pin.addEventListener('click', async () => { const on = pin.getAttribute('aria-pressed') !== 'true'; pinned(on); try { await call('deepWinSet', { top: on }); } catch { pinned(!on); } });
+    const start = qs.get('area');
+    go(start === 'overview' || AREA[start] ? start : 'overview', false);
+  }
+
   // ---- loop: capped frame rate, nothing while it can't be seen ----
-  let raf = 0, lastFrame = 0;
+  let raf = 0, lastFrame = 0, lastF = 0;
   function frame(now) {
     raf = 0;
     if (!visible()) return;
@@ -1059,7 +854,7 @@
     const dt = clamp((now - (lastF || now)) / 1000, 0, 0.25);
     if (fps && now - lastFrame < 1000 / fps - 2) { raf = requestAnimationFrame(frame); return; }
     lastFrame = now; lastF = now;
-    try { drawHeat(fps ? dt : 0, now); drawRings(fps ? dt : 0, now); drawRam(now); drawCores(fps ? dt : 1, now); } catch (e) { console.error('deep draw', e); }
+    try { drawRings(fps ? dt : 0, now); drawRam(now); drawCores(fps ? dt : 1, now); } catch (e) { console.error('deep draw', e); }
     if (fps) raf = requestAnimationFrame(frame);
   }
   function kick() { if (!raf && visible()) raf = requestAnimationFrame(frame); }
@@ -1076,10 +871,13 @@
       if (s.perf) S.perf = s.perf;
       if (s.facts) { S.facts = s.facts; renderStatic(); }
       if (s.procs) S.procs = s.procs;
+      if (SOLO) sampleHist(true);
       renderAll();
     },
-    live() { S.fed = false; pull(true); },
-    causes, state: () => state(), pull: () => pull(true),
+    live() { S.fed = false; S.tele = null; S.hist = []; pull(true); },
+    seedHist(fn) { const now = Date.now(); for (const a of DD.AREAS) AH[a.id] = Array.from({ length: 40 }, (_, i) => ({ t: now - (40 - i) * 3000, v: fn(a.id, i) })); renderAll(); }, // tests: pretend the last 2 minutes
+    go: (a) => go(a), back, fwd, areaState: () => ({ area, stack: NAV.stack.slice(), i: NAV.i, pulls, hist: Object.fromEntries(Object.entries(AH).map(([k, v]) => [k, v.length])), fed: S.fed }),
+    causes, state: () => state(), heat: () => heat?.stats() || null, pull: () => pull(true),
   };
-  if (SOLO) setTimeout(() => { pull(true); kick(); }, 300);
+  if (SOLO) { soloInit(); setTimeout(() => { pull(true); kick(); }, 300); }
 })();

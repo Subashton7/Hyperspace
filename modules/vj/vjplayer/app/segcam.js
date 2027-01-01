@@ -147,7 +147,7 @@ void main(){ vec2 uv = gl_FragCoord.xy / res; float ra = res.x / res.y, ia = isz
   }
   const hex = (h) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
   SETS.forEach(s => { s._ = { bar: hex(s.bar), barOn: hex(s.barOn), pane: hex(s.pane), line: hex(s.line), text: hex(s.text), textOn: hex(s.textOn), acc: new Float32Array([].concat(hex(s.acc[0]), hex(s.acc[1]), hex(s.acc[2]))) }; });
-  // the background picture he picked
+  // the background picture the user picked
   const imgs = new Map();
   function bgImage(url) { let im = imgs.get(url); if (!im) { im = new Image(); im.src = url; imgs.set(url, im); if (imgs.size > 6) imgs.delete(imgs.keys().next().value); } return im.complete && im.naturalWidth ? im : null; }
 
@@ -264,7 +264,7 @@ void main(){ vec2 uv = gl_FragCoord.xy / res; float ra = res.x / res.y, ia = isz
     step(st, M, p, now, asp, thN); st.used = now;
     const set = SETS[Math.max(0, Math.min(SETS.length - 1, Math.round(p.col)))], C = set._;
 
-    // background: true black, or his picture (filled edge to edge, never stretched)
+    // background: true black, or the user's picture (filled edge to edge, never stretched)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindVertexArray(vao);
     const im = p.bg >= 0.5 && p.bgUrl ? bgImage(p.bgUrl) : null;

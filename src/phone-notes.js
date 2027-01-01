@@ -14,10 +14,10 @@ module.exports = function phoneNotes({ notes, isPrivate, isDateTitle, notesState
   // again when the phone asks, so the phone doesn't need someone at the laptop
   const open = async () => notes.isOpen || (await notes.openNotes().catch(() => false));
   return {
-    phoneNotes: async () => {
+    phoneNotes: async (all) => { // all === true: don't stop at the newest 400 (searches on this laptop)
       if (!(await open())) return { locked: true, exists: notesState().exists };
       const ok = (n) => !n.deleted && !n.journal && !n.dated && !isPrivate(n.notebook, n.section);
-      return { notes: notes.list(NT).filter(ok).sort((a, b) => String(b.updated).localeCompare(String(a.updated))).slice(0, 400).map(({ id, title, notebook, section, updated, preview }) => ({ id, title, notebook, section, updated, preview })) };
+      return { notes: notes.list(NT).filter(ok).sort((a, b) => String(b.updated).localeCompare(String(a.updated))).slice(0, all === true ? undefined : 400).map(({ id, title, notebook, section, updated, preview }) => ({ id, title, notebook, section, updated, preview })) };
     },
     // THE PHONE KEEPS EVERYTHING: every everyday note, in full, so the phone can read, search and edit them with the
     // laptop off. The phone asks for what changed since its last look (cursor "updated|id"), up to 120 pages a time

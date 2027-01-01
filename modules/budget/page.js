@@ -4,7 +4,7 @@
 // (demo.html, the web demo) it lives in that browser's own storage.
 (() => {
   const root = document.getElementById('view-budget');
-  const B = window.hsBudgetCore;
+  const B = window.hsBudgetCore, R = window.hsBudgetNote;
   if (!root || !B || root.dataset.bz) return;
   root.dataset.bz = '1';
   const H = window.hs && !window.hs.remote && typeof window.hs.call === 'function' ? window.hs : null;
@@ -36,7 +36,7 @@
   const S = {
     data: null, app: false, tab: TABS.some((t) => t[0] === saved.tab) ? saved.tab : 'month',
     month: today().slice(0, 7), year: Number(today().slice(0, 4)), archived: saved.archived !== false, lens: saved.lens || 'months',
-    open: new Set(), undo: [], addKind: 'once', msg: '', found: null, prefs: null, backups: null, wishTag: '', miscKind: '', miscSub: '', spendCat: '',
+    open: new Set(), noteOpen: new Set(), noteDraft: new Map(), undo: [], addKind: 'once', msg: '', found: null, review: null, prefs: null, backups: null, wishTag: '', miscKind: '', miscSub: '', spendCat: '',
     last: { budget: 'month', ...(saved.last || {}), wish: saved.last?.wish === 'wishyear' ? 'wishyear' : 'wishcats' }, styleOpen: false,
     style: { density: st.density === 'compact' ? 'compact' : 'roomy', accent: Object.hasOwn(ACCENTS, st.accent) ? st.accent : 'green', glow: st.glow !== false, size: SIZES.includes(st.size) ? st.size : 1 },
   };
@@ -61,13 +61,13 @@
     if (!ls.set(LS, JSON.stringify(next))) say('This browser would not save that.', true);
   }
   // one change; they are done one after another so quick taps never overtake each other
-  function change(op, { quiet = false } = {}) {
+  function change(op, { quiet = false, merge = '' } = {}) {
     queue = queue.then(async () => {
       const before = S.data;
       try {
         if (S.app) S.data = B.clean(await H.call('budgetOp', op));
         else store(B.apply(S.data, op));
-        if (!/^(cat\.collapse|misc\.ensure)$/.test(op.op) && op.collapsed === undefined) { S.undo.push(before); if (S.undo.length > 30) S.undo.shift(); }
+        if (!/^(cat\.collapse|misc\.ensure)$/.test(op.op) && op.collapsed === undefined) { if (!merge || S.mergeKey !== merge) { S.undo.push(before); if (S.undo.length > 30) S.undo.shift(); } S.mergeKey = merge; }
         if (!quiet) S.msg = '';
       } catch (e) { say(plain(e), true); }
       draw();
@@ -93,10 +93,37 @@
   const btn = (act, label, title, extra = '', cls = '') => `<button class="bz-b ${cls}" data-act="${act}" title="${esc(title || '')}" ${extra}>${label}</button>`;
   const opt = (v, label, sel) => `<option value="${esc(v)}"${String(v) === String(sel) ? ' selected' : ''}>${esc(label)}</option>`;
   // three-part bar: bought | still to buy | free, against the cap (or what is planned when there is no cap)
-  function bar(spent, planned, cap) {
+  // drawn as a 20-segment meter (page.css); pace = how far through the month today is (0..1): a tick where spending
+  // "should" be if it ran evenly, only on things that are per month
+  function bar(spent, planned, cap, pace = null) {
     const base = Math.max(cap || 0, planned, 1), p = (v) => `${Math.max(0, Math.min(100, (v / base) * 100)).toFixed(1)}%`;
-    return `<span class="bz-bar${cap != null && planned > cap + 0.004 ? ' over' : ''}"><i class="s" style="width:${p(spent)}"></i><i class="p" style="width:${p(Math.max(0, planned - spent))}"></i></span>`;
+    const tick = pace != null && cap ? `<u class="pace" style="left:${p(cap * Math.min(1, pace))}" title="today's pace: ${money(cap * Math.min(1, pace))}"></u>` : '';
+    return `<span class="bz-bar${cap != null && planned > cap + 0.004 ? ' over' : ''}"><i class="s" style="width:${p(spent)}"></i><i class="p" style="width:${p(Math.max(0, planned - spent))}"></i>${tick}</span>`;
   }
+  // how far through the shown month today is (0 for a month still to come, 1 for one that is over)
+  const paceOf = (m) => (m.days ? m.day / m.days : null);
+  // RUNWAY: what is left after the bills still coming, divided by the day-to-day spending logged so far this month.
+  // Every figure comes from the month summary; nothing is guessed.
+  function runway(m) {
+    const big = `<button class="bz-ro-big${m.left != null && m.left < 0 ? ' bad' : ''}" data-act="ring" title="Change how much you can spend a month">${m.left == null ? '—' : money(m.left)}</button>`;
+    if (m.limit == null) return `<div class="bz-ro"><span class="bz-lbl">LEFT THIS MONTH</span>${big}<span class="bz-ro-line">Set how much you can spend a month to see what is left and how long it lasts.</span></div>`;
+    const toEnd = m.days - m.day, burn = m.day > 0 ? m.logged / m.day : 0;
+    let led = 'ok', line;
+    if (m.left < 0) { led = 'bad'; line = `OVER BY ${money(-m.left)}`; }
+    else if (m.day === 0) line = 'MONTH NOT STARTED';
+    else if (m.day >= m.days) line = 'MONTH CLOSED';
+    else if (burn < 0.01) line = `NO DAY-TO-DAY SPENDING LOGGED · ${toEnd} DAYS TO GO`;
+    else {
+      const days = Math.floor(m.left / burn);
+      if (days < toEnd) led = 'bad';
+      line = `RUNWAY <b>${days >= 1000 ? '999+' : days} D</b> AT ${money(burn)}/DAY · ${toEnd} D TO MONTH END`;
+    }
+    return `<div class="bz-ro"><span class="bz-lbl">LEFT THIS MONTH <i class="bz-led ${led}"></i></span>${big}<span class="bz-ro-line">${line}</span>
+      ${bar(m.spent, m.spent + m.coming, m.limit, paceOf(m))}
+      <span class="bz-ro-scale"><span>SPENT ${money(m.spent)}</span><span>COMING ${money(m.coming)}</span><span>OF ${money(m.limit)}</span></span></div>`;
+  }
+  // a small ledger of label / figure pairs (instead of boxed tiles)
+  const kv = (pairs) => `<dl class="bz-kv">${pairs.filter(Boolean).map(([k, v, cls]) => `<dt>${k}</dt><dd class="${cls || ''}">${v}</dd>`).join('')}</dl>`;
   const stat = (label, value, cls = '') => `<div class="bz-stat ${cls}"><span>${label}</span><b>${value}</b></div>`;
   const catOptions = (sel, none = '(no category)', skip = null, side = null) => {
     const out = [opt('', none, sel || '')], skipped = new Set(skip ? B.subtree(S.data, skip) : []);
@@ -131,9 +158,46 @@
     return out.map((x) => `<em class="bz-tag">${esc(x)}</em>`).join('');
   };
 
+  // ---------------- a note on any item (same field as item.note: a longer note, links shown safely) ----------------
+  // text stays text: split on web addresses, escape every piece, and only http / https become links
+  function linkNote(t) {
+    return String(t ?? '').split(/(https?:\/\/[^\s<>"'`]+)/g).map((p, n) => {
+      if (n % 2 === 0) return esc(p);
+      const m = /^(.*?)([.,;:!?)\]]*)$/.exec(p);
+      let ok = false;
+      try { const u = new URL(m[1]); ok = u.protocol === 'http:' || u.protocol === 'https:'; } catch {}
+      return ok ? `<a class="bz-link" href="${esc(m[1])}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a>${esc(m[2])}` : esc(p);
+    }).join('');
+  }
+  const noteOf = (i) => (S.noteDraft.has(i.id) ? S.noteDraft.get(i.id) : i.note);
+  const noteBtn = (i) => btn('note', i.note || S.noteDraft.get(i.id) ? '✎ NOTE' : '+ NOTE', i.note ? 'Read or change the note on this one' : 'Add a note to this one (as long as you like; links work)', `data-id="${i.id}"`, `bz-notebtn${i.note ? ' has' : ''}${S.noteOpen.has(i.id) ? ' on' : ''}`);
+  const noteBox = (i) => S.noteOpen.has(i.id)
+    ? `<div class="bz-notebox"><textarea data-act="notearea" data-id="${i.id}" data-k="nota-${i.id}" rows="3" maxlength="2000" placeholder="A note, a reason, a link…">\n${esc(noteOf(i))}</textarea><small>Saves as you type. Esc or Ctrl+Enter closes it.</small></div>`
+    : i.note ? `<div class="bz-notetext" data-act="note" data-id="${i.id}" title="Click to change the note">${linkNote(i.note)}</div>` : '';
+  let noteTimers = {};
+  // save what is typed now (never loses text: the draft stays until the box is closed, and a redraw puts it back)
+  function flushNote(id) {
+    clearTimeout(noteTimers[id]);
+    const i = S.data && thing(id);
+    if (!i || !S.noteDraft.has(id)) return Promise.resolve();
+    const v = S.noteDraft.get(id);
+    if (B.longText(v) === i.note) return Promise.resolve();
+    return change({ op: 'item.set', id, patch: { note: v } }, { quiet: true, merge: 'note-' + id });
+  }
+  function closeNote(id) {
+    clearTimeout(noteTimers[id]);
+    flushNote(id).then(() => {
+      // the save did not go through: keep the box open with the typed text instead of throwing it away
+      const i = S.data && thing(id), v = S.noteDraft.get(id);
+      if (i && v !== undefined && B.longText(v) !== i.note) { S.noteOpen.add(id); draw(); return; }
+      S.mergeKey = ''; S.noteOpen.delete(id); S.noteDraft.delete(id); draw();
+    });
+  }
+
   // ---------------- the frame ----------------
   function draw() {
     if (!S.data) return;
+    S.drawing = true;
     const el = document.activeElement, key = el && root.contains(el) ? el.dataset.k : null;
     const sel = key && typeof el.selectionStart === 'number' ? [el.selectionStart, el.selectionEnd] : null;
     const old = $('.bz-body'), scroll = old && old.dataset.tab === S.tab ? old.scrollTop : 0, page = root.closest('main'), pageTop = page?.scrollTop;
@@ -157,6 +221,7 @@
           ${part === 'budget' || part === 'year' || S.tab === 'wishyear' || S.tab === 'wishcats' ? `<label class="bz-year">YEAR <select data-act="year" data-k="year">${years().map((v) => opt(v, v, S.year)).join('')}</select></label>` : ''}
         </div>` : ''}
         ${part === 'budget' ? monthHead() : part === 'wish' ? wishHead() : ''}
+        ${noteStrip()}
         <div class="bz-msg" role="status">${esc(S.msg)}</div>
         <div class="bz-body" data-tab="${S.tab}">${({ month: tabMonth, plan: tabPlan, wishcats: tabWishCats, wish: tabAreas, wishyear: tabWish, year: tabYear, bills: tabBills, spent: tabSpent, views: tabViews, setup: tabSetup })[S.tab](y)}</div>
       </div>`;
@@ -165,6 +230,7 @@
     body.scrollTop = scroll;
     if (page && pageTop != null) page.scrollTop = pageTop;
     if (key) { const x = root.querySelector(`[data-k="${CSS.escape(key)}"]`); if (x) { x.focus({ preventScroll: true }); if (sel && x.setSelectionRange) try { x.setSelectionRange(...sel); } catch {} } }
+    S.drawing = false;
     if (S.tab === 'views') drawLens();
   }
 
@@ -180,7 +246,7 @@
         ${stat('LEFT THIS MONTH', m.left == null ? '—' : money(m.left), m.left != null && m.left < 0 ? 'bad' : 'hot')}
         ${stat('× 12 MONTHS', per == null ? '—' : money(per * 12))}
       </div>
-      ${per != null ? bar(m.spent, m.spent + m.coming, per) : '<p class="bz-dim">Type how much you can spend a month above. The wish list total is kept apart from it.</p>'}
+      ${per != null ? bar(m.spent, m.spent + m.coming, per, paceOf(m)) : '<p class="bz-dim">Type how much you can spend a month above. The wish list total is kept apart from it.</p>'}
     </div>`;
   }
   // WISH LIST: the year's total and what its categories hold, like the old notes budget block
@@ -203,39 +269,30 @@
   const monthNav = () => `<div class="bz-mnav">${btn('month', '‹', 'Month before', 'data-step="-1"')}<b>${monthName(S.month)}</b>${btn('month', '›', 'Month after', 'data-step="1"')}${S.month === today().slice(0, 7) ? '' : btn('month-now', 'BACK TO NOW', 'This month')}</div>`;
   function occRow(r) {
     const i = r.item, paid = r.state === 'paid';
-    return `<li class="bz-line${paid ? ' done' : ''}">
+    return `<li class="bz-line${paid ? ' done' : ''}${S.noteOpen.has(i.id) || i.note ? ' hasnote' : ''}" data-id="${i.id}">
       <input type="checkbox" data-act="pay" data-id="${i.id}" data-m="${r.month}" data-k="pay-${i.id}-${r.month}" ${paid ? 'checked' : ''} title="${paid ? 'Take the tick off' : 'Tick when it is paid / bought'}">
       <span class="bz-what"><b>${esc(i.name)}</b><small>${esc(B.catPath(S.data, i.cat).join(' / '))}${i.kind === 'monthly' ? ' · every month' : ''}${i.side === 'want' ? ' · want' : ''}</small>${tagChips(i)}</span>
       <span class="bz-money">${money(r.price)}</span>
+      ${noteBtn(i)}
       ${paid ? '' : i.kind === 'monthly'
         ? btn('skip', 'SKIP', 'Leave this one month out', `data-id="${i.id}" data-m="${r.month}"`)
         : btn('unschedule', 'BACK TO WISH LIST', 'Take it off this month', `data-id="${i.id}"`)}
+      ${noteBox(i)}
     </li>`;
   }
   function tabMonth() {
     const m = B.monthSummary(S.data, S.month, today()), a = B.affordable(S.data, S.month, today());
     const skipped = B.rowsForYear(S.data, B.yearOf(S.month)).filter((r) => r.month === S.month && r.state === 'skipped');
     const base = Math.max(m.spent + m.coming + Math.max(0, m.left || 0), 1);
-    const ring = (() => {
-      const R = 74, C = 2 * Math.PI * R, spent = (m.spent / base) * C, coming = (m.coming / base) * C;
-      return `<svg class="bz-ring" viewBox="-100 -100 200 200" aria-hidden="true">
-        <polygon class="geo" points="0,-96 83,48 -83,48"/><polygon class="geo" points="0,96 83,-48 -83,-48"/><circle class="geo" r="96"/>
-        <circle class="track" r="${R}"/>
-        <circle class="s" r="${R}" stroke-dasharray="${spent} ${C}" transform="rotate(-90)"/>
-        <circle class="p" r="${R}" stroke-dasharray="${coming} ${C}" stroke-dashoffset="${-spent}" transform="rotate(-90)"/>
-        <text y="2" class="big${m.left != null && m.left < 0 ? ' bad' : ''}">${m.left == null ? '—' : money(m.left)}</text>
-        <text y="24">${m.basis === 'month' ? 'left this month' : 'tap to set a monthly amount'}</text>
-      </svg>`;
-    })();
     const upcoming = m.upcoming.map(occRow).join('') || '<li class="bz-empty">Nothing else is planned for this month.</li>';
     const fits = a.list.filter((w) => w.fits && !w.wait).slice(0, 8);
     return `${monthNav()}
       <div class="bz-cols">
         <section class="bz-card hero">
-          <button class="bz-ringbtn" data-act="ring" title="Change how much you can spend a month">${ring}</button>
-          <div class="bz-hero-stats">${stat('SPENT', money(m.spent))}${stat('STILL COMING', money(m.coming))}${stat('MISC', money(m.misc))}${m.day && m.day < m.days ? stat('DAYS LEFT', m.days - m.day) : ''}</div>
+          ${runway(m)}
+          ${kv([['SPENT', money(m.spent)], ['STILL COMING', money(m.coming)], ['MISC', money(m.misc)], m.day && m.day < m.days ? ['DAYS LEFT', m.days - m.day] : null])}
           <label class="bz-field">I can spend per month <input data-act="permonth" data-k="permonth" data-field value="${S.data.perMonth ?? ''}" placeholder="$ (optional)" inputmode="decimal"></label>
-          ${m.caps.map((c) => `<div class="bz-cap">${esc(c.name)} ${money(c.used)} of ${money(c.cap)} a month ${bar(c.used, c.used, c.cap)}${c.over ? `<em class="bad">over by ${money(-c.free)}</em>` : ''}</div>`).join('')}
+          ${m.caps.length ? `<span class="bz-lbl">CAPS · TICK = TODAY'S PACE</span>` : ''}${m.caps.map((c) => `<div class="bz-cap${c.over ? ' over' : ''}"><span class="bz-capn">${esc(c.name)}</span><span class="bz-capv">${money(c.used)} / ${money(c.cap)}</span>${bar(c.used, c.used, c.cap, paceOf(m))}<span class="bz-capp">${c.over ? `<em class="bad">OVER ${money(-c.free)}</em>` : c.cap ? `${Math.round((c.used / c.cap) * 100)}%` : ''}</span></div>`).join('')}
         </section>
         <section class="bz-card">
           <h3>COMING UP</h3><ul class="bz-list">${upcoming}</ul>
@@ -288,10 +345,11 @@
           : i.bought ? `<span class="bz-whenl">bought ${i.bought.date ? dayName(i.bought.date) : S.year}</span>`
           : `<select class="bz-when" data-act="when" data-id="${i.id}" data-k="when-${i.id}">${whenOptions(i)}</select>`}
         <button class="bz-side ${i.side}" data-act="side" data-id="${i.id}" title="Something I budget for, or something I want">${i.side === 'want' ? 'WANT' : 'BUDGET'}</button>
+        ${noteBtn(i)}
         ${btn('open', open ? '▾' : '▸', monthly ? 'Months and details' : 'Details', `data-id="${i.id}"`)}
         ${btn('archive', i.archived ? 'UN-ARCHIVE' : 'ARCHIVE', 'Archived things stay visible but stop counting', `data-what="item" data-id="${i.id}"`)}
       </div>
-      <div class="bz-tags">${tagChips(i)}${i.note ? `<em class="bz-note">${esc(i.note)}</em>` : ''}</div>
+      <div class="bz-tags">${tagChips(i)}</div>${noteBox(i)}
       ${open ? itemDetails(i, occ) : ''}
     </div>`;
   }
@@ -310,7 +368,6 @@
           <label>Paid<input data-act="bprice" data-id="${i.id}" data-k="bprice-${i.id}" data-field value="${i.bought.price}" inputmode="decimal"></label>` : ''}
         ${date('want', 'I want to buy it on')}${date('by', 'Buy by')}${date('after', 'Don’t buy before')}
         <label>Some time<select data-act="tag" data-tag="when" data-id="${i.id}" data-k="tag-when-${i.id}">${opt('', '—', i.tags.when || '')}${Object.entries(B.WHEN).map(([k, v]) => opt(k, v, i.tags.when)).join('')}</select></label>
-        <label class="wide">Note / link<input data-act="inote" data-id="${i.id}" data-k="inote-${i.id}" data-field value="${esc(i.note)}" maxlength="600"></label>
       </div>
       ${monthly ? `<div class="bz-months">${occ.map((r) => `<div class="bz-mo ${r.state}">
           <b>${MONTHS[Number(r.month.slice(5)) - 1]}</b>
@@ -424,9 +481,10 @@
         ${dueSelect(`data-act="due" data-id="${i.id}" data-k="due-${i.id}"`, i.due)}
         ${note ? `<em class="bz-tag">${esc(note)}</em>` : ''}
         ${r && !paid && !dead ? btn(skipped ? 'unskip' : 'skip', skipped ? 'PUT BACK' : 'SKIP', skipped ? '' : 'Leave this one month out', `data-id="${i.id}" data-m="${S.month}"`) : ''}
-        ${btn('edit', 'DETAILS', 'Open it in PLAN: end date, one month at a different price, note', `data-id="${i.id}"`)}
+        ${noteBtn(i)}
+        ${btn('edit', 'DETAILS', 'Open it in PLAN: end date, one month at a different price', `data-id="${i.id}"`)}
         ${btn('archive', i.archived ? 'UN-ARCHIVE' : 'ARCHIVE', 'Archived things stay visible but stop counting', `data-what="item" data-id="${i.id}"`)}
-      </div>
+      </div>${noteBox(i)}
     </div>`;
   }
   function tabBills() {
@@ -496,6 +554,9 @@
     const live = shown.filter((s) => B.live(S.data, s));
     const group = (f) => { const g = new Map(); live.forEach((s) => g.set(f(s), (g.get(f(s)) || 0) + s.amount)); return [...g].sort((a, b) => b[1] - a[1]); };
     const bars = (list, empty) => { const max = Math.max(1, ...list.map((x) => x[1])); return list.map(([k, v]) => `<div class="bz-kbar"><span>${esc(k)}</span><i style="width:${(v / max) * 100}%"></i><b>${money(v)}</b></div>`).join('') || `<p class="bz-empty">${empty}</p>`; };
+    // month-to-date running total, oldest first, live entries only (an archived one shows no balance)
+    const running = new Map(); let acc = 0;
+    [...live].reverse().forEach((s) => { acc += s.amount; running.set(s.id, acc); });
     let last = '';
     const rows = shown.map((s) => {
       const head = s.date !== last ? `<li class="bz-day">${dayName(s.date)}</li>` : '';
@@ -504,7 +565,7 @@
       return `${head}<li class="bz-line bz-spent${B.live(S.data, s) ? '' : ' archived'}${open ? ' open' : ''}" data-id="${s.id}">
         <span class="bz-what"><b>${esc(s.note || s.kind || 'Spent')}</b>
           <span class="bz-chips">${s.note && s.kind ? `<em class="bz-chip">${esc(s.kind)}${s.sub ? ` · ${esc(s.sub)}` : ''}</em>` : s.sub ? `<em class="bz-chip">${esc(s.sub)}</em>` : ''}<em class="bz-chip cat">${esc(B.catPath(S.data, s.cat).join(' / ') || 'Miscellaneous')}</em>${area ? `<em class="bz-chip area">→ ${esc(area.name)}</em>` : ''}</span></span>
-        <span class="bz-money">${money(s.amount)}</span>
+        <span class="bz-money">${money(s.amount)}</span><span class="bz-runbal" title="Spent this month up to and including this one">${running.has(s.id) ? money(running.get(s.id)) : ''}</span>
         ${btn('open', open ? 'CLOSE' : '✎ EDIT', 'Change the day, amount, category, kind, area or note', `data-id="${s.id}"`, open ? 'on' : '')}
         ${btn('archive', s.archived ? 'UN-ARCHIVE' : 'ARCHIVE', 'Archived spending stays visible but stops counting', `data-what="spend" data-id="${s.id}"`)}
         ${btn('del', '✕', 'Delete (press twice)', `data-what="spend" data-id="${s.id}"`, 'danger')}</li>${open ? spentEdit(s) : ''}`;
@@ -542,9 +603,10 @@
         <input class="bz-amt" data-act="${i.bought ? 'bprice' : 'iprice'}" data-id="${i.id}" data-k="wprice-${i.id}" data-field value="${i.bought ? i.bought.price : i.price}" inputmode="decimal" title="${i.bought ? 'What it cost' : 'Price'}">
         ${status}
         <select class="bz-areasel" data-act="iarea" data-id="${i.id}" data-k="warea-${i.id}" title="Which area it belongs to">${areaOptions(i.area)}</select>
-        ${btn('open', open ? '▾' : '▸', 'Details: dates, note, category, delete', `data-id="${i.id}"`)}
+        ${noteBtn(i)}
+        ${btn('open', open ? '▾' : '▸', 'Details: dates, category, delete', `data-id="${i.id}"`)}
       </div>
-      ${tagChips(i) || i.note ? `<div class="bz-tags">${tagChips(i)}${i.note ? `<em class="bz-note">${esc(i.note)}</em>` : ''}</div>` : ''}
+      ${tagChips(i) ? `<div class="bz-tags">${tagChips(i)}</div>` : ''}${noteBox(i)}
       ${open ? itemDetails(i, B.occurrences(i, S.year)) : ''}
     </div>`;
   }
@@ -668,25 +730,26 @@
 
   // ---------------- SETUP ----------------
   function tabSetup() {
+    if (S.review) return tabReview();
     const p = S.prefs;
     return `
       <div class="bz-cols two">
         <section class="bz-card">
           <h3>IMPORT FROM NOTE</h3>
-          <p class="bz-dim">Brings in a budget block you made in NOTES. The note stays exactly as it is, and a copy of your budget is kept first. Pressing it twice adds nothing twice.</p>
-          <label class="bz-field">Put it in the year <select data-draft="iy" data-k="iy" name="impyear">${years().map((v) => opt(v, v, S.year)).join('')}</select></label>
+          <p class="bz-dim">Reads a whole budget note: lists, tables, headings and budget blocks. You see every line first and pick what to add. The note stays as it is.</p>
           ${S.app ? `${btn('find-notes', 'FIND MY BUDGET NOTES', '')}
-            <ul class="bz-list">${S.found == null ? '' : S.found.map((n) => `<li class="bz-line"><span class="bz-what"><b>${esc(n.title || 'Untitled')}</b><small>${n.items} lines in its budget block</small></span>${btn('import-note', 'IMPORT', '', `data-id="${esc(n.id)}"`, 'go')}</li>`).join('') || '<li class="bz-empty">No page with a budget block found. You can paste one below.</li>'}</ul>` : ''}
-          <textarea data-draft="paste" data-k="paste" class="bz-paste" rows="6" placeholder="…or paste the budget text here, from the line that starts with \`\`\`budget to the closing \`\`\`"></textarea>
-          ${btn('import-paste', 'IMPORT PASTED TEXT', '')}
+            <ul class="bz-list">${S.found == null ? '' : S.found.map((n) => `<li class="bz-line"><span class="bz-what"><b>${esc(n.title || 'Untitled')}</b><small>${n.priced} priced lines, ${n.fresh ? `${n.fresh} not in the budget` : 'all here'}</small></span>${btn('import-note', 'REVIEW', '', `data-id="${esc(n.id)}"`, 'go')}</li>`).join('') || '<li class="bz-empty">No note with “budget” in its title and prices in it. You can paste one below.</li>'}</ul>` : ''}
+          <textarea data-draft="paste" data-k="paste" class="bz-paste" rows="6" placeholder="…or paste the note here"></textarea>
+          ${btn('import-paste', 'REVIEW PASTED TEXT', '')}
         </section>
         <section class="bz-card">
           <h3>REMINDERS</h3>
           ${!S.app ? '<p class="bz-dim">Reminders are part of the HYPERSPACE desktop app.</p>' : !p ? '<p class="bz-dim">Loading…</p>' : `
+            <label class="bz-switch"><input type="checkbox" data-act="alerts" data-k="alerts" ${p.alerts !== false ? 'checked' : ''}> budget alerts: a pop-up when a monthly cap reaches 80% or goes over, the month goes over, or a yearly cap goes over (once each)</label>
             <label class="bz-field">Spending summary pop-up <select data-act="notify" data-k="notify">${opt('off', 'off', p.notify)}${opt('daily', 'every day', p.notify)}${opt('weekly', 'Sundays', p.notify)}</select></label>
             <label class="bz-field">After <select data-act="hour" data-k="hour">${Array.from({ length: 24 }, (_, h) => opt(h, `${((h + 11) % 12) + 1} ${h < 12 ? 'am' : 'pm'}`, p.hour)).join('')}</select></label>
             ${p.hasLifeFolder ? `<label class="bz-switch"><input type="checkbox" data-act="sumfile" data-k="sumfile" ${p.summaryFile ? 'checked' : ''}> keep a short money summary in my Life folder, for the evening check-in</label>` : ''}
-            <p class="bz-dim">A pop-up only shows while HYPERSPACE is running. Both are off until you switch them on.</p>`}
+            <p class="bz-dim">Pop-ups only show while HYPERSPACE is running. Alerts are on; the summary and the file are off until you switch them on.</p>`}
           <h3>SAVE AND RESTORE</h3>
           <div class="bz-tools">${btn('export', 'EXPORT TO A FILE', 'Save a copy of the whole budget')}<label class="bz-b">IMPORT A SAVED FILE<input type="file" accept=".json,application/json" data-act="file" hidden></label></div>
           ${S.app ? `${btn('backups', 'SHOW BACKUPS', 'Copies kept automatically')}<ul class="bz-list">${(S.backups || []).map((b) => `<li class="bz-line"><span class="bz-what"><b>${esc(new Date(b.at).toLocaleString())}</b><small>${esc(b.name.replace(/-\d{4}-.*$|\.json$/g, ''))}</small></span>${btn('restore', 'RESTORE', 'Press twice', `data-id="${esc(b.name)}"`)}</li>`).join('')}</ul>` : '<p class="bz-dim">Saved in this browser only.</p>'}
@@ -698,37 +761,76 @@
     try { S.prefs = await H.call('budgetPrefs'); } catch {}
     if (S.tab === 'setup') draw();
   }
-  async function findNotes() {
+  // budget notes: any everyday page with "budget" in its title, or with a budget block (never the journal or passwords)
+  async function findNotes(quiet) {
     try {
-      const ids = await H.call('notesSearch', '```budget');
+      const list = (await H.call('notesList')) || [];
+      const ids = new Set(quiet ? [] : ((await H.call('notesSearch', '```budget')) || []).slice(0, 40));
       const out = [];
-      for (const id of (ids || []).slice(0, 40)) {
-        const n = await H.call('notesGet', id);
-        if (!n || n.deleted) continue;
-        const blocks = B.blocksIn(n.body);
-        if (blocks.length) out.push({ id, title: n.title, items: blocks.reduce((t, b) => t + b.length, 0) });
+      for (const n of list.filter((x) => !x.deleted && !x.journal && !x.dated && !/diary|password|journal/i.test(x.notebook + ' ' + x.section) && (/budget/i.test(x.title) || ids.has(x.id))).slice(0, 40)) {
+        const full = await H.call('notesGet', n.id);
+        if (!full || !full.body) continue;
+        const year = noteYear(n.title), read = R.readNote(full.body), rows = R.compareNote(S.data, read, year);
+        const fresh = rows.filter((r) => r.status === 'new' || r.status === 'check').length;
+        if (rows.some((r) => r.price != null)) out.push({ id: n.id, title: n.title, year, fresh, priced: rows.filter((r) => r.price != null).length, updated: full.updated });
       }
-      S.found = out;
-    } catch (e) { say(`Could not look through NOTES: ${plain(e)}`, true); S.found = null; }
+      S.found = out.sort((x, y) => y.fresh - x.fresh);
+    } catch (e) { if (!quiet) say('Could not look through NOTES: ' + plain(e), true); S.found = null; }
     draw();
   }
-  async function importText(body) {
-    const year = Number($('[name=impyear]')?.value) || S.year;
+  const noteYear = (title) => Number((/\b(20\d\d)\b/.exec(title || '') || [])[1]) || S.year;
+  // the strip over the page: a note for a year ("2027 Budget") has things the budget does not
+  function noteStrip() {
+    const n = !S.review && S.tab !== 'setup' && (S.found || []).find((x) => x.fresh && /\b20\d\d\b/.test(x.title) && x.year >= Number(today().slice(0, 4)) && ls.get('hs-budget-note-later') !== x.id + x.updated);
+    return n ? `<div class="bz-strip"><span>Your note <b>${esc(n.title)}</b> has <b>${n.fresh}</b> priced ${n.fresh === 1 ? 'line' : 'lines'} that ${n.fresh === 1 ? 'is' : 'are'} not in the budget.</span>${btn('import-note', 'REVIEW', 'See every line before anything is added', `data-id="${esc(n.id)}"`, 'go')}${btn('note-later', 'NOT NOW', 'Hide this until the note changes', `data-id="${esc(n.id + n.updated)}"`)}</div>` : '';
+  }
+  function review(body, title) {
+    const read = R.readNote(body);
+    if (!read.rows.length && !read.groups.length && !read.skipped.length) return say('No prices found in there.', true);
+    S.review = { body, title, read, year: noteYear(title || String(body).trim().slice(0, 60)), picks: new Map() };
+    pickNew();
+    S.tab = 'setup'; draw();
+    return null;
+  }
+  function pickNew() {
+    const v = S.review;
+    v.picks = new Map(R.compareNote(S.data, v.read, v.year).filter((r) => r.status === 'new').map((r) => [r.key, r.price]));
+    R.loneGroups(S.data, v.read).forEach((g) => v.picks.set(g.key, g.cap));
+  }
+  // every line of the note: what is added, what is already here, what is left out and why
+  function tabReview() {
+    const v = S.review, rows = R.compareNote(S.data, v.read, v.year), lone = R.loneGroups(S.data, v.read), caps = R.capNotes(S.data, v.read, v.year);
+    const line = (r) => `<li class="bz-rv"><input type="checkbox" data-act="rv-pick" data-id="${esc(r.key)}" data-k="rp-${esc(r.key)}" aria-label="Add ${esc(r.name)}"${v.picks.has(r.key) ? ' checked' : ''}>
+      <span class="bz-what"><b>${esc(r.name)}</b><small>${esc([r.path.join(' / ') || 'no category', r.monthly ? 'every month' : '', r.bought ? 'bought' : '', r.note].filter(Boolean).join(' · '))}</small>${r.why ? `<small class="bz-why">${esc(r.why)}</small>` : ''}</span>
+      <input class="bz-rvp" data-act="rv-price" data-id="${esc(r.key)}" data-k="rv-${esc(r.key)}" inputmode="decimal" placeholder="$" aria-label="Price" value="${esc(v.picks.get(r.key) ?? r.price ?? '')}"></li>`;
+    const part = (title, list, dim) => (list.length ? `<h3>${title} · ${list.length}</h3>${dim ? `<p class="bz-dim">${dim}</p>` : ''}<ul class="bz-list">${list.map(line).join('')}</ul>` : '');
+    const of = (...s) => rows.filter((r) => s.includes(r.status)), have = of('have');
+    const plainList = (title, list) => (list.length ? `<details class="bz-rvd"${list.length < 13 ? ' open' : ''}><summary>${title} · ${list.length}</summary><ul class="bz-list">${list.map(([x, y]) => `<li class="bz-line"><span class="bz-what"><b>${esc(x)}</b><small>${esc(y)}</small></span></li>`).join('')}</ul></details>` : '');
+    const sum = [...v.picks].reduce((t, [k, p]) => t + (rows.some((r) => r.key === k) ? B.amount(p) || 0 : 0), 0);
+    return `<section class="bz-card bz-review"><h3>FROM YOUR NOTE: ${esc(v.title || 'pasted text')}</h3>
+      <p class="bz-dim">Only ticked lines are added. Nothing already in the budget changes, the note stays as it is, and a copy of the budget is kept first.</p>
+      <div class="bz-tools"><label class="bz-field">Year <select data-act="rv-year" data-k="rv-year">${[...new Set([...years(), v.year])].sort().map((y) => opt(y, y, v.year)).join('')}</select></label>
+        ${btn('rv-add', `ADD ${v.picks.size} · ${money(sum)}`, '', v.picks.size ? '' : 'disabled', 'go')}${btn('rv-close', 'CLOSE', 'Add nothing')}</div>
+      ${part('NEW', [...of('new'), ...lone.map((g) => ({ key: g.key, name: g.path[g.path.length - 1], path: g.path.slice(0, -1), price: g.cap, note: 'a category with this amount set aside', why: '' }))])}
+      ${part('CHECK THESE', of('check'), 'Not sure about the price. Fix it and tick the ones you want.')}
+      ${part('MAYBE ALREADY HERE', of('maybe'), 'The same name is in another category or year. Tick it only if this is a second one.')}
+      ${part('NO PRICE', of('noprice'))}
+      ${part('DELETED HERE BEFORE', of('gone'))}
+      ${plainList('ALREADY IN THE BUDGET', have.map((r) => [r.name, r.why]))}
+      ${plainList('CATEGORY AMOUNTS THAT DIFFER (left as they are)', caps.map((c) => [c.name, `note ${money(c.cap)}, budget ${c.here == null ? 'not set' : money(c.here)}`]))}
+      ${plainList('LEFT OUT', v.read.skipped.map((s) => [s.line, s.reason]))}
+    </section>`;
+  }
+  async function addReview() {
+    const v = S.review, picks = Object.fromEntries(v.picks), before = S.data;
     try {
-      let report;
-      const before = S.data;
-      if (S.app) { const r = await H.call('budgetImport', body, year); S.data = B.clean(r.data); report = r.report; }
-      else {
-        const blocks = B.blocksIn(body);
-        if (!blocks.length) throw new Error('no budget block in there');
-        let d = S.data; report = { cats: 0, items: 0, skipped: 0 };
-        for (const lines of blocks) { const r = B.importBlock(d, lines, year); d = r.data; for (const k of ['cats', 'items', 'skipped']) report[k] += r.report[k]; }
-        store(d);
-      }
-      S.undo.push(before); S.year = year; S.tab = 'plan'; keepUi();
-      draw();
-      say(`Brought in ${report.cats} categories and ${report.items} items${report.skipped ? ` (${report.skipped} were already here)` : ''}${report.unread ? `. ${report.unread} price(s) were not plain numbers: see their notes` : ''}${report.keptTotal != null ? `. Your total stays ${money(report.keptTotal)}` : ''}. The note was not changed.`);
-    } catch (e) { say(`Nothing imported: ${plain(e)}`, true); }
+      let r;
+      if (S.app) { r = await H.call('budgetNoteImport', v.body, v.year, picks); S.data = B.clean(r.data); }
+      else { r = R.applyNote(S.data, v.read, v.year, picks); store(r.data); }
+      S.undo.push(before); S.year = v.year; S.review = null; S.tab = 'wishcats'; S.last.wish = 'wishcats'; keepUi(); draw();
+      say('Added ' + r.report.items + ' things from the note to ' + v.year + '. UNDO takes them out again.');
+      if (S.app) findNotes(true);
+    } catch (e) { say('Nothing added: ' + plain(e), true); }
   }
 
   // ---------------- clicks, edits, forms, drags ----------------
@@ -742,9 +844,12 @@
   const thing = (id) => S.data.items.find((i) => i.id === id);
   root.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
-    if (!el || !root.contains(el) || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;
+    if (!el || !root.contains(el) || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || e.target.closest('a.bz-link')) return;
     const { act, id, m, what } = el.dataset;
-    if (act === 'tab') { if (id === 'setup' && S.tab === 'setup') { S.tab = S.last.budget; } else { S.tab = id; const p = partOf(id); if (p === 'budget' || p === 'wish') S.last[p] = id; } keepUi(); draw(); if (S.tab === 'setup') loadPrefs(); }
+    if (act === 'note') {
+      if (S.noteOpen.has(id)) closeNote(id);
+      else { S.noteOpen.add(id); draw(); const x = root.querySelector(`[data-k="nota-${id}"]`); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }
+    } else if (act === 'tab') { if (id === 'setup' && S.tab === 'setup') { S.tab = S.last.budget; } else { S.tab = id; const p = partOf(id); if (p === 'budget' || p === 'wish') S.last[p] = id; } keepUi(); draw(); if (S.tab === 'setup') loadPrefs(); }
     else if (act === 'style') { S.styleOpen = !S.styleOpen; draw(); }
     else if (act === 'ring') { const x = $('[data-k="permonth-head"]'); if (x) { x.focus(); x.select(); } }
     else if (act === 'sty') { const k = el.dataset.key, v = el.dataset.v; S.style[k] = k === 'glow' ? v === 'true' : k === 'size' ? Number(v) : v; keepUi(); draw(); }
@@ -755,7 +860,7 @@
       change({ op: 'item.add', item: { id: nid, cat: null, area: id || null, name: 'New wish', price: 0, kind: 'once', year: null, side: 'want' } }).then(() => { const x = root.querySelector(`[data-k="wname-${nid}"]`); x?.focus(); x?.select(); });
     }
     else if (act === 'lens') { S.lens = id; keepUi(); draw(); }
-    else if (act === 'undo') { const prev = S.undo.pop(); if (prev) putAll(prev).then(() => say('Undone.')).catch((err) => say(plain(err), true)); }
+    else if (act === 'undo') { S.noteDraft.clear(); S.mergeKey = ''; const prev = S.undo.pop(); if (prev) putAll(prev).then(() => say('Undone.')).catch((err) => say(plain(err), true)); }
     else if (act === 'month') setMonth(B.addMonths(S.month, Number(el.dataset.step)));
     else if (act === 'month-now') setMonth(today().slice(0, 7));
     else if (act === 'pick-month') setMonth(m);
@@ -787,11 +892,14 @@
     } else if (act === 'del') {
       if (armed(el)) change({ op: what === 'cat' ? 'cat.del' : what === 'spend' ? 'spend.del' : what === 'area' ? 'area.del' : 'item.del', id }).then(() => say(what === 'area' ? 'Area deleted. Its wishes and spending are still here. UNDO brings it back.' : 'Deleted. UNDO brings it back.'));
     } else if (act === 'find-notes') findNotes();
-    else if (act === 'import-note') H.call('notesGet', id).then((n) => importText(n?.body || ''), (err) => say(plain(err), true));
+    else if (act === 'import-note') H.call('notesGet', id).then((n) => review(n?.body || '', n?.title), (err) => say(plain(err), true));
     else if (act === 'import-paste') {
       const t = $('.bz-paste').value;
-      importText(/```/.test(t) ? t : `\`\`\`budget\n${t}\n\`\`\``);
-    } else if (act === 'export') {
+      review(!/```/.test(t) && /^\s*[-*].*\|/m.test(t) ? `\`\`\`budget\n${t}\n\`\`\`` : t, '');
+    } else if (act === 'rv-add') { el.disabled = true; addReview(); }
+    else if (act === 'rv-close') { S.review = null; draw(); }
+    else if (act === 'note-later') { ls.set('hs-budget-note-later', id); draw(); }
+    else if (act === 'export') {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([JSON.stringify(S.data, null, 1)], { type: 'application/json' }));
       a.download = `budget-${today()}.json`; a.click();
@@ -809,6 +917,12 @@
     setTimeout(() => {
       const set = (patch) => change({ op: 'item.set', id, patch });
       if (act === 'year') { S.year = Number(v); S.month = S.year === Number(today().slice(0, 4)) ? today().slice(0, 7) : `${S.year}-01`; draw(); }
+      else if (act === 'rv-year') { S.review.year = Number(v); pickNew(); draw(); }
+      else if (act === 'rv-pick') {
+        const P = S.review.picks, price = $(`[data-k="rv-${CSS.escape(id)}"]`)?.value;
+        if (!el.checked) P.delete(id); else P.set(id, price || 0);
+        draw();
+      } else if (act === 'rv-price') { if (B.amount(v) == null) { S.review.picks.delete(id); say('That is not a price.', true); } else S.review.picks.set(id, v); draw(); }
       else if (act === 'total') change({ op: 'total.set', year: S.year, total: v });
       else if (act === 'permonth') change({ op: 'permonth.set', amount: v });
       else if (act === 'cname') change({ op: 'cat.set', id, name: v });
@@ -816,7 +930,6 @@
       else if (act === 'per') change({ op: 'cat.set', id, per: v });
       else if (act === 'iname') set({ name: v });
       else if (act === 'iprice') set({ price: v });
-      else if (act === 'inote') set({ note: v });
       else if (act === 'icat') set({ cat: v || null });
       else if (act === 'repeat') set({ kind: v, start: S.month });
       else if (act === 'start') { if (B.isMonth(v)) set({ start: v }); }
@@ -852,6 +965,7 @@
       else if (act === 'showarch') { S.archived = el.checked; keepUi(); draw(); }
       else if (act === 'notify') H.call('budgetPrefs', { notify: v }).then((p) => { S.prefs = p; draw(); });
       else if (act === 'hour') H.call('budgetPrefs', { hour: Number(v) }).then((p) => { S.prefs = p; draw(); });
+      else if (act === 'alerts') H.call('budgetPrefs', { alerts: el.checked }).then((p) => { S.prefs = p; draw(); });
       else if (act === 'sumfile') H.call('budgetPrefs', { summaryFile: el.checked }).then((p) => { S.prefs = p; draw(); });
       else if (act === 'file') {
         const f = el.files?.[0];
@@ -866,7 +980,24 @@
     }, 0);
   });
 
-  root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[data-field]')) e.target.blur(); });
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('input[data-field]')) e.target.blur();
+    else if (e.target.matches('textarea[data-act=notearea]') && (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey)))) { e.preventDefault(); e.stopPropagation(); closeNote(e.target.dataset.id); }
+  });
+  // typing in a note: kept as a draft at once, saved a moment after you pause and when you leave the box
+  root.addEventListener('input', (e) => {
+    const t = e.target;
+    if (!t.matches || !t.matches('textarea[data-act=notearea]')) return;
+    const id = t.dataset.id;
+    S.noteDraft.set(id, t.value);
+    clearTimeout(noteTimers[id]);
+    noteTimers[id] = setTimeout(() => flushNote(id), 600);
+  });
+  root.addEventListener('focusout', (e) => {
+    const t = e.target;
+    if (!t.matches || !t.matches('textarea[data-act=notearea]') || S.drawing) return;
+    if (t.isConnected && !t.value.trim() && !thing(t.dataset.id)?.note) closeNote(t.dataset.id); else flushNote(t.dataset.id);
+  });
 
   root.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -961,6 +1092,12 @@
   });
   root.addEventListener('dragend', () => { drag = null; clearMarks(); });
 
+  // look through the budget notes once NOTES is open (it opens a moment after the app), and when BUDGET is opened again
+  let looked = 0;
+  const look = () => { if (!S.app || S.review || Date.now() - looked < 60e3 || !root.offsetParent) return; looked = Date.now(); findNotes(true).then(() => { if (!S.found?.length) looked = Date.now() - 55e3; }); };
+  if (H && H.on) H.on('notes-state', look);
+  new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) look(); }).observe(root);
+
   // changes from the phone (or another window) show at once
   if (H && H.on) H.on('budget-changed', () => { queue = queue.then(async () => { try { const d = await H.call('budgetGet'); if (looksRight(d) && d.rev !== S.data?.rev) { S.data = B.clean(d); draw(); } } catch {} }); });
   // (a new day: redraw when the window is looked at again)
@@ -973,5 +1110,5 @@
     change,
     ready: null,
   };
-  window.hsMoney.ready = load().then(() => { if (S.tab === 'setup') loadPrefs(); });
+  window.hsMoney.ready = load().then(() => { look(); if (S.tab === 'setup') loadPrefs(); });
 })();

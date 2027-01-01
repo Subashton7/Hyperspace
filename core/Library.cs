@@ -10,30 +10,23 @@ namespace HyperCore;
 /// of rekordbox's encrypted master.db, never the live file, so rekordbox is never locked or touched.
 public sealed class Library
 {
-    static readonly string RbDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pioneer", "rekordbox");
+    internal static string RbDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pioneer", "rekordbox");
     // rekordbox 6+ encrypts master.db with SQLCipher 4 under this fixed key (the same one pyrekordbox uses)
     const string RbKey = "402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497";
-    static bool _sqlReady;
-    readonly object _lock = new();
+    readonly object _lock = new(), _loading = new();
     object _cache;
     DateTime _stamp;
     Dictionary<string, string> _anlz = new();
 
-    static void InitSql()
-    {
-        if (_sqlReady) return;
-        SQLitePCL.Batteries_V2.Init();
-        _sqlReady = true;
-    }
-
-    public object Load(bool refresh)
+    public object Load(bool refresh) { lock (_loading) return LoadNow(refresh); } // one at a time: they share the private copy
+    object LoadNow(bool refresh)
     {
         var db = Path.Combine(RbDir, "master.db");
         if (!File.Exists(db)) return new { ok = false, source = "none", error = "no rekordbox library on this PC", tracks = Array.Empty<object>(), playlists = Array.Empty<object>() };
         var stamp = File.GetLastWriteTimeUtc(db);
         lock (_lock) if (!refresh && _cache != null && stamp == _stamp) return _cache;
 
-        InitSql();
+        RbSql.Init();
         var tmp = Path.Combine(Path.GetTempPath(), $"hs-rekordbox-{Environment.ProcessId}.db");
         // rekordbox may hold the file open while running: copy with full sharing
         using (var src = new FileStream(db, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -150,7 +143,7 @@ public sealed class Library
     public object Features(bool refresh)
     {
         if (_anlz.Count == 0) Load(false);
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HYPERSPACE");
+        var dir = DropModel.Dir;
         var file = Path.Combine(dir, "crate-features.json");
         Dictionary<string, JsonElement> cache = new();
         if (!refresh) try { cache = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(File.ReadAllText(file)) ?? new(); } catch { }
@@ -327,6 +320,49 @@ public sealed class Library
             list.Add(new object[] { BinaryPrimitives.ReadUInt32BigEndian(s.Slice(4)), BinaryPrimitives.ReadUInt16BigEndian(s), BinaryPrimitives.ReadUInt16BigEndian(s.Slice(2)) / 100.0 });
         }
         return list;
+    }
+
+    /// `HyperCore --lib-serve`: the library for the app (src/rb-library.js), in an ordinary process of its own. The hardware core has no
+    /// library commands: it may run as admin, and rekordbox's files can be changed by any program.
+    /// {"id","cmd","args"} lines on stdin, {"id","ok","data" | "error"} lines on stdout; ends when the app closes its stdin.
+    public static int Serve()
+    {
+        var lib = new Library();
+        var json = new JsonSerializerOptions { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
+        var utf8 = new System.Text.UTF8Encoding(false); // (Console.In / Out would use the old DOS code page)
+        using var input = new StreamReader(Console.OpenStandardInput(), utf8);
+        using var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { NewLine = "\n" };
+        var jobs = new List<Task>();
+        string line;
+        while ((line = input.ReadLine()) != null)
+        {
+            JsonNode j;
+            try { j = JsonNode.Parse(line); } catch { continue; }
+            jobs.Add(Task.Run(() =>
+            {
+                var a = j?["args"] as JsonObject;
+                int N(string k, int d = 0) => a?[k] is JsonValue v && v.TryGetValue<double>(out var x) ? (int)Math.Round(x) : d;
+                bool refresh = a?["refresh"] is JsonValue r && r.TryGetValue<bool>(out var b) && b;
+                string answer;
+                try
+                {
+                    var data = (string)j["cmd"] switch
+                    {
+                        "lib.load" => lib.Load(refresh),
+                        "lib.wave" => lib.Wave((string)a?["id"], N("cols")),
+                        "lib.features" => lib.Features(refresh),
+                        "lib.dropFix" => DropModel.Correct(lib, (string)a?["id"], N("which", 1), N("ms")),
+                        var c => throw new Exception("unknown command " + c),
+                    };
+                    answer = JsonSerializer.Serialize(new { id = j["id"], ok = true, data }, json);
+                }
+                catch (Exception e) { Log.W("library: " + e); answer = JsonSerializer.Serialize(new { id = j?["id"], ok = false, error = e.Message }); }
+                try { lock (output) { output.WriteLine(answer); output.Flush(); } } catch (IOException) { } // (the app is gone)
+            }));
+            jobs.RemoveAll(t => t.IsCompleted);
+        }
+        Task.WaitAll(jobs.ToArray(), 5000);
+        return 0;
     }
 
     /// `HyperCore --library`: print a summary (for testing without the app).

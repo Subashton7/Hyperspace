@@ -19,7 +19,7 @@
   const ctrl = wrap.querySelector('.vj-ctrl');
   if (ctrl && !document.getElementById('view-vjplayer')) {
     const d = document.createElement('div'); d.id = 'view-vjplayer'; d.className = 'vjp-embed';
-    d.title = 'VJ PLAYER: clip grid, layers and an output window for live visuals (opens in its own window)';
+    d.title = 'VISUALS PLAYER: clip grid, layers and an output window for live visuals (opens in its own window)';
     ctrl.insertBefore(d, ctrl.firstChild);
   }
   // showView('vjplayer') (FIND, the rabbit, an old saved view) -> MUSIC > VJ, scrolled to the VJ PLAYER panel
@@ -32,7 +32,7 @@
 
   // a button on the stage to hide / show the VJ CONTROL panel
   const ctrlBtn = document.createElement('button');
-  ctrlBtn.className = 'chip vj-ctrlbtn'; ctrlBtn.id = 'vj-ctrlbtn'; ctrlBtn.title = 'Show / hide the VJ CONTROL panel';
+  ctrlBtn.className = 'chip vj-ctrlbtn'; ctrlBtn.id = 'vj-ctrlbtn'; ctrlBtn.title = 'Show / hide the VISUALS CONTROL panel';
   stage.appendChild(ctrlBtn);
   let ctrlClosed = ls('hs-vj-ctrl-closed') === '1';
   const syncCtrl = () => { wrap.classList.toggle('ctrl-closed', ctrlClosed); ctrlBtn.textContent = ctrlClosed ? '◧ CONTROLS' : '◨ HIDE'; };
@@ -43,7 +43,7 @@
   const gap = document.createElement('span'); gap.className = 'vj-bar-gap';
   // ? button (2026-11-11): the MUSIC help strip no longer sits above the VJ; it opens from here as a popover instead
   const helpBtn = document.createElement('button');
-  helpBtn.className = 'chip vj-helpbtn'; helpBtn.id = 'vj-help'; helpBtn.textContent = '?'; helpBtn.title = 'Help: what the MUSIC sections do, and the VJ keys';
+  helpBtn.className = 'chip vj-helpbtn'; helpBtn.id = 'vj-help'; helpBtn.textContent = '?'; helpBtn.title = 'Help: what the MUSIC sections do, and the VISUALS keys';
   helpBtn.setAttribute('aria-expanded', 'false');
   const helpPop = document.createElement('div');
   helpPop.className = 'vj-helppop hidden'; helpPop.id = 'vj-helppop'; helpPop.setAttribute('role', 'dialog');
@@ -51,7 +51,7 @@
   helpPop.innerHTML = `<div class="vjh-head"><b>HELP</b><button class="chip mini" id="vj-helpx" title="Close (Esc)">✕</button></div>
     <div class="vjh-body">${coachText ? coachText.innerHTML : ''}</div>
     <div class="vjh-keys"><div><kbd>B</kbd> blackout</div><div><kbd>F</kbd> fullscreen</div><div><kbd>Space</kbd> next theme</div><div><kbd>M</kbd> play / pause</div>
-    <div><kbd>,</kbd> <kbd>.</kbd> previous / next track</div><div><kbd>Shift</kbd>+<kbd>1</kbd>-<kbd>9</kbd> control tabs</div><div><kbd>Esc</kbd> leave VJ FULL</div>
+    <div><kbd>,</kbd> <kbd>.</kbd> previous / next track</div><div><kbd>Shift</kbd>+<kbd>1</kbd>-<kbd>9</kbd> control tabs</div><div><kbd>Esc</kbd> leave VISUALS FULL</div>
     <div>pads <b>1-5</b> up top: your last 5 looks (right-click forgets one)</div></div>`;
   stage.appendChild(helpPop);
   const setHelp = (on) => { helpPop.classList.toggle('hidden', !on); helpBtn.classList.toggle('on', on); helpBtn.setAttribute('aria-expanded', String(on)); };
@@ -66,7 +66,7 @@
   V.apply = ({ onCrate, vj, full }) => {
     if (!(onCrate && vj)) setHelp(false);
     $('#cr-fill')?.classList.toggle('hidden', !vj);
-    const vf = $('#vj-fill'); if (vf) vf.textContent = full ? '✕ EXIT VJ FULL' : '▣ VJ FULL';
+    const vf = $('#vj-fill'); if (vf) vf.textContent = full ? '✕ EXIT VISUALS FULL' : '▣ VISUALS FULL';
     mini.classList.toggle('hidden', !(vj && full));
     if (full && onCrate) setTimeout(() => paintMini(true), 0); // after this file has set up the mini player
   };

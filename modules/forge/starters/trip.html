@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SETTLE UP</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:1000px;margin:0 auto;padding:16px 12px 84px}
+  body:not(.ready){visibility:hidden}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:18px;letter-spacing:.3em;margin:0;text-align:center;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  h2{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin:0 0 10px;font-weight:normal}
+  .sub{color:var(--dim,#2a9d5a);font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px;text-align:center}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:8px;padding:12px;margin-bottom:12px;min-width:0}
+  input,select,textarea{min-height:44px;max-width:100%;min-width:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 10px;font:inherit}
+  input[type=range]{padding:0;background:transparent;border:0;accent-color:var(--accent,#00ff6e)}
+  ::placeholder{color:var(--dim,#2a9d5a)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 14px;font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.on,button.go{background:var(--accent,#00ff6e);color:var(--bg,#000400);border-color:var(--accent,#00ff6e)}
+  button.x{color:var(--dim,#2a9d5a);padding:0;border-color:transparent;font-size:16px}
+  button.x:hover{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  button:disabled{opacity:.4;cursor:default}
+  :focus-visible{outline:2px solid var(--accent,#00ff6e);outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1 1 140px}
+  .lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .empty{color:var(--dim,#2a9d5a);text-align:center;padding:18px 8px;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 20px);background:var(--bg,#000400);border:1px solid var(--warn,#ffc400);border-radius:8px;padding:6px 6px 6px 14px;z-index:50;box-shadow:0 6px 24px #000}
+  .toast button{color:var(--warn,#ffc400);border-color:var(--warn,#ffc400)}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* SETTLE UP */
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+  .person{display:inline-flex;align-items:center;border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:22px;padding-left:14px;max-width:100%}
+  .person span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .person button{border-radius:22px}
+  .people{margin-bottom:8px}
+  .fields input,.fields select{width:100%}
+  .fields{display:grid;grid-template-columns:1fr 120px;gap:8px}
+  .fields .wide{grid-column:1/-1}
+  .among button{text-transform:none;letter-spacing:.02em}
+  .among button[aria-pressed=false]{color:var(--dim,#2a9d5a);text-decoration:line-through}
+  #addExp{width:100%;margin-top:10px}
+  .bal{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:10px;align-items:center;padding:5px 0}
+  .bal span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bal .track{height:8px;position:relative;background:var(--edge,rgba(0,255,110,.28));border-radius:4px}
+  .bal .track i{position:absolute;top:0;bottom:0;border-radius:4px}
+  .bal b{font-weight:normal;text-align:right;min-width:76px}
+  .up{color:var(--accent,#00ff6e)}
+  .down{color:var(--bad,#ff2d55)}
+  .pay,.exp{display:flex;gap:10px;align-items:center;border-top:1px solid var(--edge,rgba(0,255,110,.28));padding:6px 0}
+  .pay div,.exp div{flex:1;min-width:0;overflow-wrap:anywhere}
+  .pay b{color:var(--warn,#ffc400);font-weight:normal}
+  .exp small{display:block;color:var(--dim,#2a9d5a)}
+  .exp b{font-weight:normal;white-space:nowrap}
+  .stamp{display:block;width:max-content;margin:10px auto;border:3px double var(--accent,#00ff6e);color:var(--accent,#00ff6e);border-radius:8px;padding:10px 20px;font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:clamp(18px,6vw,26px);letter-spacing:.2em;transform:rotate(-7deg);text-shadow:0 0 12px var(--accent,#00ff6e);animation:slam .35s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes slam{from{transform:rotate(-7deg) scale(2.2);opacity:0}}
+  .total{text-align:center;margin-bottom:12px;color:var(--dim,#2a9d5a)}
+  .total b{font-size:28px;font-weight:normal;color:var(--accent,#00ff6e)}
+  @media (max-width:720px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<h1>SETTLE UP</h1>
+<div class="sub">HYPERSPACE // forge</div>
+
+<div class="total"><b id="total">0.00</b> <span id="each">spent so far</span></div>
+<div class="cols">
+  <div>
+    <div class="panel">
+      <h2>Who is on the trip</h2>
+      <div class="row people" id="people"></div>
+      <div class="row"><input id="name" class="grow" maxlength="24" placeholder="Add a name" aria-label="Add a name"><button type="button" id="addName">ADD</button></div>
+    </div>
+    <div class="panel" id="expForm">
+      <h2>Add something someone paid for</h2>
+      <div class="fields">
+        <input id="what" maxlength="60" placeholder="Gas, food, campsite" aria-label="What was it">
+        <input id="amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Amount" aria-label="Amount">
+        <label class="wide row"><span class="lbl">Paid by</span><select id="payer" class="grow"></select></label>
+      </div>
+      <div class="lbl" style="margin:10px 0 6px">Split between</div>
+      <div class="row among" id="among"></div>
+      <button type="button" id="addExp" class="go">ADD EXPENSE</button>
+    </div>
+  </div>
+  <div>
+    <div class="panel"><h2>Who pays who</h2><div id="balances"></div><div id="settle"></div></div>
+    <div class="panel"><h2>Expenses</h2><div id="expenses"></div></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // user text only ever goes in through textContent
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, cls, fn, label) => { const b = h("button", cls, text); b.type = "button"; if (label) b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; };
+  const num = (v, lo, hi, def) => { const n = Number(v); return v === "" || v == null || !isFinite(n) ? def : Math.min(hi, Math.max(lo, n)); };
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const clock = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = String(s % 60).padStart(2, "0"); return m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + ":" + r : String(m).padStart(2, "0") + ":" + r; };
+
+  // saving: nothing is written until the saved copy has been read
+  let ready = false, snapshot = () => null;
+  const save = () => { if (ready) forge.save(snapshot()); };
+  async function boot(apply) {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    apply(d && typeof d === "object" && d.v === 1 ? d : null);
+    ready = true; document.body.classList.add("ready");
+  }
+
+  // undo for anything that throws something away
+  const undos = [];
+  let toastTimer = 0;
+  function toastOff() { clearTimeout(toastTimer); const t = $("toast"); if (t) t.remove(); }
+  function undo() { const u = undos.pop(); toastOff(); if (u) { u(); save(); } }
+  function undoable(message, restore) {
+    undos.push(restore); if (undos.length > 20) undos.shift();
+    toastOff();
+    const t = h("div", "toast"); t.id = "toast"; t.setAttribute("role", "status");
+    t.append(h("span", "", message), btn("UNDO", "", undo));
+    document.body.appendChild(t);
+    toastTimer = setTimeout(toastOff, 9000);
+  }
+  let byMouse = false;
+  addEventListener("pointerdown", () => { byMouse = true; }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) byMouse = false; }, true);
+  const ownButton = (e) => !byMouse && e.target.tagName === "BUTTON";
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range";
+
+// all money is whole cents, so nothing drifts
+  let people = [], exps = [], skip = new Set();
+  snapshot = () => ({ v: 1, people, exps });
+  const money = (c) => (Math.abs(c) / 100).toFixed(2);
+  const who = (id) => (people.find((p) => p.id === id) || { name: "?" }).name;
+
+  function balances() {
+    const bal = new Map(people.map((p) => [p.id, 0]));
+    for (const e of exps) {
+      const among = e.among.filter((id) => bal.has(id)); if (!among.length || !bal.has(e.by)) continue;
+      bal.set(e.by, bal.get(e.by) + e.cents);
+      const base = Math.floor(e.cents / among.length); let rest = e.cents - base * among.length;
+      for (const id of among) { bal.set(id, bal.get(id) - base - (rest > 0 ? 1 : 0)); rest--; }
+    }
+    return bal;
+  }
+  // biggest debtor pays biggest creditor until everyone is at zero
+  function transfers(bal) {
+    const up = [], down = [], out = [];
+    for (const [id, c] of bal) { if (c > 0) up.push([id, c]); else if (c < 0) down.push([id, -c]); }
+    up.sort((a, b) => b[1] - a[1]); down.sort((a, b) => b[1] - a[1]);
+    let i = 0, j = 0;
+    while (i < down.length && j < up.length) {
+      const c = Math.min(down[i][1], up[j][1]);
+      out.push({ from: down[i][0], to: up[j][0], cents: c });
+      down[i][1] -= c; up[j][1] -= c; if (!down[i][1]) i++; if (!up[j][1]) j++;
+    }
+    return out;
+  }
+
+  function draw() {
+    const spent = exps.filter((e) => !e.settle).reduce((s, e) => s + e.cents, 0);
+    $("total").textContent = money(spent);
+    $("each").textContent = people.length && spent ? "spent · about " + money(Math.round(spent / people.length)) + " each" : "spent so far";
+    $("people").replaceChildren(...(people.length ? people.map((p) => {
+      const chip = h("span", "person");
+      chip.append(h("span", "", p.name), btn("✕", "x", () => removePerson(p), "Remove " + p.name));
+      return chip;
+    }) : [h("div", "lbl", "Add at least two people to start.")]));
+    const keep = $("payer").value;
+    $("payer").replaceChildren(...people.map((p) => { const o = h("option", "", p.name); o.value = p.id; return o; }));
+    if (people.some((p) => p.id === keep)) $("payer").value = keep;
+    $("among").replaceChildren(...people.map((p) => {
+      const b = btn(p.name, "", () => { if (skip.has(p.id)) skip.delete(p.id); else skip.add(p.id); draw(); });
+      b.setAttribute("aria-pressed", !skip.has(p.id)); return b;
+    }));
+    $("expForm").hidden = people.length < 2;
+    const bal = balances(), top = Math.max(1, ...[...bal.values()].map(Math.abs));
+    $("balances").replaceChildren(...people.map((p) => {
+      const c = bal.get(p.id), row = h("div", "bal"), track = h("div", "track"), fill = h("i");
+      const w = (Math.abs(c) / top) * 50;
+      fill.style.width = w + "%"; fill.style.left = (c >= 0 ? 50 : 50 - w) + "%"; fill.style.background = c >= 0 ? "var(--accent,#00ff6e)" : "var(--bad,#ff2d55)";
+      track.appendChild(fill);
+      row.append(h("span", "", p.name), track, h("b", c > 0 ? "up" : c < 0 ? "down" : "", (c > 0 ? "+" : c < 0 ? "−" : "") + money(c)));
+      return row;
+    }));
+    const t = transfers(bal);
+    let settle;
+    if (!exps.length) settle = [h("div", "empty", "Add an expense and this shows who pays who.")];
+    else if (!t.length) settle = [h("div", "stamp", "ALL SQUARE")];
+    else settle = t.map((x) => {
+      const row = h("div", "pay"), text = h("div", "", who(x.from) + " pays " + who(x.to) + " ");
+      text.appendChild(h("b", "", money(x.cents)));
+      row.append(text, btn("PAID", "", () => {
+        const e = { id: uid(), what: who(x.from) + " paid " + who(x.to), cents: x.cents, by: x.from, among: [x.to], settle: true };
+        exps.unshift(e); draw(); save();
+        undoable("Marked as paid.", () => { exps = exps.filter((y) => y !== e); draw(); });
+      }, "Mark " + who(x.from) + " to " + who(x.to) + " as paid"));
+      return row;
+    });
+    $("settle").replaceChildren(...settle);
+    $("expenses").replaceChildren(...(exps.length ? exps.map((e) => {
+      const row = h("div", "exp"), text = h("div", "", e.what);
+      text.appendChild(h("small", "", e.settle ? "payback" : who(e.by) + " paid · split " + (e.among.length === people.length ? "by everyone" : e.among.map(who).join(", "))));
+      row.append(text, h("b", "", money(e.cents)), btn("✕", "x", () => {
+        const i = exps.indexOf(e); exps.splice(i, 1); draw(); save();
+        undoable("Expense removed.", () => { exps.splice(i, 0, e); draw(); });
+      }, "Remove " + e.what));
+      return row;
+    }) : [h("div", "empty", "Nothing yet.")]));
+  }
+  function removePerson(p) {
+    const old = { people: people.slice(), exps: exps.map((e) => ({ ...e, among: e.among.slice() })) };
+    people = people.filter((x) => x !== p);
+    exps = exps.filter((e) => e.by !== p.id).map((e) => ({ ...e, among: e.among.filter((id) => id !== p.id) })).filter((e) => e.among.length);
+    draw(); save();
+    undoable(p.name + " removed, with what they paid.", () => { people = old.people; exps = old.exps; draw(); });
+  }
+  function addName() {
+    const name = $("name").value.trim(); if (!name || people.length >= 16) return;
+    if (people.some((p) => p.name.toLowerCase() === name.toLowerCase())) { $("name").select(); return; }
+    people.push({ id: uid(), name }); $("name").value = ""; draw(); save(); $("name").focus();
+  }
+  function addExp() {
+    const cents = Math.round(num($("amount").value, 0, 10000000, 0) * 100);
+    const among = people.filter((p) => !skip.has(p.id)).map((p) => p.id);
+    if (!cents) { $("amount").focus(); return; }
+    if (!among.length) return;
+    exps.unshift({ id: uid(), what: $("what").value.trim() || "Expense", cents, by: $("payer").value, among, settle: false });
+    exps = exps.slice(0, 300); $("what").value = ""; $("amount").value = ""; draw(); save(); $("what").focus();
+  }
+  $("addName").addEventListener("click", addName);
+  $("name").addEventListener("keydown", (e) => { if (e.key === "Enter") addName(); });
+  $("addExp").addEventListener("click", addExp);
+  for (const id of ["what", "amount"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") addExp(); });
+  document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "z" && !typing(e)) { e.preventDefault(); undo(); } });
+
+  boot((d) => {
+    if (d) {
+      people = list(d.people, 16).filter((p) => p && p.name).map((p) => ({ id: str(p.id, 12), name: str(p.name, 24) }));
+      exps = list(d.exps, 300).filter((e) => e && Array.isArray(e.among)).map((e) => ({ id: str(e.id, 12) || uid(), what: str(e.what, 60), cents: Math.round(num(e.cents, 0, 1e9, 0)), by: str(e.by, 12), among: e.among.map((x) => str(x, 12)), settle: !!e.settle }));
+    }
+    draw();
+  });
+})();
+</script>
+</body>
+</html>

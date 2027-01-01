@@ -87,6 +87,8 @@ const DEFAULTS = {
   vj: {},
 };
 let config = DEFAULTS;
+// a brand-new install starts with the AUTO-TAGGER off (it renames and moves downloads); anyone with a settings file keeps what they had
+if (!fs.existsSync(configFile)) config = { ...DEFAULTS, tagger: { enabled: false } };
 try { config = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(configFile, 'utf8')) }; } catch {}
 // LOOKS LEVEL: EXTRA (full looks) / NORMAL (looks off) / LITE (looks off AND the heavy parts never start), plus AUTO
 // (EXTRA that drops to NORMAL while the laptop is busy). LITE is decided at launch: no graphics process, no side dock,
@@ -167,13 +169,23 @@ function writeConfigNow() { const tmp = `${configFile}.tmp`; fs.writeFileSync(tm
 function broadcast(ev, data) {
   for (const w of BrowserWindow.getAllWindows()) if (w !== popWin && !w.hsGrab && !w.isDestroyed()) w.webContents.send('ev', ev, data);
   if (PHONE_EVENTS.has(ev)) remote.broadcast(ev, ev === 'config' ? phoneConfig() : data);
+  tellModules(ev);
+}
+// For a module that shows the same things somewhere else (WATCH): that something changed, by a short name and nothing more. Never the data.
+const CHANGED = { 'todo-changed': 'todo', 'cal-changed': 'cal', 'notes-state': 'notes', 'notes-remote-edit': 'notes', 'grocery-changed': 'grocery' };
+const changeHooks = new Set(); let fansWere = null;
+function tellModules(ev) {
+  if (!changeHooks.size) return;
+  let what = CHANGED[ev];
+  if (ev === 'config') { const f = JSON.stringify(config.fans || null); if (f !== fansWere) { fansWere = f; what = 'fans'; } }
+  if (what) for (const fn of changeHooks) { try { fn(what); } catch {} }
 }
 
 // ---------- what a paired phone may do ----------
 // An allowlist: exactly what the phone page uses. Nothing that runs programs, touches files, reads notes or reaches
 // the admin helper beyond media, volume, fan presets, the mic/camera soft switches and status (a stolen pairing key
 // gets no further than that).
-const PHONE_EVENTS = new Set(['config', 'crate-now', 'telemetry', 'vpn', 'audio', 'budget-changed']); // (budget-changed: only a version number)
+const PHONE_EVENTS = new Set(['config', 'crate-now', 'telemetry', 'vpn', 'audio', 'budget-changed', 'cal-changed']); // (budget-changed: only a version number)
 const PHONE_CORE = new Set(['media.get', 'media.cmd', 'audio.getVolume', 'audio.volume', 'fans.set', 'preset.apply', 'status', 'power.get']);
 const PHONE_CONFIG = ['preset', 'fans', 'vj', 'look', 'vitalsMode'];
 function phoneConfig() { return Object.fromEntries(PHONE_CONFIG.filter((k) => k in config).map((k) => [k, config[k]])); }
@@ -184,6 +196,8 @@ const coreExe = app.isPackaged
   : path.join(ROOT, 'core', 'dist', 'HyperCore.exe');
 app.setAppUserModelId('com.hyperspace.systemshaman');
 const core = new Core({ exe: coreExe, dataDir });
+const rbLib = new (require('./rb-library').RbLibrary)(coreExe); // rekordbox's library: read by a non-admin process of its own
+app.on('will-quit', () => rbLib.stop());
 hw.setCore(core); // mic / camera state is read in the core when it runs (no reg.exe / PowerShell every few seconds)
 // camera hard kill goes through the elevated core when it can, instead of its own admin prompt
 hw.setElevatedCamHook(async (enable, ids) => {
@@ -192,7 +206,9 @@ hw.setElevatedCamHook(async (enable, ids) => {
   return r.every((x) => x.ok);
 });
 let lastTelemetry = null;
+const watchPort = require('./watch-port')((cmd, args, ms) => core.call(cmd, args, ms));
 core.on('event', (ev, data) => {
+  if (ev === 'hsw.cable') return watchPort.event(data); // the watch's cable: for the WATCH module alone, never for a page
   if (ev === 'telemetry') { lastTelemetry = data; recordThermal(data); liteTick(data); }
   // Windows' mic / camera consent keys changed (an app opened the mic, the switch was flipped in Settings)
   if (ev === 'privacy') { if (!hw.viaCore()) return; hwCache = { t: Date.now(), v: hw.fromCore(data) }; broadcast('hw-state', hwCache.v); return; }
@@ -275,11 +291,11 @@ async function setupSilentAdmin(quiet = false) {
 }
 let staleFixTried = false;
 
-let restarts = 0, quitting = false;
+let quitting = false;
 core.on('status', (s) => {
   broadcast('core', s);
   if (s.state === 'online' && s.elevated && s.mode === 'uac') setupSilentAdmin();
-  if (s.state === 'online' && s.elevated && !s.stale) setTimeout(() => ensureRegulator().catch(() => {}), 8000); // after silent-admin setup settles
+  if (s.state === 'online' && s.elevated && !s.stale) setTimeout(() => { if (!core.status.stale) ensureRegulator().catch(() => {}); }, 8000); // after silent-admin setup settles
   // a silent-admin task from before the Program Files copy existed: move it there (no prompt: the core is admin now)
   if (s.state === 'online' && s.elevated && s.mode === 'task' && !/[\\/]HYPERSPACE Core[\\/]/i.test(s.path || '')) setupSilentAdmin(true);
   // the Program Files copy is from an older HYPERSPACE: one admin prompt refreshes it
@@ -288,12 +304,9 @@ core.on('status', (s) => {
     broadcast('toast', 'HYPERSPACE WAS UPDATED · WINDOWS WILL ASK ONCE TO REFRESH SILENT ADMIN');
     setTimeout(() => core.restart({ elevate: true, useTask: false }), 1500);
   }
-  // crashed (not stopped by us): bring it back, but never with a surprise admin prompt
-  if (s.state === 'offline' && s.error === 'core exited' && !quitting && restarts < 3) {
-    restarts++;
-    setTimeout(() => core.start({ elevate: false, useTask: config.core.useTask }), 2000);
-  }
 });
+// crashed, ended from outside, or it never connected: bring it back, but never with a surprise admin prompt
+const coreKeeper = require('./core-keeper')(core, { start: () => core.start({ elevate: false, useTask: config.core.useTask }), quitting: () => quitting });
 // Curves saved from the v0.5 templates assumed 0% meant a stopped fan; Acer's 0% is really the idle speed,
 // so they ran ~2,000 rpm too fast. Swap any untouched old template for its re-tuned version.
 const OLD_CPU_CURVES = {
@@ -322,20 +335,35 @@ core.on('online', async () => {
 
 // ---------- audio capture leases: the FFT only runs while a VJ view (window, output, phone) is showing ----------
 const leases = new Map(); // id -> expiry ms
-let capture = { on: false, source: 'default' };
+let capture = { on: false, source: 'default', res: null, err: '', at: 0 };
 let audioSource = 'default';
 let captureChain = Promise.resolve();
-function updateCapture(force = false) {
+let capErrLogged = '';
+function updateCapture(force = false, restart = false) {
   // serialized: overlapping start/stop requests would race inside the core
   captureChain = captureChain.then(async () => {
     const now = Date.now();
     for (const [k, exp] of leases) if (exp < now) leases.delete(k);
     const want = leases.size > 0;
-    if (!core.online || (!force && want === capture.on && audioSource === capture.source)) return capture;
-    try { await core.call('audio.capture', { on: want, source: audioSource }); capture = { on: want, source: audioSource }; } catch {}
+    if (!core.online) { if (want) capture.err = 'core offline'; return capture; }
+    if (!force && want === capture.on && audioSource === capture.source) return capture;
+    try {
+      const res = await core.call('audio.capture', { on: want, source: audioSource, ...(restart ? { restart: true } : {}) });
+      capture = { on: want, source: audioSource, res: res || null, err: (res && res.error) || '', at: now };
+    } catch (e) {
+      // never silent: keep it for the VISUALS status, write it once to the error log, and the 5 s timer tries again (capture.on stays as it was)
+      capture.err = String((e && e.message) || e); capture.at = now;
+    }
+    if (capture.err && capture.err !== capErrLogged) { capErrLogged = capture.err; logMainError('audio capture', capture.err); } else if (!capture.err) capErrLogged = '';
     return capture;
   });
   return captureChain;
+}
+// what the VISUALS page shows: is the sound helper there, is something listening, which device, did it fail
+function audioStatus() {
+  const r = capture.res || {};
+  return { coreOnline: !!core.online, coreState: core.status && core.status.state, wanted: leases.size > 0, on: capture.on, source: audioSource,
+    device: r.device || '', requested: r.requested || audioSource, fellBack: !!r.fellBack, running: !!r.running, level: r.level || 0, error: capture.err || r.error || '' };
 }
 setInterval(updateCapture, 5000);
 core.on('online', () => { capture.on = false; updateCapture(true); });
@@ -501,7 +529,7 @@ app.on('will-quit', clearOpenedNoteFiles);
 notes.on('sync', () => broadcast('notes-state', notesState()));
 // NOTES inbox: a .md / .txt page dropped into <userData>\notes-inbox becomes an everyday note (notebook "Notes", or a first
 // line "Notebook: X"; title = first "# heading" or the file name), then the plain-text file is deleted. Checked when the
-// notes open and every 30 s. Lets Claude hand the user a finished page without his password. Never lands in the journal.
+// notes open and every 30 s. Lets Claude hand the user a finished page without their password. Never lands in the journal.
 const notesInboxDir = path.join(dataDir, 'notes-inbox');
 let inboxBusy = false;
 // _status.log in the inbox says what the last check did (no note text in it), so a page that doesn't arrive can be diagnosed
@@ -691,6 +719,21 @@ function applyStartup() {
   try { app.setLoginItemSettings({ openAtLogin: !!config.startup?.onSignIn, path: process.execPath, args: ['--startup'], name: 'HYPERSPACE' }); } catch {}
 }
 const TODO_FILE = path.join(dataDir, 'todo.json');
+// CALENDAR (NOTES > CALENDAR): calendar.json next to todo.json, its reminders, and the phone's copy (src/calendar.js)
+const calendar = require('./calendar')({ file: path.join(dataDir, 'calendar.json'), broadcast: (...a) => broadcast(...a), notify: (o) => osNotify(o),
+  exportDir: () => (!app.isPackaged && process.env.HS_SNAPSHOT ? process.env.HS_CALTEST || null : app.getPath('downloads')) });
+app.whenReady().then(() => calendar.start());
+// BACKUP: the calendar and the to-do lists travel with the encrypted copies of NOTES (src/lists-backup.js)
+const listsBackup = require('./lists-backup')({
+  notes, idFile: path.join(dataDir, 'lists-backup-id'), host: os.hostname(),
+  get: { calendar: () => calendar.state(), todo: () => api.todoGet() },
+  put: {
+    calendar: (s) => calendar.replace(s),
+    // (a to-do whose time is long gone: no reminder pops up for it again)
+    todo: (s) => { for (const t of s.tasks) if (t.due && Date.parse(t.due) <= Date.now()) t.reminded = true; try { if (!api.todoGet() && fs.existsSync(TODO_FILE)) fs.copyFileSync(TODO_FILE, `${TODO_FILE}.damaged-${Date.now()}`); } catch {} api.todoSave(s); broadcast('todo-changed', { from: 'restore' }); },
+  },
+});
+notes.beforeCopy = () => listsBackup.save();
 
 // ---------- phone link ----------
 const remote = new Remote({ root: ROOT, api: null, trustFile: path.join(dataDir, 'trusted-phones.json'), // TRUSTED PHONES (pair once)
@@ -965,7 +1008,7 @@ const coreLate = () => !core.online && process.uptime() < 8; // (the core is usu
 async function slowLoop() {
   try {
     // WMI perf classes are heavy for WmiPrvSE: every 6 s, not every 2 s
-    if (!core.online && !coreLate() && anyoneLooking() && slow.n % 3 === 0) slow.extra = await hw.helper('perf');
+    if (!core.online && !coreLate() && (anyoneLooking() || watchGpu.on()) && slow.n % 3 === 0) slow.extra = await hw.helper('perf');
     // with the core online it reads only the NVIDIA card (NVML), which shows 0% while the Intel/AMD iGPU does the work
     // (desktop, browser, video): Windows' all-GPU 3D counter, every 10 s while someone is looking, fills that gap
     else if (core.online && anyoneLooking() && slow.n % 5 === 0) { const x = await hw.helper('perf').catch(() => null); if (x && x.ok) slow.extra = { ...x, t: Date.now() }; }
@@ -988,6 +1031,9 @@ async function slowLoop() {
   setTimeout(slowLoop, 2000);
 }
 
+// a watch that shows the laptop's numbers (modules/watch says when): a fresher GPU number, see src/watch-gpu.js
+const watchGpu = require('./watch-gpu')({ online: () => core.online, procs: async () => { const r = await getProcesses({ gpu: true }); if (!r.gpu) throw new Error('no GPU numbers'); return r.list; } }); // (the one sample everybody shares: two looks shortly after each other would spoil each other's CPU numbers)
+
 // several windows poll this: share one sample per ~second so CPU deltas stay meaningful
 let perfCache = null;
 function getPerf() {
@@ -1006,7 +1052,7 @@ function samplePerf() {
     mem: { used: os.totalmem() - os.freemem(), total: os.totalmem() },
     net: io ? io.net : { rx: e.ok ? e.netRx : 0, tx: e.ok ? e.netTx : 0 },
     disk: io ? io.disk : e.ok ? { pct: e.diskPct, read: e.diskRead, write: e.diskWrite } : { pct: 0, read: 0, write: 0 },
-    gpu: t?.gpu ? Math.max(t.gpu.util || 0, e.ok && (!e.t || Date.now() - e.t < 30000) ? e.gpuPct || 0 : 0) : e.ok ? e.gpuPct : 0,
+    gpu: t && watchGpu.pct() != null ? Math.max(t.gpu?.util || 0, watchGpu.pct()) : t?.gpu ? Math.max(t.gpu.util || 0, e.ok && (!e.t || Date.now() - e.t < 30000) ? e.gpuPct || 0 : 0) : e.ok ? e.gpuPct : 0,
     temps: t ? { cpu: t.cpu.temp, gpu: t.gpuTemp } : null,
     selfGpu: core.online ? selfGpu : null,
     drives: slow.drives,
@@ -1079,7 +1125,7 @@ function openVjOut(displayId) {
   const d = screen.getAllDisplays().find((x) => x.id === displayId) || screen.getPrimaryDisplay();
   vjWin = new BrowserWindow({
     x: d.bounds.x, y: d.bounds.y, width: d.bounds.width, height: d.bounds.height,
-    frame: false, fullscreen: true, backgroundColor: '#000000', title: 'HYPERSPACE // VJ OUT',
+    frame: false, fullscreen: true, backgroundColor: '#000000', title: 'HYPERSPACE // VISUALS OUT',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   vjWin.loadFile(path.join(ROOT, 'renderer', 'vj-out.html'));
@@ -1494,7 +1540,7 @@ async function regSet(patch) {
   const settingsOnly = !('enabled' in p); // quiet hours / thresholds / weekly check: the regulator picks them up from config.json
   config.regulator = next;
   saveConfig();
-  if (next.enabled && !settingsOnly && !process.env.HS_SNAPSHOT) {
+  if (next.enabled && !settingsOnly && !process.env.HS_SNAPSHOT && !IS_LINUX) { // (no background regulator on Linux: the laptop keeps its own fan control)
     if (core.online && core.status.elevated) await ensureRegulator(true);
     else if (!(await schtasks(['/query', '/tn', REG_TASK])).ok) await core.elevatedCore(['--regulator-install', '--app', process.execPath]); // one Windows prompt
     else await schtasks(['/run', '/tn', REG_TASK]); // registered but stopped (switched off earlier): start it now
@@ -1763,10 +1809,10 @@ if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_POWERTEST && pr
       const toastNow = () => js(`document.querySelector('#toast').textContent`);
       await until(`window.PhoneUI && window.PhoneUI.up() && !!window.PhonePower`);
       out.width = await js('innerWidth');
-      // JOBS sits in the MORE drawer
-      await js(`document.querySelector('#tab-more').click()`); await wait(400);
-      okc('JOBS is in the MORE drawer', await js(`!!document.querySelector('#more-grid [data-tab="jobs"]')`));
-      await js(`document.querySelector('#more-grid [data-tab="jobs"]').click()`); await wait(1200);
+      // JOBS is a tile on HOME
+      await js(`document.querySelector('#tabs .tb-hub').click()`); await wait(400);
+      okc('JOBS is on HOME', await js(`!!document.querySelector('#hub [data-go="jobs"]')`));
+      await js(`document.querySelector('#hub [data-go="jobs"]').click()`); await wait(1200);
       okc('JOBS page opens', await js(`document.querySelector('[data-page="jobs"]').classList.contains('on')`));
       await shot('1-jobs');
       // CLIPBOARD: phone → laptop, open a link, laptop → phone
@@ -1803,7 +1849,7 @@ if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_POWERTEST && pr
       await js(`document.querySelector('#pw-sheet [data-do="shrink"]').click()`);
       const doneToast = await until(`/DONE/.test(document.querySelector('#toast').textContent) ? document.querySelector('#toast').textContent : null`, 90000);
       okc('done alert: toast when the job finishes', /✓ DONE · SHRINK/.test(doneToast || ''), doneToast);
-      okc('done alert: badge on MORE', await js(`document.querySelector('#tab-more .pw-badge')?.textContent === '1'`), await js(`document.querySelector('#tab-more').innerHTML`));
+      okc('done alert: badge on HOME', await js(`document.querySelector('#tabs .tb-hub .pw-badge')?.textContent === '1'`), await js(`document.querySelector('#tabs .tb-hub').innerHTML`));
       okc('shrink result next to the video', fs.existsSync(path.join(process.env.HS_FILES_HOME, 'Documents', 'clip (small).mp4')));
       await shot('5-badge');
       // PICTURES → PICK ALL → JOBS → MAKE ONE PDF → SHOW IN FILES
@@ -1812,12 +1858,12 @@ if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_POWERTEST && pr
       await until(`document.querySelector('[data-pickall]')`);
       await js(`document.querySelector('[data-pickall]').click()`); await wait(300);
       await js(`window.PhoneUI.show('jobs')`); await wait(800);
-      okc('opening JOBS clears the badge', await js(`!document.querySelector('#tab-more .pw-badge')`));
+      okc('opening JOBS clears the badge', await js(`!document.querySelector('#tabs .tb-hub .pw-badge')`));
       okc('picked pictures listed', (await js(`document.querySelectorAll('.pw-pick').length`)) === 2);
       await js(`document.querySelector('#pw-picked [data-v="downloads"]').click(); document.querySelector('#pw-picked [data-do="pdf"]').click()`);
       const pdfRow = await until(`(() => { const r = [...document.querySelectorAll('.pw-job')].find((x) => /PDF/.test(x.innerText)); return r && /DONE|FAILED/.test(r.innerText) ? r.innerText : null; })()`, 60000);
       okc('photos → one PDF in Downloads', /DONE/.test(pdfRow || '') && fs.readdirSync(path.join(process.env.HS_FILES_HOME, 'Downloads')).some((f) => f.endsWith('.pdf')), pdfRow);
-      okc('no badge while JOBS is open', await js(`!document.querySelector('#tab-more .pw-badge')`));
+      okc('no badge while JOBS is open', await js(`!document.querySelector('#tabs .tb-hub .pw-badge')`));
       await shot('6-jobs-list');
       await js(`[...document.querySelectorAll('.pw-job')].find((x) => /PDF/.test(x.innerText)).querySelector('[data-show]').click()`);
       const card = await until(`!document.querySelector('#fx-sheet').classList.contains('hidden') ? document.querySelector('#fx-s-name').textContent : null`);
@@ -2297,6 +2343,11 @@ if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_NOTESTEST) { //
     fs.writeFileSync(path.join(dir, 'notes.json'), JSON.stringify(out, null, 1));
   }, 12000);
 }
+if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_LISTSTEST) require('../scripts/test-lists-backup-ui')({ app, BrowserWindow, api: () => api, remoteApi: () => remote.api }); // dev check: BACKUP HEALTH > RESTORE, off-screen
+if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_CALTEST) require('../scripts/test-notes-cal')({ app, BrowserWindow, api: () => api }); // dev check: NOTES > CALENDAR with real clicks and drags, off-screen
+if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_WATCHLIVE && process.env.HS_USERDATA) require('../scripts/test-watch-live')({ app, BrowserWindow, api: () => api }); // dev check: a tick on the watch in the open TO-DO page, and back (throwaway profile only)
+if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_BOARDTEST) require('../scripts/test-opsboard')({ app, BrowserWindow }); // dev check: the OPERATIONS widget board
+if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_DEEPAREAS) require('../scripts/test-deepscan')({ app, BrowserWindow, screen, getWin: () => win, getDeepWin: () => deepWin, getConfig: () => config }); // dev check: DEEP SCAN areas, own window, side dock module (hidden)
 if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_DEEPTEST) { // dev check: OPERATIONS > DEEP SCAN live, a pretend hot gaming moment, and its second-screen window (all off-screen)
   setTimeout(async () => {
     const dir = process.env.HS_DEEPTEST, out = { errors: [] };
@@ -2666,6 +2717,27 @@ if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_TABS22) { // de
     setTimeout(() => app.exit(0), 500);
   }, 8000);
 }
+if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_TIMELINETEST) { // dev check (2026-12-02): TIMELINE tab frames the vault's Day History, off-screen
+  setTimeout(async () => {
+    const dir = process.env.HS_TIMELINETEST, out = { errors: [], checks: {} };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    try {
+      let w; for (let k = 0; k < 60 && !w; k++) { w = BrowserWindow.getAllWindows().find((x) => /index\.html/.test(x.webContents.getURL())); if (!w) await wait(500); }
+      w.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 3) out.errors.push(String(e.message).slice(0, 300)); });
+      const js = (x) => w.webContents.executeJavaScript(x, true);
+      await wait(2500); await js(`document.body.click()`); await wait(800);
+      out.checks.ownMenuButton = await js(`!!document.querySelector('.nav[data-view="timeline"]')`);
+      await js(`showView('claude')`); await wait(1200); out.checks.switchBtn = await js(`[...document.querySelectorAll('.cl-switch button')].map((b) => b.textContent).join(' | ')`); out.checks.view = await js(`window.hsClaudeSub('timeline'); HS.view`);
+      await wait(14000);
+      out.checks.msg = await js(`document.querySelector('#tl-msg')?.textContent`);
+      const f = w.webContents.mainFrame.framesInSubtree.find((x) => x.url.startsWith('http://127.0.0.1:8811/'));
+      out.checks.frame = f ? await f.executeJavaScript(`({ text: document.body.innerText.slice(0, 120), bg: getComputedStyle(document.body).backgroundColor, color: getComputedStyle(document.body).color, w: innerWidth, h: innerHeight, at: (() => { const e = document.elementFromPoint(innerWidth / 2, innerHeight / 3); return e ? [e.tagName, e.className, getComputedStyle(e).opacity, getComputedStyle(e).visibility, (e.innerText || '').slice(0, 60)] : null; })(), bodyKids: [...document.body.children].map((k) => k.tagName + '.' + k.className + ':' + Math.round(k.getBoundingClientRect().height)).join(' '), cells: document.querySelectorAll('[class*=cell], [class*=day], [class*=block]').length, firstBox: (() => { const e = document.querySelector('h1, h2, button'); if (!e) return null; const r = e.getBoundingClientRect(); return [e.tagName, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), getComputedStyle(e).color]; })() })`).catch((e) => 'ERR ' + e.message) : 'no frame';
+      fs.writeFileSync(path.join(dir, 'timeline.png'), (await w.webContents.capturePage()).resize({ width: 1000 }).toPNG());
+    } catch (e) { out.error = e.stack; }
+    fs.writeFileSync(path.join(dir, 'timeline.json'), JSON.stringify(out, null, 1));
+    setTimeout(() => app.exit(0), 500);
+  }, 8000);
+}
 if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_ARCHTEST) { // dev check (2026-11-24): CLAUDE tab > ARCHIVED, grouped by start date, search; off-screen, never opens a chat
   setTimeout(async () => {
     const dir = process.env.HS_ARCHTEST, out = { errors: [], checks: {} };
@@ -2760,6 +2832,7 @@ if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_ASSIST) { // de
     setTimeout(() => app.exit(0), 500);
   }, 8000);
 }
+if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_REDPILLTEST) require('./redpill-test').run({ app, BrowserWindow }); // dev check: RED PILL START (scripts/redpill-test/)
 if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_WELCOME) { // dev check: first-run welcome quiz, every step (off-screen); screenshots + console errors in HS_WELCOME folder
   setTimeout(async () => {
     const dir = process.env.HS_WELCOME, out = { errors: [] };
@@ -2773,7 +2846,7 @@ if (!app.isPackaged && process.env.HS_SNAPSHOT && process.env.HS_WELCOME) { // d
       await js(`window.hsWelcome.open()`); await wait(900);
       await shot('1-vibe');
       await js(`document.querySelector('#hsw [data-id="playful"]').click()`); await wait(200);
-      for (const [n, pickId] of [['2-uses', 'music'], ['3-anim', 'full'], ['4-sound', 'silent'], ['5-help', 'yes'], ['6-dock', 'off'], ['7-accent', 'pink'], ['8-surprises', 'meet']]) {
+      for (const [n, pickId] of [['3-anim', 'full'], ['4-sound', 'silent'], ['5-help', 'yes'], ['6-dock', 'off'], ['7-accent', 'pink'], ['8-surprises', 'meet']]) {
         await js(`document.querySelector('#hsw-next').click()`); await wait(300);
         await js(`(() => { const c = document.querySelector('#hsw [data-id="${pickId}"]'); if (c) c.click(); })()`); await wait(250);
         await shot(n);
@@ -3413,11 +3486,10 @@ async function loadLibraryNow(refresh) {
   const info = { found: 0, skipped: 0, dirs: 0, running: true };
   scanInfo = info;
   const watchM = crateCfg().watchMusic !== false;
-  // rekordbox (via the core) and the plain-folder scan run side by side: a slow or locked rekordbox must not hold the folders back
+  // rekordbox (via its reader) and the plain-folder scan run side by side: a slow or locked rekordbox must not hold the folders back
   const rbP = (async () => {
     if (!app.isPackaged && process.env.HS_NO_RB) rb.error = 'rekordbox off (HS_NO_RB)';
-    else if (core.online) { try { rb = await core.call('lib.load', { refresh: !!refresh }); } catch (e) { rb.error = e.message; } }
-    else rb.error = 'HyperCore is starting…';
+    else { try { rb = await rbLib.call('lib.load', { refresh: !!refresh }); } catch (e) { rb.error = e.message; } }
   })();
   const scanP = (async () => {
     try { return await scanFolders([...crateCfg().folders, ...(watchM ? [musicDir] : [])], new Set(), { files: crateCfg().files || [], info, onProgress: (p) => broadcast('lib-scan', { ...p, running: true }) }); }
@@ -3518,6 +3590,7 @@ const api = {
   info: () => getStaticInfo(),
   perf: () => getPerf(),
   ...require('./opsinfo').attach({ hw }), // OPERATIONS: memory details, CPU facts, network (opsMem / opsCpu / opsNet)
+  ...require('./display').attach({ readOnly: !!process.env.HS_SNAPSHOT }).api, // OPERATIONS > DISPLAY: screen brightness and the like (displayList / displaySet / displayOff)
   ...deepScan.api, // OPERATIONS > DEEP SCAN: RAM breakdown, graphics engines per app, CPU internals (deepScan / deepStatic)
   ...require('./ramwatch').api, // RAM warning toast on every screen (ramWatchGet / ramWatchSet / ramWatchTest)
   thermalHistory: (since = 0) => {
@@ -3526,6 +3599,8 @@ const api = {
     while (i > 0 && thermal[i - 1][0] > since) i--;
     return thermal.slice(i);
   },
+  // RED PILL START (renderer/redpill.js, src/redpill.js): ONE read-only call, one reading per ask; the file is only loaded on first use
+  rpProbe: (name) => { const rp = (api.rpProbe.rp ||= require('./redpill').attach({ packaged: app.isPackaged, staticInfo: getStaticInfo, gpuInfo: () => app.getGPUInfo('complete'), drives: sysfacts.drives, battery: sysfacts.battery, run: sysfacts.run, perf: getPerf, displays: () => screen.getAllDisplays() })); return rp.rpProbe(name); },
   procs: (opts) => getProcesses({ gpu: !!opts?.gpu }),
   hwState: () => getHwState(),
   setMic: async (on) => keepHw(await hw.setMic(on)),
@@ -3593,7 +3668,7 @@ const api = {
   coreRestart: async (opts) => {
     config.core = { ...config.core, ...(opts || {}) };
     saveConfig();
-    restarts = 0;
+    coreKeeper.reset();
     await core.restart(config.core);
     // asked for admin and Windows said no (or the prompt was closed): don't ask again at every launch
     if (opts?.elevate && !core.status.elevated) { config.core = { ...config.core, elevate: false }; saveConfig(); }
@@ -3611,6 +3686,10 @@ const api = {
   },
   config: () => config,
   setConfig: async (patch) => {
+    if (patch && 'claudeBridge' in patch) { patch = { ...patch }; delete patch.claudeBridge; } // only CLAUDE BRIDGE's own card
+    if (patch?.remote && typeof patch.remote === 'object') { // only PHONE LINK's own switches (phoneMouseSet / phoneScreenSet: never while a phone is connected)
+      const { mouse: _m, mouseAdmin: _a, screen: _s, keys: _k, ...rest } = patch.remote; patch = { ...patch, remote: rest };
+    }
     for (const [k, v] of Object.entries(patch || {})) {
       config[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...(config[k] || {}), ...v } : v;
     }
@@ -3643,6 +3722,7 @@ const api = {
     await notes.setPassword(newPw);
     return true;
   },
+  notesNewRecovery: (password) => notes.newRecoveryKey(password), // own pages only: never add this to the phone's list
   notesList: () => notes.list(),
   notesSearch: (q) => { const w = String(q || '').toLowerCase().split(/\s+/).filter(Boolean); return [...notes.notes.values()].filter((n) => !n.deleted && w.every((x) => `${n.title} ${n.body} ${n.notebook} ${n.section}`.toLowerCase().includes(x))).map((n) => n.id); },
   notesGet: (i) => notes.get(i),
@@ -3734,9 +3814,11 @@ const api = {
       searxng: any(path.join(app.getPath('desktop'), 'searxng-master')),
     };
   },
-  todoSave: (s) => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(TODO_FILE, JSON.stringify(s, null, 1)); return true; },
+  todoSave: (s) => { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(TODO_FILE, JSON.stringify(s, null, 1)); tellModules('todo-changed'); return true; }, // (the page saves its own ticks with this and tells no window)
   // CLAUDE tab tools (renderer/claude-tools-lists.js): save, then tell the LISTS tab and dock to reload
   todoSaveNotify: (s) => { if (!s || typeof s !== 'object' || !Array.isArray(s.tasks) || (s.daily != null && !Array.isArray(s.daily)) || s.tasks.some((t) => !t || typeof t !== 'object' || !t.id)) throw new Error('bad to-do data'); api.todoSave(s); broadcast('todo-changed', { from: 'claude' }); return true; },
+  ...listsBackup.api, // SETTINGS > BACKUP HEALTH: listsCopies, listsRestore
+  ...calendar.api, // NOTES > CALENDAR: calGet, calOps, calImport, calExport
   // side dock LISTS / DAILY: change todo.json here, then tell the LISTS tab (and phones) to reload it, so a later save
   // there can't undo the dock's tick. kind 'task' (tick off a to-do) or 'daily' (today's tick on a daily item).
   todoDockTick: (kind, id, on) => {
@@ -3752,7 +3834,7 @@ const api = {
     if (!t) throw new Error('empty item');
     const s = api.todoGet() || {};
     if (!Array.isArray(s.tasks)) s.tasks = [];
-    s.tasks.push({ id: Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), text: t, done: false, at: Date.now(), cat: 'general', star: false });
+    s.tasks.push({ id: Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), text: t, done: false, at: Date.now(), by: 'me', cat: 'general', star: false });
     api.todoSave(s); broadcast('todo-changed', { from: 'dock' });
     return s;
   },
@@ -3909,9 +3991,11 @@ const api = {
   audioLease: (id, on, source) => {
     if (on) leases.set(String(id), Date.now() + (String(id).startsWith('phone') ? 15000 : 1e12));
     else leases.delete(String(id));
-    if (source) audioSource = source;
+    if (source && !String(id).startsWith('phone')) audioSource = source; // (a phone's own saved source must not switch the laptop's capture)
     return updateCapture();
   },
+  audioStatus: () => audioStatus(),
+  audioRetry: () => updateCapture(true, true).then(() => audioStatus()),
   wallGet: () => wallStatus(),
   wallSet: (patch) => {
     const before = wallCfg();
@@ -3968,7 +4052,7 @@ const api = {
     broadcast('crate-prep', { id: String(id), ...r });
     return { id: String(id), ...r, prepTags: cratePrep.tags() };
   },
-  libWave: (id, cols) => (String(id).startsWith('f') ? { ok: false, error: 'not analysed in rekordbox' } : core.call('lib.wave', { id: String(id), cols: Math.min(80000, cols || 1600) })),
+  libWave: (id, cols) => (String(id).startsWith('f') ? { ok: false, error: 'not analysed in rekordbox' } : rbLib.call('lib.wave', { id: String(id), cols: Math.min(80000, cols || 1600) })),
   libAddFolder: async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Add a music folder to CRATE', properties: ['openDirectory'] });
     if (r.canceled) return crateCfg().folders;
@@ -4029,9 +4113,9 @@ const api = {
     return { plays: plays[id] };
   },
   crateState: () => crateCfg(),
-  libFeatures: () => (core.online ? core.call('lib.features', {}) : {}),
+  libFeatures: () => (rbLib.available ? rbLib.call('lib.features', {}) : {}),
   // ⚑ SET DROP: which = 1 | 2, ms = where (0 forgets it); the drop finder retrains on every mark
-  libDropFix: (id, which, ms) => core.call('lib.dropFix', { id: String(id), which: which === 2 ? 2 : 1, ms: Math.max(0, Math.round(ms || 0)) }),
+  libDropFix: (id, which, ms) => rbLib.call('lib.dropFix', { id: String(id), which: which === 2 ? 2 : 1, ms: Math.max(0, Math.round(ms || 0)) }),
   scStatus: () => sc.status(),
   scFetch: (opts) => {
     if (!lib.tracks.length) throw new Error('open CRATE first so the library is loaded');
@@ -4116,7 +4200,7 @@ const api = {
   openDir: (which) => shell.openPath(which === 'logs' ? path.join(process.env.LOCALAPPDATA || dataDir, 'HYPERSPACE') : dataDir),
   vjImages: () => vjImages(),
   vjImageAdd: async () => {
-    const r = await dialog.showOpenDialog(win, { title: 'Add pictures to the VJ', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Pictures', extensions: [...IMG_EXT].map((e) => e.slice(1)) }, { name: 'All files', extensions: ['*'] }] });
+    const r = await dialog.showOpenDialog(win, { title: 'Add pictures to VISUALS', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Pictures', extensions: [...IMG_EXT].map((e) => e.slice(1)) }, { name: 'All files', extensions: ['*'] }] });
     const out = { added: [], errors: [] };
     if (!r.canceled) {
       for (const f of r.filePaths) {
@@ -4150,8 +4234,58 @@ const moduleShared = {};
 // test runs (HS_SNAPSHOT, dev only) never load the private LIFE add-on: opening TO-DO would start its page server.
 // HS_SKIP_ADDONS=a,b leaves more out; HS_LIFE_OK=1 lets LIFE load in a test on purpose.
 const addonSkip = (!app.isPackaged && process.env.HS_SNAPSHOT) ? [...(process.env.HS_LIFE_OK ? [] : ['life']), ...String(process.env.HS_SKIP_ADDONS || '').split(',').filter(Boolean)] : [];
+moduleShared.procTree = () => core.call('procs.tree', {}, 5000); // every process with its parent, read only (MEMORY module)
 moduleShared.ffmpeg = ffmpeg; // Core's one ffmpeg finder + quiet GET FFMPEG install (src/ffmpeg.js): VIDEO BENCH, the video pipeline, VJ PLAYER
 moduleShared.router = { get base() { return router.base; }, get cfg() { return router.cfg; }, popup: (e) => showPopup(e) }; // the FILE ROUTER (Core for now) for VIDEO's pipe
+// for the WATCH module (modules/watch): which network this is and whether it is on the phone link's trusted list (the one
+// list, config.remote.trusted), and the few HyperCore calls a linked watch may use. READ-ONLY: it looks the name up for
+// itself and never trusts a network, never touches the list or the phone link (no list yet = not trusted).
+// Closures only: phoneMedia is made further down.
+let watchNet = null;
+const WATCH_CORE = new Set(['media.get', 'media.cmd', 'audio.getVolume', 'audio.volume', 'lock', 'keys.lastApp', 'win.find', 'hsw.ble']);
+moduleShared.net = { get name() { return watchNet; }, trusted: () => watchNet !== null && Array.isArray(config.remote?.trusted) && config.remote.trusted.includes(watchNet), refresh: () => readNetwork().then((n) => { watchNet = n; }, () => {}) };
+moduleShared.coreCall = (cmd, args) => { if (!WATCH_CORE.has(cmd)) throw new Error('not available to modules'); return cmd === 'media.cmd' ? phoneMedia(args) : cmd === 'hsw.ble' ? core.call(cmd, args, 25000) : core.call(cmd, args || {}); };
+// TEST MODE (hsw/1 section 10): packets over the USB cable of a linked watch (core/WatchCable.cs). These three calls and its events, nothing else of the core.
+moduleShared.cable = watchPort.port;
+moduleShared.onChange = (fn) => { changeHooks.add(fn); };
+moduleShared.controlled = () => phoneBusy(); // a phone or a watch has the mouse, or had it a moment ago: then nothing is switched ON
+// the fans for the watch: the choices of COOLING and one speed by hand, on the same road as that page (src/watch-fans.js)
+moduleShared.watchLooks = (on) => watchGpu.set(on); // a watch with its screen on shows the laptop's numbers: keep the GPU fresh for it
+moduleShared.watchFans = require('./watch-fans')({ online: () => core.online, elevated: () => !!core.status.elevated, tele: () => lastTelemetry, saved: () => config.fans, save: (f) => api.setConfig({ fans: f }), call: (cmd, args) => { if (cmd !== 'status' && cmd !== 'fans.set') throw new Error('not available'); return core.call(cmd, args, 8000); } });
+// HYPERSPACE Watch's pages: the phone's own functions, a short allow-list of them (src/watch-phone.js). A closure: remote.api is made further down.
+moduleShared.phone = require('./watch-phone')({ api, phone: () => remote.api });
+// RESTART / POWER OFF from the phone or the watch (src/laptop-power.js has every rule). Core's own, so LITE and --server have it too. The watch
+// module gets ask / go / stop / gone / state / listen, never the call to Windows: windowsDoor gives null in every dev, snapshot and test run.
+const LaptopPower = require('./laptop-power');
+const laptopPower = LaptopPower.create({ fire: LaptopPower.windowsDoor({ app }), save: () => saveForShutdown(), log: (m) => console.log(m) });
+require('./power-window').create({ power: laptopPower, electron: () => ({ BrowserWindow, screen, globalShortcut }), hidden: () => !app.isPackaged && !!(process.env.HS_SNAPSHOT || process.env.HS_SERVER || process.env.CLAUDECODE) });
+laptopPower.listen((s) => { const { name, ...say } = s; remote.broadcast('laptop-power', say); });
+remote.power = LaptopPower.phoneDoor(laptopPower, { valid: (hash) => remote.phones().some((p) => p.hash === hash), auto: () => !!config.startup?.onSignIn || serverState().atSignIn });
+moduleShared.power = { ask: laptopPower.ask, go: laptopPower.go, stop: laptopPower.stop, gone: laptopPower.gone, state: laptopPower.state, listen: laptopPower.listen };
+app.on('before-quit', () => laptopPower.cancel('HYPERSPACE was closed'));
+// Windows ends HYPERSPACE without the usual goodbye (Electron has no before-quit or will-quit then), so everything that saves when
+// it closes is asked to save now: every page of its own gets the two events it saves on, and this side writes what still waits
+async function saveForShutdown() {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), mine = /^(file:|https?:\/\/(127\.0\.0\.1|localhost)[:/])/;
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (w.isDestroyed() || w.hsToast) continue;
+    try { for (const f of w.webContents.mainFrame.framesInSubtree) if (mine.test(f.url)) f.executeJavaScript('window.dispatchEvent(new Event("beforeunload")); window.dispatchEvent(new Event("pagehide")); 1').catch(() => {}); } catch {}
+  }
+  await wait(1200); // (a note is encrypted and written by this side, asked for by the page)
+  try { saveThermal(true); } catch {}
+  try { cratePrep.saveNow(); } catch {}
+  try { clearTimeout(saveTimer); writeConfigNow(); } catch {}
+  for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.webContents.session.flushStorageData(); } catch {} }
+  await wait(300);
+}
+// OPEN ON LAPTOP on the watch: one of these pages comes up in the HYPERSPACE window that is open. No window (--server): false.
+const WATCH_VIEWS = new Set(['camp', 'whiteboard', 'nexus']);
+moduleShared.showView = (view) => {
+  if (!WATCH_VIEWS.has(view) || serverBoot || !win || win.isDestroyed()) return false;
+  if (!process.env.HS_SNAPSHOT) summon(false);
+  setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.send('ev', 'open-view', view); }, 300);
+  return true;
+};
 const addons = liteBoot ? { list: [], api: {} } : loadAddons(ROOT, { shared: moduleShared, app, config, saveConfig, broadcast, dialog, shell, win: () => win, notify: (o) => osNotify(o), dataDir, hwState: () => getHwState(), gpuGuard: (g) => gpuGuards.push(g), snapshot: !app.isPackaged && !!process.env.HS_SNAPSHOT,
   coreExe, sc }, { skip: addonSkip, only: !app.isPackaged && process.env.HS_ADDONS_ONLY ? process.env.HS_ADDONS_ONLY.split(',').map((x) => x.trim()) : null }); // coreExe + sc (the SoundCloud store): for personal/grab (GET A TRACK)
 for (const [k, fn] of Object.entries(addons.api)) { if (!Object.hasOwn(api, k)) api[k] = fn; else console.warn('addons: call "' + k + '" dropped (the app already has a call with that name)'); }
@@ -4159,7 +4293,7 @@ for (const [k, fn] of Object.entries(covers.api)) { if (!Object.hasOwn(api, k)) 
 // installed modules: modules/<id>/module.json (see src/addons.js and modules/README.md). HS_MODULES_DIR (dev only)
 // points the loader at another folder, e.g. an empty one to check that Core boots with no modules at all.
 const modules = loadModules(ROOT, { shared: moduleShared, app, config, saveConfig, broadcast, dialog, shell, win: () => win, getWin: () => win, notify: (o) => osNotify(o), dataDir, hwState: () => getHwState(),
-  gpuGuard: (g) => gpuGuards.push(g), snapshot: !app.isPackaged && !!process.env.HS_SNAPSHOT, getPerf, getProcs: () => getProcesses({ gpu: false }), getTele: () => lastTelemetry },
+  gpuGuard: (g) => gpuGuards.push(g), snapshot: !app.isPackaged && !!process.env.HS_SNAPSHOT, getPerf, getProcs: () => getProcesses({ gpu: false }), getTele: () => lastTelemetry, coreExe },
 { lite: liteBoot, coreVersion: app.getVersion(), dir: (!app.isPackaged && process.env.HS_MODULES_DIR) || '' });
 for (const [k, fn] of Object.entries(modules.api)) { if (!Object.hasOwn(api, k)) api[k] = fn; else console.warn('modules: call "' + k + '" dropped (the app already has a call with that name)'); }
 { const all = require('./sidedock').MODULES; for (const d of modules.dock) if (!all.includes(d.id)) all.push(d.id); } // module dock cards can be switched on in Settings > SIDE DOCK
@@ -4169,7 +4303,7 @@ const UI_STATE_FILE = path.join(dataDir, 'ui-state.json');
 const readUiState = () => { try { const o = JSON.parse(fs.readFileSync(UI_STATE_FILE, 'utf8')); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
 ipcMain.on('uistate-get', (e) => { e.returnValue = ownPage(e.senderFrame?.url) ? readUiState() : {}; });
 ipcMain.on('uistate-set', (e, key, val) => {
-  if (!ownPage(e.senderFrame?.url) || !['navOrder', 'tabs'].includes(key)) return;
+  if (!ownPage(e.senderFrame?.url) || !['navOrder', 'tabs', 'opsBoard'].includes(key)) return;
   const o = readUiState(); if (val == null) delete o[key]; else o[key] = val;
   try { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(UI_STATE_FILE + '.tmp', JSON.stringify(o)); fs.renameSync(UI_STATE_FILE + '.tmp', UI_STATE_FILE); } catch {}
 });
@@ -4208,7 +4342,8 @@ async function phoneThumb(file, w) {
   }
   return img && !img.isEmpty() ? img.toJPEG(72) : null;
 }
-const phoneFiles = require('./phone-files')({ stateFile: path.join(dataDir, 'phone-files.json'), thumb: phoneThumb, ...(phoneTest && process.env.HS_FILES_HOME ? { home: process.env.HS_FILES_HOME } : {}) });
+// driveStamp: the backup tool's "last good backup" note (private build only, read only)
+const phoneFiles = require('./phone-files')({ stateFile: path.join(dataDir, 'phone-files.json'), thumb: phoneThumb, driveStamp: typeof owner.driveBackupStamp === 'string' && path.isAbsolute(owner.driveBackupStamp) ? owner.driveBackupStamp : null, ...(phoneTest && process.env.HS_FILES_HOME ? { home: process.env.HS_FILES_HOME } : {}) });
 remote.files = phoneFiles;
 // LAPTOP JOBS from the phone: CONVERT & SHRINK, DOWNLOAD ON LAPTOP, SHARED CLIPBOARD (src/phone-jobs.js). Its "job"
 // events go to phones only. Dev checks get a pretend clipboard and browser, so a test never touches the real ones.
@@ -4319,7 +4454,7 @@ api.buttonsAdd = (kind, label, what) => phoneButtons.laptop.buttonsAdd(kind, lab
 });
 // SEND TO PHONE: files waiting for the phone's INBOX (src/phone-send.js); the phone pulls them with /send/<id>
 const phoneSend = require('./phone-send')({ dir: path.join(dataDir, 'phone-outbox'), onChange: () => broadcast('send-changed', {}) });
-remote.send = phoneSend;
+remote.send = phoneSend; phoneSend.names = () => remote.names();
 api.sendToPhone = (paths) => phoneSend.add((Array.isArray(paths) ? paths : []).map(String));
 api.sendPick = async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Send to phone', defaultPath: app.getPath('downloads'), properties: ['openFile', 'multiSelections'] });
@@ -4375,12 +4510,12 @@ remote.api = {
   setCam: (on) => api.setCam(!!on),
   libLite: () => api.libLite(),
   crateNow: () => api.crateNow(),
-  crateRemote: (action, arg) => { if (!['play', 'pause', 'toggle', 'next', 'prev', 'seek', 'volume'].includes(action)) throw new Error('not available from the phone'); return api.crateRemote(action, arg); },
+  crateRemote: (action, arg) => { if (!['play', 'pause', 'toggle', 'next', 'prev', 'seek', 'volume'].includes(action)) throw new Error('not available from the phone'); if (!win || win.isDestroyed()) throw new Error('OPEN HYPERSPACE ON THE LAPTOP FIRST: IT IS RUNNING WITHOUT ITS WINDOW, AND THE MUSIC PLAYER LIVES THERE'); return api.crateRemote(action, arg); },
   vpnStatus: () => api.vpnStatus(),
   // NOTES on the phone link: read, edit, new pages, quick add (src/phone-notes.js)
   ...phoneNotesApi,
   // the MOBILE VERSION: full TO-DO, LIFE check-in, GIG RADAR / VAULT / EXPERTS copies (src/phone-mobile.js)
-  ...phoneMobileApi,
+  ...phoneMobileApi, ...calendar.phone, ...require('./phone-grocery')(path.join(dataDir, 'phone-grocery.json'), () => tellModules('grocery-changed')),
   ...phoneFiles.api,
   ...phoneSend.api, // SEND TO PHONE: what is waiting, and "got it"
   ...require('./phone-budget')({ api }), // BUDGET on the phone (only with the optional budget add-on)
@@ -4410,7 +4545,7 @@ remote.api = {
     if (!t) throw new Error('empty item');
     const s = api.todoGet() || {};
     if (!Array.isArray(s.tasks)) s.tasks = [];
-    s.tasks.push({ id: Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), text: t, done: false, at: Date.now(), cat: 'general', star: false });
+    s.tasks.push({ id: Date.now().toString(36) + crypto.randomBytes(2).toString('hex'), text: t, done: false, at: Date.now(), by: 'phone', cat: 'general', star: false });
     api.todoSave(s); broadcast('todo-changed', { from: 'phone' });
     return remote.api.phoneLists();
   },
@@ -4422,6 +4557,14 @@ remote.api = {
   // filesTextOpen, filesTrashSweep (the text save has its own door, /files/text)
   ...phoneManage.api,
   ...phoneButtons.phone,
+  ...require('./phone-deep')({ api, getTele: () => (core.online ? lastTelemetry : null) }), // DEEP SCAN + OPERATIONS pages (phoneDeep, phoneOps): read-only, numbers and app names only
+  ...require('./phone-markets')({ api }), // MARKETS page (read-only; only when the markets module is loaded)
+  ...require('./phone-watch')({ api }), // WATCH page (read-only + ring; only when the watch module is loaded)
+  ...require('./phone-hardware')({ usb: () => usbTree(coreExe), perf: () => api.perf() }), // HARDWARE page: USB sockets + battery, no serial numbers
+  ...require('./phone-extra')({ api }), // add-on pages on the phone (MAPS): read only, trimmed by the add-on itself
+  ...require('./phone-camp')({ api }), // CAMP page (phoneCamp): read-only, names / arrivals / load list / requests, no contact details
+  ...require('./phone-whiteboard')({ api, dataDir }), // WHITEBOARD page (phoneWhiteboard): read-only, the newest safety copy of a board, no picture data
+  ...require('./phone-guitar')({ api }), // GUITAR page (phoneGuitar): read-only lesson path, chord shapes, built-in songs; nothing of the player's own
   cratePrepSet: (id, patch, at) => api.cratePrepSet(id, patch, at),
 };
 const phoneDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -4440,10 +4583,112 @@ api.phoneBackground = (on) => {
 // QUIT FULLY: the window and the background phone link both stop (until the next sign-in, if the switch is on)
 api.quitFully = () => { setTimeout(() => quitAll(), 200); return true; };
 api.remoteForget = (id) => remote.forgetPhone(String(id));
+// PHONE MOUSE (src/phone-mouse.js, core/Mouse.cs): the phone as this laptop's touchpad. OFF until switched on HERE. These calls are on
+// `api` (this window only) and deliberately NOT in remote.api or PHONE_CORE: nothing a phone can call reads or changes them.
+const phoneMouse = require('./phone-mouse')({
+  remote,
+  other: () => watchMouse.active(),
+  enabled: () => config.remote?.mouse === true,
+  admin: () => config.remote?.mouseAdmin === true,   // may a press reach a window that runs as admin (only matters when HyperCore itself is admin)
+  coreUp: () => core.online,
+  elevated: () => !!core.status.elevated,
+  valid: (hash) => remote.phones().some((p) => p.hash === hash),
+  screen: () => config.remote?.screen === true,
+  keys: () => config.remote?.screen === true && config.remote?.keys === true,
+  poke: () => phoneScreen.poke(),
+  inject: (ops, admin, keys) => core.call('mouse.do', { ops, admin, keys }, 2000),
+  release: () => core.call('mouse.release', {}, 2000),
+  alive: () => core.call('mouse.alive', {}, 2000),
+  onState: (s) => broadcast('phone-mouse', s),
+  notify: (kind, who) => {
+    if (kind === 'start') broadcast('toast', `PHONE MOUSE · ${who.name.toUpperCase()} IS NOW CONTROLLING THIS LAPTOP'S MOUSE · STOP IT IN PHONE LINK`);
+    else { broadcast('toast', `PHONE MOUSE · ${who.name.toUpperCase()} STOPPED CONTROLLING THE MOUSE`); if (config.remote.mouseAdmin) { config.remote.mouseAdmin = false; saveConfig(); } } // (a session ending switches the admin-window tick off again)
+    try { // (a Windows notification: it appears without taking focus, in case HYPERSPACE isn't in front)
+      const { Notification } = require('electron');
+      if (kind === 'start' && !process.env.HS_SNAPSHOT && Notification.isSupported()) new Notification({ title: 'PHONE MOUSE', body: `${who.name} is controlling this laptop's mouse. Stop it in PHONE LINK.`, silent: true }).show();
+    } catch {}
+  },
+});
+remote.mouse = phoneMouse;
+// HYPERSPACE Watch as the touchpad (src/watch-mouse.js): the phone's rules, helper and line of calls. The module gets these calls, never the
+// helper: no admin windows, no keys, whatever it asks for. Allowed by TEST MODE (on the cable) or LET MY WATCH CONTROL THIS LAPTOP (Wi-Fi).
+const watchMouse = require('./watch-mouse')({
+  allowed: (cable) => (config.watch?.mouse !== false || (cable && config.watch?.mouseCable === true)) && (cable ? config.watch?.test !== false : config.watch?.control === true),
+  coreUp: () => core.online,
+  others: () => !!phoneMouse.state().who,
+  serial: (fn) => phoneMouse.serial(fn),
+  inject: (ops) => core.call('mouse.do', { ops, admin: false, keys: false }, 2000),
+  release: () => core.call('mouse.release', {}, 2000),
+  alive: () => core.call('mouse.alive', {}, 2000),
+  onState: (s) => broadcast('watch-mouse', s),
+  notify: (kind, who) => {
+    broadcast('toast', kind === 'start' ? 'WATCH · NOW CONTROLLING THIS LAPTOP\'S MOUSE · STOP IT ON THE WATCH PAGE' : kind === 'own' ? 'WATCH · IT CAN\'T CLICK ON THE WATCH PAGE · USE THE LAPTOP\'S OWN MOUSE THERE' : kind === 'admin' ? 'WATCH · WINDOWS THAT RUN AS ADMIN CAN\'T BE CLICKED FROM THE WATCH' : 'WATCH · STOPPED CONTROLLING THE MOUSE');
+    try { const { Notification } = require('electron'); if (kind === 'start' && !process.env.HS_SNAPSHOT && Notification.isSupported()) new Notification({ title: 'WATCH MOUSE', body: `${who.name} is controlling this laptop's mouse. Stop it on the WATCH page.`, silent: true }).show(); } catch {}
+  },
+});
+moduleShared.watchMouse = watchMouse;
+app.on('will-quit', () => watchMouse.stop('HYPERSPACE closed'));
+if (config.remote.mouseAdmin) { config.remote.mouseAdmin = false; saveConfig(); } // (the admin-window tick never survives a restart)
+api.phoneMouseGet = () => phoneMouse.state();
+api.phoneMouseSet = ({ on, admin } = {}) => {
+  // a phone could otherwise click these itself: nothing goes ON while a phone is connected or has only just left
+  if ((on === true || admin === true) && phoneBusy()) throw new Error('not while a phone is connected: stop it first');
+  if (typeof on === 'boolean') config.remote.mouse = on;
+  if (on === false) config.remote.keys = false; // (typing never comes back unseen)
+  if (typeof admin === 'boolean') config.remote.mouseAdmin = admin;
+  saveConfig();
+  phoneMouse.setEnabled(); // (off: every live session ends now and every held button is let go)
+  return phoneMouse.state();
+};
+api.phoneMouseStop = () => phoneMouse.stop('stopped on the laptop');
+// PHONE SCREEN (src/phone-screen.js, core/Screen.cs): this laptop's screen, live, on the phone. OFF until switched on HERE, like PHONE
+// MOUSE, and so is KEYBOARD (typing from the phone; it needs PHONE MOUSE on as well). Laptop only: none of this is in remote.api.
+let screenAwake = null;
+const phoneScreen = require('./phone-screen')({
+  enabled: () => config.remote?.screen === true,
+  coreUp: () => core.online,
+  valid: (hash) => remote.phones().some((p) => p.hash === hash),
+  control: () => config.remote?.mouse === true,
+  keys: () => config.remote?.mouse === true && config.remote?.screen === true && config.remote?.keys === true,
+  list: () => core.call('screen.list', {}, 3000),
+  grab: (a) => core.call('screen.grab', a, 4000),
+  finish: () => core.call('screen.end', {}, 2000),
+  awake: (on) => { // (the display stays on only while a phone is watching)
+    const { powerSaveBlocker } = require('electron');
+    if (on && screenAwake == null) screenAwake = powerSaveBlocker.start('prevent-display-sleep');
+    else if (!on && screenAwake != null) { powerSaveBlocker.stop(screenAwake); screenAwake = null; }
+  },
+  onState: (s) => broadcast('phone-screen', s),
+  notify: (kind, who) => {
+    broadcast('toast', kind === 'start' ? `PHONE SCREEN · ${who.name.toUpperCase()} IS WATCHING THIS SCREEN · STOP IT IN PHONE LINK` : `PHONE SCREEN · ${who.name.toUpperCase()} STOPPED WATCHING`);
+    try {
+      const { Notification } = require('electron');
+      if (kind === 'start' && !process.env.HS_SNAPSHOT && Notification.isSupported()) new Notification({ title: 'PHONE SCREEN', body: `${who.name} is watching this laptop's screen. Stop it in PHONE LINK.`, silent: true }).show();
+    } catch {}
+  },
+});
+remote.screen = phoneScreen;
+function phoneBusy() { return phoneMouse.busy() || phoneScreen.busy() || watchMouse.busy(); }
+const phoneScreenState = () => ({ ...phoneScreen.state(), mouse: config.remote.mouse === true, keys: config.remote.keys === true });
+api.phoneScreenGet = () => phoneScreenState();
+api.phoneScreenSet = ({ on, keys } = {}) => {
+  // a phone that can click could otherwise click these on itself: nothing here goes ON while any phone is connected
+  if ((on === true || keys === true) && phoneBusy()) throw new Error('not while a phone is connected: stop it first');
+  if (typeof on === 'boolean') config.remote.screen = on;
+  if (typeof keys === 'boolean') config.remote.keys = keys;
+  if (on === false) config.remote.keys = false;
+  saveConfig();
+  if (on === false) phoneMouse.stop('PHONE SCREEN was switched off on the laptop'); // (off ends the clicking and typing too)
+  phoneScreen.setEnabled();
+  return phoneScreenState();
+};
+api.phoneScreenStop = () => { phoneMouse.stop('stopped on the laptop'); phoneScreen.stop('stopped on the laptop'); return phoneScreenState(); };
 
 // calls that act on the window that made them
 const winOf = (e) => BrowserWindow.fromWebContents(e.sender);
 const popouts = new Map(); // window id -> { win, view } for tabs living in their own window
+let deepWin = null, deepWinWatch = false; // DEEP SCAN's own window (deepOpen below)
+const deepWinPlace = require('./deepwin');
 const local = {
   win: (e, action) => {
     const w = winOf(e);
@@ -4457,9 +4702,8 @@ const local = {
     const parent = winOf(e);
     const b = parent ? parent.getBounds() : { x: 100, y: 100, width: 1200, height: 800 };
     const test = !app.isPackaged && !!process.env.HS_SNAPSHOT; // dev checks: never on screen, never focused
-    // DEEP SCAN on a second screen: open it on the other monitor (the one HYPERSPACE isn't on), filling it
-    const other = at?.deep && !test ? screen.getAllDisplays().find((d) => d.id !== screen.getDisplayMatching(b).id) : null;
-    if (other) at = { ...at, x: other.workArea.x + 200, y: other.workArea.y + 20 };
+    // DEEP SCAN has its own window with remembered place and size: see deepOpen below
+    if (at?.deep) return local.deepOpen(e, at.area);
     const w = new BrowserWindow({
       ...(test ? { show: false, focusable: false, skipTaskbar: true } : {}),
       x: at?.x != null ? Math.round(at.x - 200) : b.x + 40, y: at?.y != null ? Math.round(at.y - 20) : b.y + 40,
@@ -4467,13 +4711,78 @@ const local = {
       frame: false, backgroundColor: '#000400', title: `HYPERSPACE · ${String(view).toUpperCase()}`, icon: path.join(ROOT, 'assets', 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: !test },
     });
-    w.loadFile(path.join(ROOT, 'renderer', 'index.html'), { query: { view: String(view), intro: 'off', solo: '1', ...(at?.deep ? { deep: '1' } : {}) } });
+    w.loadFile(path.join(ROOT, 'renderer', 'index.html'), { query: { view: String(view), intro: 'off', solo: '1' } });
     if (test) { w.setPosition(-32000, -32000); w.showInactive(); }
-    else if (other) w.once('ready-to-show', () => { if (!w.isDestroyed()) w.maximize(); });
     const wcId = w.webContents.id;
     popouts.set(w.id, { win: w, view: String(view) });
     w.on('closed', () => { popouts.delete(w.id); for (const k of [...leases.keys()]) if (k.startsWith(`${wcId}:`)) leases.delete(k); updateCapture(); });
     return { ok: true, id: w.id };
+  },
+  // DEEP SCAN in its own window (the OPEN IN ITS OWN WINDOW button, a side dock row, a click on one of its areas).
+  // One window: asking again brings it forward and switches it to the area asked for. It remembers where it was (position,
+  // size, which screen, ALWAYS ON TOP, last area) and comes back onto a visible screen if that monitor is unplugged.
+  deepOpen: (e, area) => {
+    const test = !app.isPackaged && !!process.env.HS_SNAPSHOT; // dev checks: never on screen, never focused
+    const AREAS = ['overview', 'cpu', 'gpu', 'memory', 'drives', 'network', 'cooling'];
+    area = AREAS.includes(area) ? area : null;
+    if (deepWin && !deepWin.isDestroyed()) {
+      if (area) deepWin.webContents.send('ev', 'deep-area', area);
+      if (!test) { if (deepWin.isMinimized()) deepWin.restore(); deepWin.show(); deepWin.focus(); }
+      return { ok: true, id: deepWin.id, reused: true };
+    }
+    const saved = config.deepWin || {};
+    let parent = winOf(e); if (!parent || parent.hsDock) parent = win;
+    const mainDisp = parent && !parent.isDestroyed() ? screen.getDisplayMatching(parent.getBounds()).id : screen.getPrimaryDisplay().id;
+    const where = deepWinPlace.place(saved, screen.getAllDisplays(), mainDisp);
+    const w = new BrowserWindow({
+      ...(test ? { show: false, focusable: false, skipTaskbar: true } : {}),
+      x: where.x, y: where.y, width: where.width, height: where.height, minWidth: deepWinPlace.MIN_W, minHeight: deepWinPlace.MIN_H,
+      frame: false, resizable: true, backgroundColor: '#000400', title: 'HYPERSPACE · DEEP SCAN', icon: path.join(ROOT, 'assets', 'icon.png'),
+      alwaysOnTop: !!saved.top && !test,
+      // keeps updating while a game covers it (that is what a second screen is for); nothing redraws while it is minimised
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false },
+    });
+    deepWin = w;
+    if (saved.maximized && !test) w.once('ready-to-show', () => { if (!w.isDestroyed()) w.maximize(); });
+    const startArea = area || (AREAS.includes(saved.area) ? saved.area : '');
+    const query = { view: 'nexus', intro: 'off', solo: '1', deep: '1', ...(startArea ? { area: startArea } : {}) };
+    w.loadFile(path.join(ROOT, 'renderer', 'index.html'), { query });
+    if (test) { w.setPosition(-32000, -32000); w.showInactive(); }
+    else w.once('ready-to-show', () => { if (!w.isDestroyed()) { w.show(); } });
+    const wcId = w.webContents.id;
+    popouts.set(w.id, { win: w, view: 'nexus' });
+    if (!deepWinWatch) { // a monitor unplugged or a resolution change while it is open: back onto a visible screen
+      deepWinWatch = true;
+      const fix = () => {
+        if (!deepWin || deepWin.isDestroyed() || deepWin.isMaximized() || deepWin.isMinimized()) return;
+        const r = deepWinPlace.place({ ...deepWin.getBounds(), displayId: config.deepWin?.displayId }, screen.getAllDisplays(), win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()).id : screen.getPrimaryDisplay().id);
+        if (r.why !== 'restored') deepWin.setBounds({ x: r.x, y: r.y, width: r.width, height: r.height });
+      };
+      screen.on('display-removed', fix); screen.on('display-metrics-changed', fix);
+    }
+    let t = 0;
+    const saveNow = () => {
+      clearTimeout(t);
+      if (w.isDestroyed() || test && !process.env.HS_DEEPWIN_SAVE) return;
+      const b = w.isMaximized() || w.isMinimized() ? w.getNormalBounds() : w.getBounds();
+      config.deepWin = { ...(config.deepWin || {}), x: b.x, y: b.y, width: b.width, height: b.height, maximized: w.isMaximized(), displayId: screen.getDisplayMatching(b).id, top: w.isAlwaysOnTop() };
+      saveConfig();
+    };
+    const remember = () => { clearTimeout(t); t = setTimeout(saveNow, 500); };
+    for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) w.on(ev, remember);
+    w.on('close', saveNow); // a move or resize just before closing is kept too
+    w.on('app-command', (ev, cmd) => { if (cmd === 'browser-backward' || cmd === 'browser-forward') { try { w.webContents.send('ev', 'deep-nav', cmd === 'browser-forward' ? 'forward' : 'back'); } catch {} } }); // the mouse back / forward buttons
+    w.on('closed', () => { if (deepWin === w) deepWin = null; popouts.delete(w.id); for (const k of [...leases.keys()]) if (k.startsWith(`${wcId}:`)) leases.delete(k); updateCapture(); });
+    return { ok: true, id: w.id, why: where.why };
+  },
+  // the window's own state, for its ALWAYS ON TOP switch and the last area it showed
+  deepWinState: (e) => ({ top: !!winOf(e)?.isAlwaysOnTop(), area: config.deepWin?.area || 'overview', own: winOf(e) === deepWin }),
+  deepWinSet: (e, patch) => {
+    const w = winOf(e);
+    if (w !== deepWin || !w || w.isDestroyed() || !patch) return false;
+    if (typeof patch.top === 'boolean') { w.setAlwaysOnTop(patch.top, 'floating'); config.deepWin = { ...(config.deepWin || {}), top: patch.top }; saveConfig(); }
+    if (typeof patch.area === 'string' && /^[a-z]{3,10}$/.test(patch.area)) { config.deepWin = { ...(config.deepWin || {}), area: patch.area }; saveConfig(); }
+    return true;
   },
   // a torn-off tab's window follows the cursor while the tab is still being dragged
   moveWin: (e, id, x, y) => {
@@ -4487,7 +4796,7 @@ const local = {
     if (at) {
       const target = [win, ...[...popouts.values()].map((x) => x.win)].find((w) => {
         // any HYPERSPACE window but the torn-off one, including where the tab came from (dropping it back undoes the tear)
-        if (!w || w.isDestroyed() || w === p.win || w.isMinimized()) return false;
+        if (!w || w.isDestroyed() || w === p.win || w === deepWin || w.isMinimized()) return false; // (DEEP SCAN's own window is not a tab window)
         const b = w.getBounds();
         return at.x >= b.x && at.x <= b.x + b.width && at.y >= b.y && at.y <= b.y + 120; // its title bar + tab strip
       });
@@ -4541,7 +4850,7 @@ try { require('./prompter').attach({ local, dataDir, logRel: typeof owner.prompt
 // (src/phone-notes.js): never the journal, dated entries, or diary / password sections.
 local.claudeNotes = async (_e, op, a, b) => {
   if (op === 'list') {
-    const r = phoneNotesApi.phoneNotes(); if (r.locked) return r;
+    const r = await phoneNotesApi.phoneNotes(true); if (r.locked) return r;
     const q = String(a || '').trim();
     if (q) { const ids = new Set(api.notesSearch(q)); r.notes = r.notes.filter((n) => ids.has(n.id)); }
     return { notes: r.notes.slice(0, 40), total: r.notes.length };
@@ -4549,11 +4858,27 @@ local.claudeNotes = async (_e, op, a, b) => {
   if (op === 'read') return phoneNotesApi.phoneNote(a);
   if (op === 'new') return phoneNotesApi.phoneNoteNew(a, b);
   if (op === 'append') {
-    const n = phoneNotesApi.phoneNote(a); if (n.locked) return n;
+    const n = await phoneNotesApi.phoneNote(a); if (n.locked) return n;
     return phoneNotesApi.phoneNoteSave(a, { body: `${String(n.body || '').replace(/\s+$/, '')}\n\n${String(b || '').slice(0, 20000)}\n`, base: n.updated });
   }
   throw new Error('unknown notes call');
 };
+
+// CLAUDE BRIDGE (src/claude-bridge.js): Claude threads outside the app read TO-DO / everyday notes. Off unless switched on
+// in Settings; `local` only, so the phone link cannot switch it. A test profile keeps its file inside that profile.
+const bridge = require('./claude-bridge')({
+  dir: app.isPackaged && !process.argv.some((a) => a.startsWith('--user-data-dir')) ? path.join(os.homedir(), '.hyperspace') : dataDir,
+  getMode: () => (!liteBoot && require('./claude-bridge').MODES.includes(config.claudeBridge) ? config.claudeBridge : 'off'),
+  getTodo: () => api.todoGet(), notesApi: phoneNotesApi, searchIds: (q) => api.notesSearch(q),
+});
+local.claudeBridgeGet = () => bridge.status();
+local.claudeBridgeSet = async (_e, mode) => {
+  if (!require('./claude-bridge').MODES.includes(mode)) throw new Error('unknown bridge setting');
+  config.claudeBridge = mode; saveConfig();
+  await bridge.start();
+  return bridge.status();
+};
+app.on('will-quit', () => bridge.stop());
 
 ipcMain.handle('api', (e, name, args) => {
   if (!ownPage(e.senderFrame?.url)) throw new Error('not allowed from this page');
@@ -4579,7 +4904,7 @@ function createWindow() {
     },
   });
   try { require('./spell').attach(win, local); } catch (e) { console.error('spell check', e.message); }
-  win.loadFile(path.join(ROOT, 'renderer', 'index.html'), process.env.HS_SNAPSHOT ? { query: { intro: process.env.HS_INTRO || 'silent' } } : {});
+  win.loadFile(path.join(ROOT, 'renderer', 'index.html'), process.env.HS_SNAPSHOT && !process.env.HS_REALGATE ? { query: { intro: process.env.HS_INTRO || 'silent' } } : {}); // HS_REALGATE (dev only): no ?intro, so the first-run gate (RED PILL START) takes its real path
   win.webContents.on('did-finish-load', () => { if (instantPending) setTimeout(skipIntro, 50); }); // NitroSense key double tap while starting
   // a fresh launch comes up on top too (the intro plays on its own)
   if (!process.env.HS_SNAPSHOT) win.once('ready-to-show', () => summon(false));
@@ -4764,6 +5089,7 @@ app.whenReady().then(async () => {
   if (process.argv.includes('--quit')) { app.exit(0); return; } // (took the lock from a frozen one: nothing left to stop)
   if (!process.env.HS_SNAPSHOT && !beat.started) { beat.started = true; beat(); setInterval(beat, 3000); } // (took over a frozen one)
   if (safeDrawing && safeInfo) setTimeout(() => broadcast('toast', `SAFE DRAWING · ${safeInfo.reason.toUpperCase()} · THE GRAPHICS CARD COMES BACK BY ITSELF IN A FEW HOURS`), 6000);
+  bridge.start().catch((e) => console.error('claude bridge', e.message)); // (only the copy holding the one-at-a-time lock)
   // no hidden default menu: its accelerators (Ctrl+W closes, Ctrl+R reloads) would steal the tab shortcuts
   Menu.setApplicationMenu(null);
   // NOTES locks itself when Windows locks or the laptop sleeps
@@ -4773,6 +5099,7 @@ app.whenReady().then(async () => {
   powerMonitor.on('on-ac', () => keepAwake());
   setInterval(keepAwake, 5 * 60e3).unref?.();
   powerMonitor.on('suspend', () => notes.lock('the laptop went to sleep'));
+  for (const ev of ['suspend', 'resume']) powerMonitor.on(ev, () => laptopPower.cancel('Cancelled: the laptop went to sleep')); // (a countdown never goes on after a sleep)
   // Sleep: the phone link stops and forgets which network it was on (it may wake up somewhere else).
   // Waking up: once the Wi-Fi is back and checked, it starts afresh on its own; before, the phone often couldn't
   // reach the laptop again until HYPERSPACE or the PC was restarted.

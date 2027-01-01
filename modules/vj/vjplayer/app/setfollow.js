@@ -3,7 +3,7 @@
 // - Which track is playing: the now-playing.json DJ Set Prep's NOW PLAYING writes (watched read-only, if it is there),
 //   otherwise BACK / NEXT here (or click a track).
 // - Per track it sets the BPM to the set's BPM. If OSC (or MIDI clock) is live right now, that tempo wins and is left alone;
-//   the audio auto-tempo keeps nudging from the seeded value as usual. No internal beat clock is started (Ashton's rule).
+//   the audio auto-tempo keeps nudging from the seeded value as usual. No internal beat clock is started (the maker's rule).
 // - Optional: fire a chosen clip column when a cue named DROP comes up (timed from the track's start), and/or when a track
 //   with energy >= N starts. Shown inside the Sync tab (link.js calls VJ.setFollow.render).
 (() => {

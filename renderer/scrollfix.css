@@ -1,0 +1,12 @@
+/* SCROLL FIX (2026-12-04): <main> is overflow:hidden and every .view is height:100%, so a page with no scroll rule of
+   its own (BUDGET and most add-on tabs) was simply cut off at the bottom on a laptop-sized window: no scrollbar, no
+   wheel, the rest of the data unreachable. Now every top-level page scrolls by default. Pages that manage their own
+   scrolling keep it: an #view-x rule (NOTES, the hardware fold, ...) is more specific than this and still wins. */
+main > .view.active { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
+main > .view.active::-webkit-scrollbar { width: 10px; }
+main > .view.active::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--g, #00ff88) 35%, transparent); border: 2px solid transparent; background-clip: padding-box; }
+main > .view.active::-webkit-scrollbar-track { background: transparent; }
+
+/* OPERATIONS on a short (laptop) window: the grid was squeezed to the window height, leaving the process list ~3 rows
+   tall (93 px at 1366x768). Give the grid a floor so the list keeps ~12 rows; the page scrolls for the rest. */
+body:not(.deep-solo) .nexus-grid { min-height: 780px; }

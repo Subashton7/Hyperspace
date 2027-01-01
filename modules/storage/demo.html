@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>STORAGE module demo</title>
+  <link rel="stylesheet" href="../../renderer/fonts/fonts.css"><link rel="stylesheet" href="page.css">
+  <style>:root{--g:#00ff6e;--g-mid:#00c853;--lime:#c6ff00;--amber:#ffc400;--red:#ff2d55;--panel-edge:rgba(0,255,110,.28);--mono:'Share Tech Mono',monospace;--display:'Orbitron',sans-serif}*{box-sizing:border-box}html,body{height:100%;margin:0;background:#000400}#view-storage{height:100vh}</style>
+</head>
+<body>
+  <section id="view-storage"></section>
+  <script src="logic.js"></script><script src="sample.js"></script>
+  <script>const hs = StorageSample.hs(StorageLogic); if (location.search === '?first') for (const m of Object.values(hs.maps)) m.at = 0; // never scanned before
+  </script>
+  <script src="page.js"></script>
+</body>
+</html>

@@ -9,8 +9,6 @@ namespace HyperCore;
 /// Bit layouts follow the Linux acer-wmi driver, which lists the Nitro AN515-58 as supported.
 public sealed class Acer
 {
-    readonly object _l = new();
-    ManagementObject _o;
     public bool Ok { get; private set; }
     public string Error { get; private set; }
 
@@ -24,35 +22,119 @@ public sealed class Acer
     // dev checks only (`--regulator-test`, never elevated): fake sensor readings, hardware writes just logged
     public static Func<int, int?> Fake;
     public static Action<string> FakeLog;
+    /// dev checks with several programs on one pretend laptop (core/FanSim.cs): answers every call itself
+    public static Func<string, ulong, ulong> FakeAll;
+    static ulong _fakeMode; // what the pretend laptop's fan mode reads back as
 
-    public Acer()
+    /// Windows can take minutes to answer the first question on a busy laptop (2 min 25 s seen): waited for, up to 5.
+    public Acer() { Connect(300); }
+
+    void Connect(double seconds)
     {
-        if (Fake != null) { Ok = true; return; }
-        try
+        if (Fake != null || FakeAll != null) { Ok = true; return; }
+        try { Ask(o => 0, seconds); Ok = true; Error = null; }
+        catch (Exception e) { Ok = false; Error = e.Message.Contains("denied", StringComparison.OrdinalIgnoreCase) ? "needs admin" : e.Message; }
+    }
+
+    /// not reachable at the start (Windows still starting up): worth asking again now and then
+    public bool Reconnect() { if (!Ok) Connect(30); return Ok; }
+
+    // ----- Every question goes through one line of its own, with a time limit. WMI has none: a call that never came back
+    // used to stop the whole fan loop for good. A line that is stuck is left behind and the next question gets a new one.
+    public static double CallLimit = 10; // seconds
+    sealed class Line
+    {
+        public readonly System.Collections.Concurrent.BlockingCollection<Action> Q = new();
+        public ManagementObject O;
+        public volatile bool Left;
+    }
+    readonly object _l = new();
+    Line _line;
+    int _lost; // lines left behind that are still stuck
+    volatile bool _late;
+
+    /// A command we had given up on was carried out after all, so the fans may not be where we think. Asking clears it.
+    public bool LateWrite() { if (!_late) return false; _late = false; return true; }
+
+    /// leave a stuck question behind now instead of waiting for its limit
+    public void NewLine() { lock (_l) if (_line != null) { Leave(_line); } }
+    void Leave(Line line) { if (line.Left) return; line.Left = true; if (_line == line) _line = null; try { line.Q.CompleteAdding(); } catch { } }
+
+    Line Current()
+    {
+        lock (_l)
         {
-            using var s = new ManagementObjectSearcher(new ManagementScope(@"root\WMI"), new ObjectQuery("SELECT * FROM AcerGamingFunction"));
-            foreach (ManagementObject m in s.Get()) { _o = m; break; }
-            Ok = _o != null;
-            if (!Ok) Error = "Acer gaming interface not found";
+            if (_line != null) return _line;
+            if (_lost >= 6) throw new TimeoutException("the fan controls don't answer");
+            var n = _line = new Line();
+            new Thread(() =>
+            {
+                foreach (var job in n.Q.GetConsumingEnumerable()) { if (n.Left) break; job(); }
+            }) { IsBackground = true, Name = "acer", Priority = ThreadPriority.Highest }.Start();
+            return n;
         }
-        catch (Exception e) { Error = e.Message.Contains("denied", StringComparison.OrdinalIgnoreCase) ? "needs admin" : e.Message; }
+    }
+
+    ulong Ask(Func<ManagementObject, ulong> what, double seconds, bool write = false)
+    {
+        var line = Current();
+        ulong result = 0; Exception error = null;
+        bool begun = false, gaveUp = false;
+        var gate = new object();
+        var done = new ManualResetEventSlim(false);
+        void Job()
+        {
+            lock (gate) { if (gaveUp) return; begun = true; }
+            try
+            {
+                if (Fake == null && FakeAll == null && line.O == null)
+                {
+                    using var s = new ManagementObjectSearcher(new ManagementScope(@"root\WMI"), new ObjectQuery("SELECT * FROM AcerGamingFunction"));
+                    foreach (ManagementObject m in s.Get()) { line.O = m; break; }
+                    if (line.O == null) throw new Exception("Acer gaming interface not found");
+                }
+                result = what(line.O);
+            }
+            catch (Exception e) { error = e; }
+            lock (gate)
+            {
+                if (gaveUp) { Interlocked.Decrement(ref _lost); if (write) _late = true; }
+                done.Set();
+            }
+        }
+        try { line.Q.Add(Job); } catch (InvalidOperationException) { throw new TimeoutException("the fan controls don't answer"); }
+        if (!done.Wait(FanSafe.Ms(seconds)))
+            lock (gate)
+                if (!done.IsSet)
+                {
+                    gaveUp = true;
+                    if (begun) Interlocked.Increment(ref _lost);
+                    lock (_l) Leave(line);
+                    throw new TimeoutException($"the fan controls did not answer in {seconds:0} s");
+                }
+        if (error != null) throw error;
+        return result;
     }
 
     ulong Call(string method, ulong input, bool wide)
     {
+        bool write = method.StartsWith("Set", StringComparison.Ordinal);
+        if (FakeAll != null) return Ask(_ => FakeAll(method, input), CallLimit, write);
         if (Fake != null)
         {
             if (method == "GetGamingSysInfo") { var v = Fake((int)(input >> 8) & 0xFF); return v == null ? 1UL : (ulong)v.Value << 8; }
+            if (method == "GetGamingFanBehavior") return _fakeMode;
             FakeLog?.Invoke($"{method} 0x{input:X}");
+            if (method == "SetGamingFanBehavior") _fakeMode = ((input >> 16) & 3) << 8 | ((input >> 22) & 3) << 14; // reads back as it was set
             return method == "GetGamingMiscSetting" ? 0x100UL : 0UL;
         }
-        lock (_l)
+        return Ask(o =>
         {
-            var p = _o.GetMethodParameters(method);
+            var p = o.GetMethodParameters(method);
             p["gmInput"] = wide ? (object)input : (uint)input;
-            using var r = _o.InvokeMethod(method, p, null);
+            using var r = o.InvokeMethod(method, p, null);
             return Convert.ToUInt64(r["gmOutput"]);
-        }
+        }, CallLimit, write);
     }
 
     /// Sensor ids: 0x01 CPU temp, 0x02 CPU fan rpm, 0x03 ext temp, 0x06 GPU fan rpm, 0x0A GPU temp.
@@ -269,7 +351,7 @@ public sealed class Cpu
     }
 }
 
-/// Fan curves -> Acer custom fan speed. Safety: floors above 88C and falls back to auto if temps disappear.
+/// Fan curves -> Acer custom fan speed. Safety: minimum speeds once warm, a curve never falls with heat, and back to auto if temps disappear.
 /// Acer's custom percentage is measured from the fans' idle speed, not from zero (AN515-58, measured with
 /// `--fan-cal`): 0% ≈ 2,800 rpm (the same as firmware auto at idle), 30% ≈ 4,200, 50% ≈ 5,000, 100% ≈ 7,500.
 /// Laptop CPUs also jump 20-30°C for a second whenever something starts, so the curve follows a smoothed
@@ -282,7 +364,7 @@ public sealed class FanController
     public bool Override; // overheat protocol forces max
     public int? Cap; // night quiet hours (background regulator): highest curve speed, the safety floors still win
     public string Applied, LastError;
-    int _cpuPct = -1, _gpuPct = -1, _missing;
+    int _cpuPct = -1, _gpuPct = -1;
     public int CpuPctNow => _cpuPct;
     public int GpuPctNow => _gpuPct;
     DateTime _cpuLower, _gpuLower;
@@ -300,12 +382,40 @@ public sealed class FanController
     public string ResetWhat;          // what it saw
     public bool CpuBoost, GpuBoost;   // the heat safety floor is running that fan faster than your setting right now
     (int, int)? _modeSig;
-    DateTime _checkAt, _resendAt;
+    DateTime _checkAt, _resendAt, _setAt;
     int _rpmOff;
     /// rough rpm the Acer custom % spins at on this laptop (fan-cal / weekly check: 30% ≈ 4,300, 60% ≈ 5,900, 100% ≈ 7,800)
     public static int ExpectedRpm(int pct) => 2800 + (int)(Math.Clamp(pct, 0, 100) * 50);
     /// next Tick sets the mode and speeds again (after a thermal profile switch, sleep, a fan check…)
     public void Reassert() { lock (_l) Applied = null; }
+
+    /// asked right before every write that fixes the fans: false = they are somebody else's by now
+    public Func<bool> MayWrite = () => true;
+    /// how often Tick is meant to come, in seconds. On a busy laptop it comes later: then each step is as much bigger.
+    public double Every = 1;
+    /// the last tick did all it had to (temperatures read, mode and speeds taken): this is what the guard's heartbeat means
+    public bool Healthy { get; private set; }
+    /// a fan stood still while it was warm, or speeds were refused: the laptop has them for a while (seconds on FanSafe.Clock)
+    public double GivenUpUntil;
+    public string GivenUpWhy;
+    double _lastTick, _blind, _stall;
+    int _stallTicks;
+    int _speedFails;
+    volatile bool _paused;
+    int[][] _cpuSafe = SafeCurve(Curves["balanced"].cpu), _gpuSafe = SafeCurve(Curves["balanced"].gpu);
+
+    /// A curve we may run whoever drew it: 0-100%, at least 25% from 75°C and 50% from 85°C, and never slower when hotter.
+    public static int[][] SafeCurve(int[][] c)
+    {
+        if (c == null || c.Length < 2) c = Curves["balanced"].cpu;
+        static int Floor(int t) => t >= 85 ? 50 : t >= 75 ? 25 : 0;
+        var pts = c.OrderBy(p => p[0]).Select(p => new[] { Math.Clamp(p[0], 20, 110), Math.Clamp(p[1], 0, 100) }).ToArray();
+        var all = pts.Select(p => new[] { p[0], Math.Max(p[1], Floor(p[0])) }).ToList();
+        foreach (var t in new[] { 75, 85 }) if (Raw(pts, t) < Floor(t) && !all.Any(p => p[0] == t)) all.Add(new[] { t, Floor(t) });
+        all = all.OrderBy(p => p[0]).ThenBy(p => p[1]).ToList();
+        for (int i = 1; i < all.Count; i++) all[i][1] = Math.Max(all[i][1], all[i - 1][1]);
+        return all.ToArray();
+    }
 
     public static readonly Dictionary<string, (int[][] cpu, int[][] gpu)> Curves = new()
     {
@@ -320,10 +430,11 @@ public sealed class FanController
 
     /// Exponential average: rises over ~7 s, falls over ~3 s. The first reading is capped so the burst of
     /// launching HYPERSPACE itself doesn't pick the starting speed; real heat catches up within seconds.
-    static double Smooth(ref double s, int t)
+    /// `late`: how many ticks' worth of time went by (1 = on time).
+    static double Smooth(ref double s, int t, double late)
     {
         if (double.IsNaN(s)) s = Math.Min(t, 70);
-        else s += (t - s) * (t > s ? 0.15 : 0.3);
+        else s += (t - s) * (1 - Math.Pow(t > s ? 0.85 : 0.7, late));
         return s;
     }
 
@@ -334,9 +445,10 @@ public sealed class FanController
         lock (_l)
         {
             if (mode is "auto" or "max" or "curve") Mode = mode;
-            if (cpu != null) CpuCurve = cpu;
-            if (gpu != null) GpuCurve = gpu;
+            if (cpu != null) { CpuCurve = cpu; _cpuSafe = SafeCurve(cpu); }
+            if (gpu != null) { GpuCurve = gpu; _gpuSafe = SafeCurve(gpu); }
             _cpuPct = _gpuPct = -1;
+            GivenUpUntil = 0; GivenUpWhy = null; _speedFails = 0;
         }
     }
 
@@ -364,49 +476,76 @@ public sealed class FanController
 
     public void Tick(int? cpuT, int? gpuT, int? cpuRpm = null, int? gpuRpm = null)
     {
-        if (!_acer.Ok || !Program.Elevated || _handedBack) return; // handed back for good (closing / crashing): never grab them again
+        if (!_acer.Ok || !Program.Elevated || _handedBack) { Healthy = false; return; } // handed back for good (closing / crashing): never grab them again
+        cpuT = FanSafe.Sane(cpuT); gpuT = FanSafe.Sane(gpuT);
         lock (_l)
         {
-            if (cpuT != null) Smooth(ref _cpuSm, cpuT.Value);
-            if (gpuT != null) Smooth(ref _gpuSm, gpuT.Value);
+            Healthy = false;
+            if (_handedBack) return;
+            double clock = FanSafe.Clock, gone = _lastTick == 0 ? Every : Math.Max(0, clock - _lastTick), late = Math.Clamp(gone / Every, 1, 30);
+            _lastTick = clock;
+            if (_paused) { Healthy = true; return; } // the laptop sleeps or is about to: its own control has them
+            if (cpuT != null) Smooth(ref _cpuSm, cpuT.Value, late);
+            if (gpuT != null) Smooth(ref _gpuSm, gpuT.Value, late);
+            if (!MayWrite()) return;
+            // long away (sleep, a stuck call) or a given-up command landed after all: set everything again
+            if (gone > 15 || _acer.LateWrite()) Applied = null;
+
             var want = Override ? "max" : Mode;
-            if (want == "curve" && (cpuT == null || gpuT == null))
-            {
-                if (++_missing > 5) want = "auto"; // can't see temps -> let the firmware drive
-            }
-            else _missing = 0;
+            bool blind = cpuT == null || gpuT == null;
+            _blind = blind ? _blind + gone : 0;
+            _stall = Applied == "curve" && (cpuT >= 65 || gpuT >= 65) && (cpuRpm == 0 || gpuRpm == 0) ? _stall + gone : 0;
+            _stallTicks = _stall > 0 ? _stallTicks + 1 : 0;
+            if (_stall >= 8 && _stallTicks >= 3) GiveUp($"a fan read 0 rpm while warm (cpu {cpuT}°C, gpu {gpuT}°C)", 600);
+            if (want == "curve" && (_blind > 5 || clock < GivenUpUntil)) want = "auto"; // can't see temps -> let the firmware drive
 
             if (want != Applied)
             {
-                int m = want == "auto" ? Acer.FanAuto : want == "max" ? Acer.FanMax : Acer.FanCustom;
-                if (_acer.SetFanBehavior(m, m))
+                if (want == "auto")
                 {
+                    if (!FanSafe.ToFirmware(_acer, m => Note?.Invoke(m), 2, false, MayWrite)) { Applied = null; LastError = "the laptop does not take the fans: " + _acer.Error; return; }
+                    Applied = "auto"; LastError = null; _cpuPct = _gpuPct = -1;
+                }
+                else
+                {
+                    int m = want == "max" ? Acer.FanMax : Acer.FanCustom;
+                    if (!_acer.SetFanBehavior(m, m)) { Applied = null; LastError = "fan mode rejected: " + _acer.Error; return; }
+                    _modeSig = _acer.GetFanBehavior(); // what "our" mode reads back as on this firmware
+                    if (_modeSig == (Acer.FanAuto, Acer.FanAuto)) { Applied = null; LastError = "the laptop kept the fans on automatic"; return; }
                     Applied = want; LastError = null;
-                    // curve after a take-over: carry on from the speed the fans had (Seed), else start fresh
-                    // (the seed is written at once: the speed register may still hold an old value, and Step would
-                    // skip a write when the target is within 3% of the seed)
+                    // curve after a take-over: carry on from the speed the fans had (Seed), after something else changed the
+                    // fans: from ours. Written at once: the speed register may still hold an old value, and Step would skip
+                    // a write when the target is within 3% of the start.
                     if (want == "curve")
                     {
-                        _cpuPct = _seedCpu >= 0 && _acer.SetFanSpeed(Acer.CpuFan, _seedCpu) ? _seedCpu : -1;
-                        _gpuPct = _seedGpu >= 0 && _acer.SetFanSpeed(Acer.GpuFan, _seedGpu) ? _seedGpu : -1;
+                        int c0 = _seedCpu >= 0 ? _seedCpu : _cpuPct, g0 = _seedGpu >= 0 ? _seedGpu : _gpuPct;
+                        _cpuPct = c0 >= 0 && MayWrite() && _acer.SetFanSpeed(Acer.CpuFan, c0) ? c0 : -1;
+                        _gpuPct = g0 >= 0 && MayWrite() && _acer.SetFanSpeed(Acer.GpuFan, g0) ? g0 : -1;
                     }
                     else _cpuPct = _gpuPct = -1;
-                    _seedCpu = _seedGpu = -1;
-                    _modeSig = _acer.GetFanBehavior(); // what "our" mode reads back as on this firmware
-                    _checkAt = _resendAt = DateTime.UtcNow; _rpmOff = 0;
                 }
-                else { LastError = "fan mode rejected: " + _acer.Error; return; }
+                _seedCpu = _seedGpu = -1;
+                _setAt = _checkAt = _resendAt = DateTime.UtcNow; _rpmOff = 0;
             }
             CpuBoost = GpuBoost = false;
-            if (Applied == "auto") return;
             if (Watch(cpuRpm, gpuRpm)) return; // something else took them: set again on the next tick
-            if (Applied != "curve" || cpuT == null || gpuT == null) return;
+            if (Applied != "curve") { Healthy = true; return; }
+            if (blind) return;
             int cs = (int)Math.Round(_cpuSm), gs = (int)Math.Round(_gpuSm);
-            int ct = Capped(Target(CpuCurve, cs), Math.Max(cs, cpuT.Value)), gt = Capped(Target(GpuCurve, gs), Math.Max(gs, gpuT.Value));
+            int ct = Capped(Target(_cpuSafe, cs), Math.Max(cs, cpuT.Value)), gt = Capped(Target(_gpuSafe, gs), Math.Max(gs, gpuT.Value));
             CpuBoost = ct > Raw(CpuCurve, cs); GpuBoost = gt > Raw(GpuCurve, gs);
-            Apply(Acer.CpuFan, ct, ref _cpuPct, ref _cpuLower);
-            Apply(Acer.GpuFan, gt, ref _gpuPct, ref _gpuLower);
+            bool ok = Apply(Acer.CpuFan, ct, late, ref _cpuPct, ref _cpuLower) & Apply(Acer.GpuFan, gt, late, ref _gpuPct, ref _gpuLower);
+            if (ok) { _speedFails = 0; Healthy = true; }
+            // fixed mode with a speed nobody knows is the one state that must not last
+            else if (++_speedFails >= 3) { GiveUp("the fans refused the speeds", 60); _speedFails = 0; }
         }
+    }
+
+    /// (under the lock) the laptop's own control has them for a while; the overheat net still goes to full speed over this
+    void GiveUp(string why, double seconds)
+    {
+        GivenUpUntil = FanSafe.Clock + seconds; GivenUpWhy = why; _stall = 0;
+        try { Note?.Invoke(why + ": the laptop's own control has the fans for a while"); } catch { }
     }
 
     /// Called under the lock while we drive the fans (curve or max). True = something else changed them back.
@@ -414,11 +553,16 @@ public sealed class FanController
     {
         var now = DateTime.UtcNow;
         string why = null;
-        if ((now - _checkAt).TotalSeconds >= 15)
+        // often right after taking them (whoever had them before may still have a command on its way), then every 15 s
+        if ((now - _checkAt).TotalSeconds * FanSafe.Speed >= ((now - _setAt).TotalSeconds * FanSafe.Speed < 30 ? 3 : 15))
         {
             _checkAt = now;
             var sig = _acer.GetFanBehavior();
-            if (_modeSig != null && sig != null && sig != _modeSig) why = $"fan mode read back as {sig} instead of {_modeSig}";
+            if (Applied == "auto")
+            {
+                if (sig is { } a && (a.cpu is Acer.FanCustom or Acer.FanMax || a.gpu is Acer.FanCustom or Acer.FanMax)) why = $"they should be on automatic but read {sig}";
+            }
+            else if (_modeSig != null && sig != null && sig != _modeSig) why = $"fan mode read back as {sig} instead of {_modeSig}";
         }
         // rpm far from what the asked speed spins at, for 20 s in a row (only once the speed has settled)
         if (why == null && Applied == "curve" && cpuRpm is int cr && gpuRpm is int gr && _cpuPct >= 0 && _gpuPct >= 0)
@@ -435,16 +579,16 @@ public sealed class FanController
             Applied = null;
             return true;
         }
-        // belt and braces: every 60 s send the same mode + speeds again (costs nothing, survives a firmware reset we can't see)
-        if ((now - _resendAt).TotalSeconds >= 60)
+        // belt and braces: every 20 s send the same mode + speeds again (costs nothing, survives a firmware reset we can't see)
+        if (Applied != "auto" && (now - _resendAt).TotalSeconds * FanSafe.Speed >= 20 && MayWrite())
         {
             _resendAt = now;
             int m = Applied == "max" ? Acer.FanMax : Acer.FanCustom;
             _acer.SetFanBehavior(m, m);
             if (Applied == "curve")
             {
-                if (_cpuPct >= 0) _acer.SetFanSpeed(Acer.CpuFan, _cpuPct);
-                if (_gpuPct >= 0) _acer.SetFanSpeed(Acer.GpuFan, _gpuPct);
+                if (_cpuPct >= 0 && MayWrite()) _acer.SetFanSpeed(Acer.CpuFan, _cpuPct);
+                if (_gpuPct >= 0 && MayWrite()) _acer.SetFanSpeed(Acer.GpuFan, _gpuPct);
             }
         }
         return false;
@@ -455,21 +599,24 @@ public sealed class FanController
     int Capped(int target, int t) => Cap is int c ? Math.Max(Math.Min(target, c), SafetyFloor(t)) : target;
 
     /// Next speed toward the target: up at most 6%/s; down only after it has wanted lower for 5 s, then 4%/s.
-    public static int Step(int cur, int target, ref DateTime lowerSince, DateTime now)
+    /// A tick that comes late goes up as much further: 6% per tick took minutes on a busy laptop, when it was hottest.
+    public static int Step(int cur, int target, ref DateTime lowerSince, DateTime now, double late = 1)
     {
         if (cur < 0) return target;
-        if (target > cur) { lowerSince = default; return Math.Min(target, cur + 6); }
+        if (target > cur) { lowerSince = default; return Math.Min(target, cur + (int)Math.Min(100, 6 * late)); }
         if (target > cur - 3) { lowerSince = default; return cur; }
         if (lowerSince == default) { lowerSince = now; return cur; }
         return (now - lowerSince).TotalSeconds < 5 ? cur : Math.Max(target, cur - 4);
     }
 
-    void Apply(int fan, int target, ref int cur, ref DateTime lowerSince)
+    bool Apply(int fan, int target, double late, ref int cur, ref DateTime lowerSince)
     {
-        int next = Step(cur, target, ref lowerSince, DateTime.UtcNow);
-        if (next == cur) return;
-        if (_acer.SetFanSpeed(fan, next)) cur = next;
-        else LastError = "fan speed rejected";
+        int next = Step(cur, target, ref lowerSince, DateTime.UtcNow, late);
+        if (next == cur) return true;
+        if (!MayWrite()) return false;
+        if (_acer.SetFanSpeed(fan, next)) { cur = next; return true; }
+        LastError = "fan speed rejected";
+        return false;
     }
 
     public object State() => new
@@ -478,6 +625,7 @@ public sealed class FanController
         cpuCurve = CpuCurve, gpuCurve = GpuCurve,
         cpuSmooth = double.IsNaN(_cpuSm) ? (int?)null : (int)Math.Round(_cpuSm), gpuSmooth = double.IsNaN(_gpuSm) ? (int?)null : (int)Math.Round(_gpuSm),
         cpuBoost = CpuBoost, gpuBoost = GpuBoost, cap = Cap,
+        healthy = Healthy, givenUp = FanSafe.Clock < GivenUpUntil ? GivenUpWhy : null,
         resets = Resets, resetAt = Resets > 0 ? (long?)new DateTimeOffset(ResetAt).ToUnixTimeMilliseconds() : null, resetWhat = ResetWhat,
     };
 
@@ -510,41 +658,42 @@ public sealed class FanController
     /// thread (crash handler, process exit, normal shutdown), and it never throws. Unlike "set auto only if we
     /// think we changed it", it also covers Applied == null (a re-apply was pending), where the hardware may
     /// still be on our last fixed speed.
-    public void Restore()
+    /// True = it reads back as automatic.
+    public bool Restore(int tries = 4, Func<bool> ours = null)
     {
         _handedBack = true;
         bool got = false;
         try
         {
             got = Monitor.TryEnter(_l, 2000); // a stuck telemetry tick must not stop the hand-back
-            if (Applied != "auto" && _acer.Ok && Program.Elevated) _acer.SetFanBehavior(Acer.FanAuto, Acer.FanAuto);
-            Applied = "auto";
+            if (!_acer.Ok || !Program.Elevated) return true;
+            if (!got) _acer.NewLine();
+            bool ok = FanSafe.ToFirmware(_acer, m => Note?.Invoke(m), tries, Applied == "auto", ours);
+            if (ok) Applied = "auto";
+            return ok;
         }
-        catch { }
+        catch { return false; }
         finally { if (got) Monitor.Exit(_l); }
     }
 
-    /// At startup: a previous core that was killed (taskkill /F) can leave the fans on a fixed speed. If nothing
-    /// has asked for a curve or max yet (Mode is still "auto"), read the mode back and hand the fans to the
-    /// firmware now, instead of waiting for the first tick (which comes after the slow sensor start-up).
-    public void StartupCheck()
+    /// The laptop goes to sleep: its own control gets the fans, so no fixed speed runs on in a bag with nobody watching.
+    /// Awake again: the next tick sets everything afresh.
+    public void Sleep(bool on)
     {
+        if (!on) { _paused = false; Reassert(); return; }
+        if (_paused || _handedBack) return;
+        _paused = true;
+        bool got = false;
         try
         {
-            if (!_acer.Ok || !Program.Elevated) return;
-            lock (_l)
-            {
-                if (Mode != "auto" || Override || _handedBack) return; // saved settings want a curve / max: the normal logic is in charge
-                var b = _acer.GetFanBehavior();
-                if (b is { } x && (x.cpu is Acer.FanCustom or Acer.FanMax || x.gpu is Acer.FanCustom or Acer.FanMax))
-                {
-                    Note?.Invoke($"startup: fans were left on a fixed mode ({x.cpu}/{x.gpu}) by an earlier run: handing them to the firmware");
-                    if (_acer.SetFanBehavior(Acer.FanAuto, Acer.FanAuto)) { Applied = "auto"; _cpuPct = _gpuPct = -1; }
-                }
-            }
+            got = Monitor.TryEnter(_l, 1000);
+            // (null = to be set again: the laptop is still on what we set before)
+            if (Applied != "auto" && MayWrite()) FanSafe.ToFirmware(_acer, m => Note?.Invoke(m), 2, false, MayWrite);
+            Applied = null;
         }
-        catch { }
+        finally { if (got) Monitor.Exit(_l); }
     }
+    public bool Asleep => _paused;
 }
 
 /// CPU max state, boost, Windows power mode, Acer thermal profile, GPU clock caps, presets.
@@ -683,10 +832,14 @@ public sealed class Overheat
 
     public Overheat(FanController fans, Power power) { _fans = fans; _power = power; }
 
+    /// told on a thread of its own: an app that is frozen takes nothing, and the fans must not wait for it
+    void Tell() { var s = State(); ThreadPool.QueueUserWorkItem(_ => Program.Event("alarm", s)); }
+
     int _hotFor;
     DateTime _critCool;
     public void Tick(int? cpuT, int? gpuT)
     {
+        cpuT = FanSafe.Sane(cpuT); gpuT = FanSafe.Sane(gpuT);
         // Hard net first (same limits as the background regulator's "critical"): fires at once and ignores Enabled,
         // MaxFans and the 5 s wait, so a settings change or a bad saved config can never switch it off.
         if (cpuT >= HardCpu || gpuT >= HardGpu)
@@ -695,8 +848,8 @@ public sealed class Overheat
             if (!Critical)
             {
                 Critical = true; _fans.Override = true;
-                Log.W($"OVERHEAT CRITICAL cpu {cpuT}°C gpu {gpuT}°C: fans on MAX");
-                Program.Event("alarm", State());
+                FanSafe.Say($"OVERHEAT CRITICAL cpu {cpuT}°C gpu {gpuT}°C: fans on MAX");
+                Tell();
             }
         }
         else if (Critical)
@@ -705,11 +858,11 @@ public sealed class Overheat
             bool critCool = cpuT != null && gpuT != null && cpuT < HardCpu - Hysteresis && gpuT < HardGpu - Hysteresis;
             if (!critCool) _critCool = default;
             else if (_critCool == default) _critCool = DateTime.UtcNow;
-            else if ((DateTime.UtcNow - _critCool).TotalSeconds > 20)
+            else if ((DateTime.UtcNow - _critCool).TotalSeconds * FanSafe.Speed > 20)
             {
                 Critical = false; _fans.Override = Active && MaxFans && !Simulated;
-                Log.W("critical overheat cleared");
-                Program.Event("alarm", State());
+                FanSafe.Say("critical overheat cleared");
+                Tell();
             }
         }
         if (Simulated) return;
@@ -725,23 +878,23 @@ public sealed class Overheat
                 Reason = cpuHot && gpuHot ? $"CPU {cpuT}°C + GPU {gpuT}°C" : cpuHot ? $"CPU {cpuT}°C ≥ {CpuLimit}°C" : $"GPU {gpuT}°C ≥ {GpuLimit}°C";
                 if (MaxFans) _fans.Override = true;
                 if (ThrottlePower) _power.Throttle();
-                Log.W("OVERHEAT " + Reason);
-                Program.Event("alarm", State());
+                FanSafe.Say("OVERHEAT " + Reason);
+                Tell();
             }
             return;
         }
         PeakCpu = Math.Max(PeakCpu, cpuT ?? 0); PeakGpu = Math.Max(PeakGpu, gpuT ?? 0);
-        bool cool = (cpuT ?? 0) < CpuLimit - Hysteresis && (gpuT ?? 0) < GpuLimit - Hysteresis;
+        bool cool = cpuT != null && gpuT != null && cpuT < CpuLimit - Hysteresis && gpuT < GpuLimit - Hysteresis; // (a temperature we can't read is not a cool one)
         if (!Enabled) { Clear(); return; }
         if (!cool) { _coolSince = default; return; }
         if (_coolSince == default) _coolSince = DateTime.UtcNow;
-        else if ((DateTime.UtcNow - _coolSince).TotalSeconds > 20) Clear();
+        else if ((DateTime.UtcNow - _coolSince).TotalSeconds * FanSafe.Speed > 20) Clear();
     }
 
     public void Simulate(bool on)
     {
         Simulated = on; Active = on; Reason = on ? "SIMULATION (no hardware changes)" : null;
-        Program.Event("alarm", State());
+        Tell();
     }
 
     void Clear()
@@ -749,8 +902,8 @@ public sealed class Overheat
         Active = false; Simulated = false; _hotFor = 0;
         _fans.Override = Critical; // the hard net may still be holding the fans on max
         _power.Unthrottle();
-        Log.W("overheat cleared");
-        Program.Event("alarm", State());
+        FanSafe.Say("overheat cleared");
+        Tell();
     }
 
     public object State() => new

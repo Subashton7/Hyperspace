@@ -1,0 +1,31 @@
+/* GROCERIES: the list on top, guesses and the add box in a dock at the thumb */
+.gr-top { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.gr-top .hint { flex: 1; margin: 0; font-size: 13px; color: #9fdcb4; }
+.gr-top button, .gr-more button { min-height: 48px; padding: 0 14px; border: 1px solid var(--edge); color: var(--g-hot); font: 500 11px var(--display); letter-spacing: 1px; }
+.gr-top .gr-hot { background: var(--g); color: #001a08; border-color: var(--g); }
+#gr-list { padding-bottom: 240px; }
+.gr-i { display: flex; align-items: stretch; min-height: 60px; margin-top: 6px; border: 1px solid var(--edge); background: rgba(0, 14, 6, 0.94); }
+.gr-i.focus { border-color: var(--g); }
+.gr-t { flex: none; width: 64px; display: grid; place-items: center; }
+.gr-t::before { content: ''; width: 32px; height: 32px; border: 2px solid var(--g-mid); display: grid; place-items: center; font: 24px var(--mono); line-height: 28px; text-align: center; }
+.gr-i.on .gr-t::before { content: '✓'; background: var(--g); color: #001a08; border-color: var(--g); }
+.gr-n { flex: 1; min-width: 0; text-align: left; font-size: 19px; color: #eafff0; overflow-wrap: anywhere; padding: 8px 12px 8px 0; }
+.gr-n em { display: inline-block; font-style: normal; color: var(--g); margin-left: 8px; }
+.gr-i.on .gr-n { color: #6fae86; text-decoration: line-through; }
+.gr-i .gr-b { flex: none; width: 46px; border-left: 1px solid var(--edge); font-size: 20px; color: var(--g-hot); }
+.gr-dock { position: fixed; left: 0; right: 0; bottom: calc(66px + var(--safe-b)); z-index: 3; padding: 8px 12px; background: rgba(0, 10, 4, 0.98); border-top: 1px solid var(--edge); }
+body.gr-play .gr-dock { bottom: calc(66px + var(--safe-b) + var(--gr-play, 0px)); }
+.gr-dock .m-bar { margin: 8px 0 0; }
+.gr-dock .m-bar input { height: 50px; font-size: 17px; }
+.gr-dock .m-bar button { flex: none; min-width: 72px; background: var(--g); color: #001a08; font: 800 13px var(--display); }
+#gr-recs { display: grid; grid-template-rows: auto auto; grid-auto-flow: column; justify-content: start; gap: 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+#gr-recs::-webkit-scrollbar { display: none; }
+.gr-r { flex: none; display: flex; width: 168px; min-height: 60px; border: 1px solid var(--edge); background: rgba(0, 26, 11, 0.95); }
+.gr-r .gr-a { flex: 1; min-width: 0; text-align: left; padding: 8px 0 8px 12px; }
+.gr-r b, .gr-r i { display: block; overflow: hidden; text-overflow: ellipsis; }
+.gr-r b { font-size: 17px; font-weight: 400; color: #eafff0; white-space: nowrap; }
+.gr-r i { font-style: normal; font-size: 12px; line-height: 1.25; color: #9fdcb4; max-height: 30px; }
+.gr-r .gr-x { flex: none; width: 46px; font-size: 18px; color: #9fdcb4; }
+.gr-more { padding: 10px 0; } .gr-more .seg { margin-bottom: 10px; } .gr-more .seg button { padding: 0 4px; border: 0; } .gr-more p { margin: 6px 0; font-size: 13px; color: #9fdcb4; line-height: 1.45; }
+.gr-more .seg button.on { color: #001a08; }
+.gr-k { display: flex; align-items: center; border-bottom: 1px solid var(--edge); color: #eafff0; } .gr-k span { flex: 1; } .gr-k button { border: 0; }

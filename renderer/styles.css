@@ -170,7 +170,8 @@ main { grid-area: main; z-index: 3; position: relative; overflow: hidden; paddin
   font-size: 11px; letter-spacing: 3px; color: var(--g-hot); border-bottom: 1px solid rgba(0, 255, 110, .12);
   text-shadow: 0 0 6px rgba(0,255,110,.6); flex-shrink: 0;
 }
-.panel-head .glyph { color: var(--g); font-size: 14px; }
+.panel-head > .glyph, .od-title > .glyph, .od-btn > .glyph, .w-head > .glyph, .dp-title > .glyph { display: none; } /* plain headings: the words say it */
+.od-btn > b, .od-btn > em { grid-column: 1 / -1; }
 .panel-head .hint { margin-left: auto; font-family: var(--mono); color: var(--g-dim); letter-spacing: 1px; font-size: 10px; text-shadow: none; }
 .panel-head .count { color: var(--g-dim); font-family: var(--mono); letter-spacing: 1px; }
 
@@ -480,6 +481,7 @@ body.no-acer .acer-only, body:not(.no-acer) .no-acer-only { display: none !impor
 .titlebar-ctrl { flex-shrink: 0; }
 .titlebar-ctrl .chip { white-space: nowrap; flex-shrink: 0; }
 .brand, .titlebar-mid { min-width: 0; flex-shrink: 1; overflow: hidden; white-space: nowrap; }
+@media (max-width: 1700px) { .titlebar .ver, .titlebar-mid .sep, #host { display: none; } } /* (they ran under the clock and the buttons) */
 @media (max-width: 1400px) {
   .titlebar .ver, .titlebar-mid { display: none; }
   .titlebar-ctrl .chip { margin-right: 5px; padding: 3px 6px; letter-spacing: 1px; }

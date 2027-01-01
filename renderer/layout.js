@@ -11,6 +11,12 @@
 // each live tile, WHAT'S USING IT, SHORTCUTS, the folds...). WRAP boxes are see-through (display: contents), so
 // their children trade places with the rest of the page. Grab anywhere on a block, or its DRAG tab.
 // Widget cards (widgets.js docks) are left alone; they have their own WIDGETS edit mode.
+// RESIZE (2026-12-04): in arrange mode every box gets three handles (right edge, bottom edge, bottom-right corner) to drag it to any
+// size, like a window on a desktop. Minimum 140 x 70 px; a box never grows wider than the box around it; a resized box scrolls its
+// own content when that no longer fits. Double-click a handle = that box back to its natural size; RESET THIS PAGE clears sizes too.
+// Saved in the same store, per page: saved[view]['@sizes'][containerKey + ' » ' + panelKey] = { w, h } (px; either may be missing).
+// Old saved layouts have no '@sizes' and load as before. The handles live in one fixed layer above the page (not inside the
+// boxes), so they never scroll away with a box's own content.
 // API: window.hsLayout = { toggle(on), move(viewId, panelKey, toIndex), swap(viewId, keyA, keyB), resetView(viewId), resetAll(), state(), scan() }
 (() => {
   const KEY = 'hs-layout';
@@ -24,6 +30,8 @@
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} };
+  // OPERATIONS is a widget board with its own dragging and sizes (opsboard.js): ARRANGE leaves it (and what it once saved for it) alone
+  const onBoard = (x) => !!window.hsBoard && !!x?.closest?.('#view-nexus');
   const isOn = () => document.body.classList.contains('hs-arrange');
   const activeView = () => document.querySelector('.view.active');
   const say = (m, bad) => { try { toast(m, bad); } catch {} };
@@ -59,7 +67,7 @@
   const containerOf = (p) => { let c = p.parentElement; while (c && c.matches(WRAP)) c = c.parentElement; return c; };
   const kidsOf = (c) => [...c.children].flatMap((x) => (x.matches(WRAP) ? [...x.children] : [x]));
   function isBlock(x) {
-    if (x.matches(NEVER) || x.matches(WRAP)) return false;
+    if (x.matches(NEVER) || x.matches(WRAP) || onBoard(x)) return false;
     if (containerOf(x)?.matches(GROUPS)) return true;
     return x.matches(PANEL) && !x.matches(SKIP) && !x.parentElement.closest(SKIP);
   }
@@ -121,9 +129,47 @@
     for (const c of containers(view)) {
       const ck = containerKey(c, view);
       if (vs[ck]) apply(c, vs[ck]); else if (kidsOf(c).some((x) => x.dataset.hsLay)) clearContainer(c);
+      const sz = vs['@sizes'];
+      for (const { p, k } of keyed(c)) paintSize(p, sz && sz[szKey(ck, k)]);
     }
     if (isOn()) decorate(view);
   }
+  // ---------- sizes ----------
+  const MIN_W = 140, MIN_H = 70;
+  const szKey = (ck, k) => `${ck} » ${k}`;
+  const num = (v, lo) => (Number.isFinite(v) && v > 0 ? Math.max(lo, Math.round(v)) : 0);
+  // put a saved size on a box (or take it off when there is none). Idempotent: ARRANGE re-applies it often.
+  function paintSize(p, s) {
+    const w = s ? num(s.w, MIN_W) : 0, h = s ? num(s.h, MIN_H) : 0;
+    const st = p.style;
+    if (!w && !h) {
+      if (p.dataset.hsSz) {
+        const o = JSON.parse(p.dataset.hsSz);
+        st.width = o.w; st.height = o.h; st.maxWidth = o.mw; st.flex = o.f; st.overflow = o.o; st.boxSizing = o.b; st.minHeight = o.mh; delete p.dataset.hsSz;
+      }
+      return;
+    }
+    if (!p.dataset.hsSz) p.dataset.hsSz = JSON.stringify({ w: st.width, h: st.height, mw: st.maxWidth, f: st.flex, o: st.overflow, b: st.boxSizing, mh: st.minHeight });
+    st.boxSizing = 'border-box'; st.flex = 'none';
+    st.width = w ? `${w}px` : (JSON.parse(p.dataset.hsSz).w || '');
+    st.maxWidth = w ? '100%' : (JSON.parse(p.dataset.hsSz).mw || '');
+    st.height = h ? `${h}px` : (JSON.parse(p.dataset.hsSz).h || '');
+    st.minHeight = h ? '0' : (JSON.parse(p.dataset.hsSz).mh || '');
+    st.overflow = 'auto'; // the box keeps its own scroll bars when its content is bigger than the size you gave it
+  }
+  function setSize(v, key, size) {
+    const view = viewEl(v); const f = view && findPanel(view, key); if (!f) return false;
+    const ck = containerKey(f.c, view), sk = szKey(ck, key);
+    const w = size ? num(size.w, MIN_W) : 0, h = size ? num(size.h, MIN_H) : 0;
+    const vs = (saved[view.id] = saved[view.id] || {});
+    const all = (vs['@sizes'] = vs['@sizes'] || {});
+    if (w || h) all[sk] = { ...(w ? { w } : {}), ...(h ? { h } : {}) }; else delete all[sk];
+    if (!Object.keys(all).length) delete vs['@sizes'];
+    if (!Object.keys(vs).length) delete saved[view.id];
+    paintSize(f.p, all[sk]);
+    return true;
+  }
+  const clearSizes = (root) => root.querySelectorAll('[data-hs-sz]').forEach((p) => paintSize(p, null));
   // current visual order of a container's panels (as keys)
   function currentOrder(c) {
     const items = keyed(c); const vs = saved[c.closest('.view')?.id] || {};
@@ -165,12 +211,14 @@
     const view = viewEl(v); if (!view) return;
     delete saved[view.id]; persist();
     for (const c of containers(view)) clearContainer(c);
+    clearSizes(view);
     if (isOn()) decorate(view);
   }
   function resetAll() {
     saved = {}; persist();
     try { window.hsResetNav?.(); } catch {}
     for (const view of document.querySelectorAll('.view')) for (const c of containers(view)) clearContainer(c);
+    clearSizes(document);
     if (isOn()) decorate(activeView());
   }
 
@@ -204,14 +252,75 @@
         g.querySelector('.hs-g-next').disabled = i < 0 || i >= shown.length - 1;
       }
     }
+    placeHandles();
   }
+  // ---------- resize handles: one fixed layer, three handles per visible box ----------
+  let layer = null, rz = null, rzRaf = 0;
+  const HW = 9; // handle thickness
+  function placeHandles() {
+    if (!isOn()) { layer?.remove(); layer = null; return; }
+    if (!layer) { layer = document.createElement('div'); layer.id = 'hs-rz-layer'; document.body.appendChild(layer); }
+    const view = activeView(); const vr = view?.getBoundingClientRect();
+    const want = new Set();
+    for (const p of document.querySelectorAll('.hs-lay-panel')) {
+      if (!view || !view.contains(p) || !visible(p)) continue;
+      const r = p.getBoundingClientRect();
+      if (r.width < 40 || r.height < 30 || r.bottom < vr.top + 10 || r.top > vr.bottom - 10) continue; // scrolled out of the page
+      p.dataset.hsRz = p.dataset.hsRz || String(++rzSeq);
+      want.add(p.dataset.hsRz);
+      let set = layer.querySelector(`[data-for="${p.dataset.hsRz}"]`);
+      if (!set) {
+        set = document.createElement('div'); set.dataset.for = p.dataset.hsRz; set._p = p;
+        set.innerHTML = '<i class="hs-rz hs-rz-r" title="Drag to change the width (double-click: normal size)"></i><i class="hs-rz hs-rz-b" title="Drag to change the height (double-click: normal size)"></i><i class="hs-rz hs-rz-c" title="Drag to resize (double-click: normal size)">◢</i>';
+        layer.appendChild(set);
+      }
+      const top = Math.max(r.top, vr.top), bottom = Math.min(r.bottom, vr.bottom), right = Math.min(r.right, vr.right);
+      const [R, B, C] = set.children;
+      Object.assign(R.style, { left: `${right - HW / 2 - 1}px`, top: `${top + 16}px`, height: `${Math.max(8, bottom - top - 32)}px`, width: `${HW}px` });
+      Object.assign(B.style, { left: `${r.left + 16}px`, top: `${Math.min(r.bottom, vr.bottom) - HW / 2 - 1}px`, width: `${Math.max(8, r.width - 32)}px`, height: `${HW}px`, display: r.bottom > vr.bottom ? 'none' : '' });
+      Object.assign(C.style, { left: `${right - 13}px`, top: `${Math.min(r.bottom, vr.bottom) - 13}px`, display: r.bottom > vr.bottom ? 'none' : '' });
+    }
+    for (const set of [...layer.children]) if (!want.has(set.dataset.for) || !set._p.isConnected) set.remove();
+  }
+  let rzSeq = 0;
+  const placeSoon = () => { if (!isOn() || rzRaf) return; rzRaf = requestAnimationFrame(() => { rzRaf = 0; placeHandles(); }); };
+  window.addEventListener('scroll', placeSoon, true);
+  window.addEventListener('resize', placeSoon);
+  setInterval(() => { if (isOn() && !rz) placeHandles(); }, 600); // live numbers and folds can change a box's size by themselves
+  document.addEventListener('pointerdown', (e) => {
+    const h = isOn() && e.button === 0 && e.target.closest?.('.hs-rz'); if (!h) return;
+    const p = h.parentElement._p; if (!p?.isConnected) return;
+    e.preventDefault(); e.stopPropagation();
+    const view = p.closest('.view'), key = p.dataset.hsKey, f = findPanel(view, key); if (!f) return;
+    const r = p.getBoundingClientRect(), cr = f.c.getBoundingClientRect();
+    rz = { p, view, key, id: e.pointerId, h, x0: e.clientX, y0: e.clientY, w0: r.width, h0: r.height, maxW: Math.max(MIN_W, Math.floor(cr.width)), ax: !h.classList.contains('hs-rz-b'), ay: !h.classList.contains('hs-rz-r') };
+    try { h.setPointerCapture(e.pointerId); } catch {}
+    document.body.classList.add('hs-resizing');
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!rz || e.pointerId !== rz.id) return;
+    const w = rz.ax ? Math.min(rz.maxW, Math.max(MIN_W, rz.w0 + e.clientX - rz.x0)) : 0;
+    const h = rz.ay ? Math.max(MIN_H, rz.h0 + e.clientY - rz.y0) : 0;
+    const cur = saved[rz.view.id]?.['@sizes']?.[szKey(containerKey(containerOf(rz.p), rz.view), rz.key)] || {};
+    setSize(rz.view, rz.key, { w: w || cur.w || 0, h: h || cur.h || 0 });
+    placeHandles();
+  });
+  const endResize = () => { if (!rz) return; rz = null; document.body.classList.remove('hs-resizing'); persist(); placeHandles(); };
+  document.addEventListener('pointerup', endResize);
+  document.addEventListener('pointercancel', endResize);
+  document.addEventListener('dblclick', (e) => {
+    const h = isOn() && e.target.closest?.('.hs-rz'); if (!h) return;
+    const p = h.parentElement._p; if (!p?.isConnected) return;
+    setSize(p.closest('.view'), p.dataset.hsKey, null); persist(); placeHandles(); say('THIS BOX IS BACK TO ITS NORMAL SIZE');
+  }, true);
+
   function undecorate(p) {
     p.classList.remove('hs-lay-panel', 'hs-lay-section', 'hs-drop', 'hs-drop-before', 'hs-drop-after', 'hs-dragging');
-    grabHost(p).querySelector(':scope > .hs-grab')?.remove(); delete p.dataset.hsKey;
+    grabHost(p).querySelector(':scope > .hs-grab')?.remove(); delete p.dataset.hsKey; delete p.dataset.hsRz;
   }
   function makeBar() {
     bar = document.createElement('div'); bar.className = 'hs-arrange-bar';
-    bar.innerHTML = '<span class="hs-ab-t">⇅ ARRANGE MODE</span><span class="hs-ab-hint">Press on any box, drag it onto another and let go. Menu buttons drag too. Saved as you go.</span><button class="chip hs-ab-page">RESET THIS PAGE</button><button class="chip hs-ab-menu" title="Put the left menu back in its normal order">RESET MENU</button><button class="chip hs-ab-all" title="Every page and the left menu">RESET ALL</button><button class="chip hs-ab-done">DONE</button>';
+    bar.innerHTML = '<span class="hs-ab-t">ARRANGE MODE</span><span class="hs-ab-hint">Press on any box, drag it onto another and let go. Drag the right edge, bottom edge or corner of a box to resize it (double-click an edge to undo). Menu buttons drag too. Saved as you go.</span><button class="chip hs-ab-page">RESET THIS PAGE</button><button class="chip hs-ab-menu" title="Put the left menu back in its normal order">RESET MENU</button><button class="chip hs-ab-all" title="Every page and the left menu">RESET ALL</button><button class="chip hs-ab-done">DONE</button>';
     bar.querySelector('.hs-ab-page').onclick = () => { resetView(activeView()); say('THIS PAGE IS BACK TO NORMAL'); };
     bar.querySelector('.hs-ab-menu').onclick = () => { try { window.hsResetNav?.(); } catch {} say('THE MENU IS BACK TO NORMAL'); };
     bar.querySelector('.hs-ab-all').onclick = () => { if (confirm('Put every page and the left menu back the way they came?')) { resetAll(); say('ALL PAGES BACK TO NORMAL'); } };
@@ -222,7 +331,7 @@
     document.body.classList.toggle('hs-arrange', on);
     chip?.classList.toggle('on', on);
     if (on) { if (!bar) makeBar(); bar.hidden = false; decorate(activeView()); }
-    else { cancelDrag(); if (bar) bar.hidden = true; document.querySelectorAll('.hs-lay-panel').forEach(undecorate); }
+    else { cancelDrag(); endResize(); if (bar) bar.hidden = true; document.querySelectorAll('.hs-lay-panel').forEach(undecorate); placeHandles(); }
     return on;
   }
 
@@ -340,7 +449,7 @@
   function addChip() {
     const ctrl = document.querySelector('.titlebar-ctrl'); if (!ctrl || document.getElementById('arrange-btn')) return;
     chip = document.createElement('button'); chip.id = 'arrange-btn'; chip.className = 'chip';
-    chip.title = 'Drag the panels on this page into a new order (Ctrl+Alt+A)'; chip.textContent = '⇅ ARRANGE';
+    chip.title = 'Drag the panels on this page into a new order (Ctrl+Alt+A)'; chip.textContent = 'ARRANGE';
     chip.addEventListener('click', () => toggle());
     const w = document.getElementById('widgets-btn');
     if (w && w.parentElement === ctrl) w.after(chip); else ctrl.prepend(chip);
@@ -365,7 +474,7 @@
     const n = Object.keys(saved).length;
     let menu = false; try { menu = !!window.hsNavCustom?.(); } catch {}
     card.innerHTML = `<div class="panel-head"><span class="glyph">⇅</span> ARRANGE PAGES</div><div class="set-body">
-      <p class="hsu-note">Press <b>⇅ ARRANGE</b> in the title bar (or Ctrl+Alt+A), then press anywhere on a box and drag it onto another one. The left menu buttons can be dragged into a new order too (any time: press, move a little, drop). It is saved straight away. Esc or DONE to finish.</p>
+      <p class="hsu-note">Press <b>ARRANGE</b> in the title bar (or Ctrl+Alt+A), then press anywhere on a box and drag it onto another one. The left menu buttons can be dragged into a new order too (any time: press, move a little, drop). It is saved straight away. Esc or DONE to finish.</p>
       <p class="hsu-sum">${n ? `<b>${n}</b> page${n > 1 ? 's' : ''} rearranged` : 'Every page is in its normal order.'} · ${menu ? '<b>menu</b> in your own order' : 'menu in its normal order'}</p>
       <div class="hsu-acts"><button class="chip hsa-go">ARRANGE OPERATIONS</button>${menu ? '<button class="chip hsa-menu">RESET MENU</button>' : ''}<button class="chip hsa-all">RESET ALL</button></div></div>`;
   }
@@ -388,5 +497,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 
-  window.hsLayout = { toggle, move, swap, resetView, resetAll, state: () => JSON.parse(JSON.stringify(saved)), scan: () => applyView(activeView()), keys: (v) => { const view = viewEl(v); return view ? containers(view).map((c) => ({ container: containerKey(c, view), panels: keyed(c).map((x) => x.k), order: currentOrder(c) })) : []; } };
+  window.hsLayout = { toggle, move, swap, setSize: (v, k, s) => { const ok = setSize(v, k, s); persist(); placeHandles(); return ok; }, sizes: (v) => JSON.parse(JSON.stringify(saved[viewEl(v)?.id]?.['@sizes'] || {})), resetView, resetAll, state: () => JSON.parse(JSON.stringify(saved)), scan: () => applyView(activeView()), keys: (v) => { const view = viewEl(v); return view ? containers(view).map((c) => ({ container: containerKey(c, view), panels: keyed(c).map((x) => x.k), order: currentOrder(c) })) : []; } };
 })();

@@ -1,0 +1,46 @@
+{
+  "id": "storage",
+  "label": "STORAGE",
+  "version": "1.0.0",
+  "os": [
+    "win32"
+  ],
+  "needsCore": ">=0.55.0",
+  "status": "built",
+  "description": "STORAGE: see what fills your drives as colored boxes (bigger box = more space), then drag big chunks onto another drive. Every move is copied and compared byte by byte before the original goes, can be cancelled, and can be moved back. Windows, programs, game launchers and code projects are locked. Works offline.",
+  "lite": true,
+  "tabs": [
+    {
+      "view": "storage",
+      "label": "STORAGE",
+      "title": "STORAGE: what fills your drives, as colored boxes; drag big chunks to another drive",
+      "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"><rect x=\"-10\" y=\"-9\" width=\"20\" height=\"18\"/><path d=\"M1,-9 V9 M1,-1 H10 M-10,3 H1 M5.5,-1 V9\"/></g>"
+    }
+  ],
+  "main": "main.js",
+  "css": [
+    "page.css"
+  ],
+  "js": [
+    "logic.js",
+    "page.js"
+  ],
+  "settings": [],
+  "claudeTools": [],
+  "dock": [],
+  "phone": [],
+  "uses": {
+    "core": "HyperCore --diskscan (reads) and --diskmove (moves), each its own short-lived process without admin rights"
+  },
+  "files": [
+    "logic.js",
+    "main.js",
+    "page.js",
+    "page.css",
+    "sample.js",
+    "demo.html",
+    "test.js",
+    "MODULE.md",
+    "module.json"
+  ]
+}

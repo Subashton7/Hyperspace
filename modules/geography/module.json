@@ -1,0 +1,42 @@
+{
+  "id": "geography",
+  "label": "GEOGRAPHY",
+  "version": "1.1.1",
+  "needsCore": ">=0.33.0",
+  "status": "built",
+  "description": "GEOGRAPHY: drop a pin where you think a place is and score by how many miles off you are. Countries, capitals, cities, landmarks, nature, flags, US states, history, sacred sites, lost cities and music birthplaces, mixed how you like. STUDY teaches the same places with memory tips and spaced reviews. TIME MAP slides from about 3400 BC to today with changing borders, old maps and an illustrated textbook. Works offline.",
+  "lite": true,
+  "tabs": [
+    {
+      "view": "geography",
+      "label": "GEOGRAPHY",
+      "title": "GEOGRAPHY: pin places on the map, study them with memory tips, and slide through history",
+      "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"><circle r=\"9.5\"/><ellipse rx=\"4\" ry=\"9.5\"/><path d=\"M-9.5,0 H9.5 M-8.2,-4.8 H8.2 M-8.2,4.8 H8.2\"/></g>"
+    }
+  ],
+  "css": [
+    "map.css",
+    "page.css",
+    "look.css"
+  ],
+  "js": [
+    "core.js",
+    "vendor.js",
+    "geo-math.js",
+    "map.js",
+    "srs.js",
+    "info.js",
+    "timemap.js",
+    "game.js",
+    "study.js",
+    "look.js",
+    "page.js"
+  ],
+  "settings": [],
+  "claudeTools": [],
+  "dock": [],
+  "phone": [],
+  "uses": {
+    "internet": "nothing: maps, pictures and texts ship with the module"
+  }
+}

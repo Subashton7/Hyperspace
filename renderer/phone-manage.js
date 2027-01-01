@@ -97,31 +97,31 @@
 
   function renameSheet(it) {
     S.sheet = { kind: 'rename', it };
-    sheet('✎ RENAME', `<div class="sub fx-wrap">${it.dir ? 'Folder' : 'File'} in ${esc(PF.rootName(it.root))}${it.rel.includes('/') ? ' / ' + esc(it.rel.split('/').slice(0, -1).join(' / ')) : ''}. Never over another file.</div>
+    sheet('RENAME', `<div class="sub fx-wrap">${it.dir ? 'Folder' : 'File'} in ${esc(PF.rootName(it.root))}${it.rel.includes('/') ? ' / ' + esc(it.rel.split('/').slice(0, -1).join(' / ')) : ''}. Never over another file.</div>
       <input class="pn-title fm-in" id="fm-name" maxlength="180" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(it.name)}">
-      <div class="fx-acts fm-go"><button class="hot" data-go="rename">✎ RENAME</button></div>`);
+      <div class="fx-acts fm-go"><button class="hot" data-go="rename">RENAME</button></div>`);
     const i = $('#fm-name'), dot = it.dir ? -1 : it.name.lastIndexOf('.');
     setTimeout(() => { i.focus(); try { i.setSelectionRange(0, dot > 0 ? dot : it.name.length); } catch {} }, 60);
   }
   function folderSheet() {
     const v = PF.view();
     S.sheet = { kind: 'folder', root: v.root, rel: v.rel };
-    sheet('▣ NEW FOLDER', `<div class="sub fx-wrap">In ${esc(PF.rootName(v.root))}${v.rel ? ' / ' + esc(v.rel.split('/').join(' / ')) : ''}.</div>
+    sheet('NEW FOLDER', `<div class="sub fx-wrap">In ${esc(PF.rootName(v.root))}${v.rel ? ' / ' + esc(v.rel.split('/').join(' / ')) : ''}.</div>
       <input class="pn-title fm-in" id="fm-name" maxlength="180" autocomplete="off" placeholder="folder name" value="">
-      <div class="fx-acts fm-go"><button class="hot" data-go="folder">▣ MAKE IT</button></div>`);
+      <div class="fx-acts fm-go"><button class="hot" data-go="folder">MAKE IT</button></div>`);
     setTimeout(() => $('#fm-name')?.focus(), 60);
   }
   function addSheet() {
     const v = PF.view();
     sheet('＋ ADD HERE', `<div class="sub fx-wrap">Into ${esc(PF.rootName(v.root))}${v.rel ? ' / ' + esc(v.rel.split('/').join(' / ')) : ''} on the laptop. Uploads never replace a file: a name already there gets (2).</div>
-      <div class="fx-acts fm-go"><button class="hot" data-go="upload">⇧ UPLOAD FILES</button><button data-go="newfolder">▣ NEW FOLDER</button></div>`);
+      <div class="fx-acts fm-go"><button class="hot" data-go="upload">UPLOAD FILES</button><button data-go="newfolder">NEW FOLDER</button></div>`);
   }
   // DELETE: straight away (it can be undone); many items or a folder: one tap more first
   async function del(items, btn, sure) {
     if (!items.length) return;
     if (!sure && (items.length >= 5 || items.some((x) => x.dir))) {
       S.sheet = { kind: 'delete', items };
-      return sheet('✕ DELETE', `<div class="sub fx-wrap">Delete ${esc(count(items).toLowerCase())}${items.length === 1 ? `: <b>${esc(items[0].name)}</b>` : ''}${items.some((x) => x.dir) ? ' (with everything inside)' : ''}?
+      return sheet('DELETE', `<div class="sub fx-wrap">Delete ${esc(count(items).toLowerCase())}${items.length === 1 ? `: <b>${esc(items[0].name)}</b>` : ''}${items.some((x) => x.dir) ? ' (with everything inside)' : ''}?
         They go to RECENTLY DELETED on the laptop for 30 days, then to its Recycle Bin. UNDO brings them straight back.</div>
         <div class="fx-acts fm-go"><button class="fm-danger hot" data-go="delete">✕ DELETE ${esc(count(items))}</button><button data-go="cancel">KEEP THEM</button></div>`);
     }
@@ -138,12 +138,12 @@
     const roots = PF.roots() || (await hs.call('filesRoots').then((r) => r.roots).catch(() => null)) || [];
     const ps = (rel || '').split('/').filter(Boolean);
     const crumbs = [`<button data-pr="">${esc(PF.rootName(root))}</button>`, ...ps.map((p, i) => `<button data-pr="${esc(ps.slice(0, i + 1).join('/'))}">${esc(p)}</button>`)].join(' / ');
-    sheet(mode === 'move' ? '⇢ MOVE TO…' : '⧉ COPY TO…', `<div class="seg fm-seg"><button data-mode="move" class="${mode === 'move' ? 'on' : ''}">MOVE</button><button data-mode="copy" class="${mode === 'copy' ? 'on' : ''}">COPY</button></div>
+    sheet(mode === 'move' ? 'MOVE TO…' : 'COPY TO…', `<div class="seg fm-seg"><button data-mode="move" class="${mode === 'move' ? 'on' : ''}">MOVE</button><button data-mode="copy" class="${mode === 'copy' ? 'on' : ''}">COPY</button></div>
       <div class="sub fx-wrap">${esc(count(items))}${items.length === 1 ? ` · ${esc(items[0].name)}` : ''}. Pick the folder, then tap ${mode === 'move' ? 'MOVE' : 'COPY'} HERE. A name already there gets (2).</div>
       <div class="td-chips">${roots.filter((r) => r.there !== false).map((r) => `<button class="td-chip${r.id === root ? ' on' : ''}" data-proot="${esc(r.id)}">${esc(r.name)}</button>`).join('')}</div>
       <div class="hint fx-crumb fm-crumb">${ps.length ? `<button data-pr="${esc(ps.slice(0, -1).join('/'))}">‹ UP</button> ` : ''}${crumbs}</div>
       <div id="fm-dirs"><div class="hint">opening…</div></div>
-      <div class="fx-acts fm-go"><button class="hot" data-go="here">${mode === 'move' ? '⇢ MOVE' : '⧉ COPY'} HERE</button><button data-go="mkdir">▣ NEW FOLDER HERE</button></div>
+      <div class="fx-acts fm-go"><button class="hot" data-go="here">${mode === 'move' ? 'MOVE' : 'COPY'} HERE</button><button data-go="mkdir">NEW FOLDER HERE</button></div>
       <div class="m-bar fm-mk hidden" id="fm-mk"><input id="fm-mkname" maxlength="180" autocomplete="off" placeholder="new folder name"><button class="td-chip" data-go="mkdo">MAKE</button></div>`);
     try {
       const r = await hs.call('filesList', root, rel || '', 'az');
@@ -291,11 +291,11 @@
     if (d && d.root === r.root && d.rel === r.rel && d.size === r.size && d.mtime === r.mtime && typeof d.text === 'string') { ta.value = d.text; note = 'Your unsaved changes from before are back. SAVE ON LAPTOP to keep them.'; }
     else if (d && d.root === r.root && d.rel === r.rel) writeDraft(null, r); // (the file changed since: that old draft doesn't fit any more)
     $('#fm-e-note').textContent = note;
-    $('#fm-e-st').textContent = '≡ EDIT';
+    $('#fm-e-st').textContent = 'EDIT';
     $('#fm-edit').classList.remove('hidden');
   }
   async function reopen() { if (ED.it) { const it = ED.it; $('#fm-edit').classList.add('hidden'); await edit(it); } }
-  $('#fm-text').addEventListener('input', () => { ED.op = null; $('#fm-undo').classList.add('hidden'); $('#fm-e-st').textContent = '≡ EDIT · NOT SAVED'; });
+  $('#fm-text').addEventListener('input', () => { ED.op = null; $('#fm-undo').classList.add('hidden'); $('#fm-e-st').textContent = 'EDIT · NOT SAVED'; });
   $('#fm-e-x').addEventListener('click', () => {
     const ta = $('#fm-text');
     // (closed with changes not saved: kept on this phone, back next time this file is opened unchanged)
@@ -309,7 +309,7 @@
     if (!UI.up()) { writeDraft({ ...ED.it, ...ED.was, text: ta.value }); return toast('LAPTOP NOT CONNECTED · KEPT ON THIS PHONE', true); }
     if (new Blob([ta.value]).size > 1024 * 1024) return toast('TOO BIG TO SAVE FROM THE PHONE (1 MB)', true);
     ED.op = ED.op || newOp(); // (the same text sent again after a lost answer: the laptop answers the same, no second copy)
-    b.disabled = true; $('#fm-e-st').textContent = '≡ SAVING…';
+    b.disabled = true; $('#fm-e-st').textContent = 'SAVING…';
     const c = new AbortController(), t = setTimeout(() => c.abort(), 30000);
     try {
       const q = new URLSearchParams({ root: ED.it.root, rel: ED.it.rel, size: String(ED.was.size), mtime: String(ED.was.mtime), op: ED.op });
@@ -319,18 +319,18 @@
       const d = j.data;
       writeDraft(null, ED.it);
       if (d.conflict) {
-        $('#fm-e-st').textContent = '≡ SAVED AS A COPY';
+        $('#fm-e-st').textContent = 'SAVED AS A COPY';
         $('#fm-e-note').textContent = `It had changed on the laptop since you opened it, so nothing was written over: your text is saved as "${d.name}" next to it.`;
         ED.it = { root: d.root, rel: d.rel, name: d.name }; ED.base = ta.value; ED.was = { size: -1, mtime: -1 };
         toast(`SAVED AS ${d.name}`);
         return reopen();
       }
       ED.was = { size: d.size, mtime: d.mtime }; ED.base = ta.value; ED.op = null;
-      $('#fm-e-st').textContent = '≡ SAVED';
+      $('#fm-e-st').textContent = 'SAVED';
       undoBar(`SAVED ${ED.it.name}`, d.batch);
     } catch (err) {
       writeDraft({ ...ED.it, ...ED.was, text: ta.value });
-      $('#fm-e-st').textContent = '≡ EDIT · NOT SAVED';
+      $('#fm-e-st').textContent = 'EDIT · NOT SAVED';
       toast(err.name === 'AbortError' || /fetch|network|load failed/i.test(err.message) ? 'LAPTOP NOT CONNECTED · KEPT ON THIS PHONE' : why(err), true);
     } finally { clearTimeout(t); b.disabled = false; }
   });

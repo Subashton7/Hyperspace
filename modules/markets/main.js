@@ -9,13 +9,18 @@ const fs = require('fs');
 const path = require('path');
 const { Notification, safeStorage } = require('electron');
 const { SYM } = require('./source-util');
-const SOURCES = { finnhub: require('./source-finnhub'), twelvedata: require('./source-twelvedata'), yahoo: require('./source-yahoo') };
+const B = require('./buys');
+const { createStore } = require('./buys-store');
+const REAL_SOURCES = { finnhub: require('./source-finnhub'), twelvedata: require('./source-twelvedata'), yahoo: require('./source-yahoo') };
 
 const DEFAULT = { watch: ['SPY', 'QQQ', 'DIA', 'AAPL', 'MSFT', 'NVDA', 'BTC-USD'], range: '1d', alerts: [] };
 const MAX_WATCH = 40, MAX_ALERTS = 40;
 
 exports.register = (ctx) => {
   const file = path.join(ctx.dataDir, 'markets.json');
+  // test runs of an unpackaged app may hand in made-up price sources; a packaged app never looks at this
+  const SOURCES = !ctx.app.isPackaged && ctx.testSources ? ctx.testSources : REAL_SOURCES;
+  const buys = createStore(ctx.dataDir); // MY BUYS: <userData>/markets-buys.json
   // the owner's build (private Market Compass add-on next to the app) keeps today's free feed; everyone else picks a key source
   // (dev test runs: HS_ADDONS_ONLY without "markets" = act like the public build)
   const only = !ctx.app.isPackaged && process.env.HS_ADDONS_ONLY ? process.env.HS_ADDONS_ONLY.split(',').map((x) => x.trim()) : null;
@@ -88,6 +93,41 @@ exports.register = (ctx) => {
   let lastCheck = 0;
   setInterval(() => { if (Date.now() - lastCheck >= (open() ? 60e3 : 600e3)) { lastCheck = Date.now(); checkAlerts().catch(() => {}); } }, 30e3);
 
+  // ---------- MY BUYS ----------
+  const MAX_LOTS = 2000;
+  const plain = (e) => { if (e && e.plain) throw e; throw new Error(String((e && e.message) || e).replace(/^.*Error: */, '')); };
+  const buyDeps = {
+    daily: async (s, from) => { const x = src(); if (!x.history || typeof x.daily !== 'function') { const e = new Error('no history'); e.code = 'nohistory'; throw e; } return x.daily(s, from, key()); },
+    quote: async (s) => { const d = await src().chart(s, '1d', key()); return { price: d.meta.price, time: d.meta.time, cur: d.meta.cur }; },
+  };
+  const today = () => B.todayOf(new Date());
+  const buyInfo = () => ({ lots: buys.list(), source: src().label, sourceId: src().id, history: !!src().history && typeof src().daily === 'function', needsKey: src().needsKey, hasKey: !src().needsKey || !!key(), today: today(), ...buys.status() });
+  const changed = () => ctx.broadcast('mk-buys-changed', {});
+  const findLot = (id) => { const l = buys.get(id); if (!l) throw new Error('That purchase was not found.'); return l; };
+  async function saveLot(lot) { await B.checkSales(lot, buyDeps); buys.put(lot); changed(); return lot; }
+  const buyApi = {
+    mkBuys: () => buyInfo(),
+    mkBuySet: async (input) => {
+      try {
+        input = input || {};
+        const old = input.id ? buys.get(String(input.id)) : null;
+        if (!old && buys.list().length >= MAX_LOTS) throw new Error('That is the most purchases (' + MAX_LOTS + ').');
+        const lot = B.cleanLot({ ...input, id: old ? old.id : undefined, sells: old ? old.sells : [] }, today()); // sales change only through mkBuySell
+        return await saveLot(lot);
+      } catch (e) { plain(e); }
+    },
+    mkBuyDel: (id) => { const ok = buys.del(String(id)); if (ok) changed(); return ok; },
+    mkBuySell: async (lotId, sell) => {
+      try {
+        const lot = findLot(String(lotId)), s = B.cleanSell({ ...(sell || {}), id: undefined }, lot.date, today());
+        if (lot.sells.length >= 200) throw new Error('That is the most sales for one purchase.');
+        lot.sells = lot.sells.concat(s); await saveLot(lot); return s;
+      } catch (e) { plain(e); }
+    },
+    mkBuySellDel: (lotId, sellId) => { try { const lot = findLot(String(lotId)), n = lot.sells.length; lot.sells = lot.sells.filter((x) => x.id !== sellId); if (lot.sells.length === n) return false; buys.put(lot); changed(); return true; } catch (e) { plain(e); } },
+    mkBuyReport: async (view) => { try { return await B.build(buys.list(), buyDeps, view, { today: today() }); } catch (e) { plain(e); } },
+  };
+
   const counts = () => ({ watching: st.alerts.filter((a) => a.status === 'watching').length, hit: st.alerts.filter((a) => a.status === 'hit').length });
   return {
     mkGet: () => {
@@ -137,5 +177,6 @@ exports.register = (ctx) => {
     mkAlertDel: (id) => { st.alerts = st.alerts.filter((a) => a.id !== id); save(); ctx.broadcast('mk-changed', {}); return true; },
     mkAlertRearm: (id) => { const a = st.alerts.find((x) => x.id === id); if (a) { a.status = 'watching'; delete a.hitPrice; delete a.hitAt; save(); } return !!a; },
     mkAlertCheck: () => checkAlerts().then(() => counts()),
+    ...buyApi,
   };
 };

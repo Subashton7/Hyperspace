@@ -1,0 +1,72 @@
+{
+  "id": "watch",
+  "label": "WATCH",
+  "version": "1.1.0",
+  "needsCore": ">=0.55.0",
+  "status": "built",
+  "description": "WATCH: links HYPERSPACE to a DIY watch on the same Wi-Fi. The watch finds the laptop by itself, you link it once (tap Yes on the watch), and from then on the page shows a live copy of the watch screen, its battery, Wi-Fi signal and software version, and can send it a message, buzz it, ring it, wake it and set its clock. The linked watch gets the laptop's numbers and a few buttons (play, next, volume, lock, find the laptop). Everything stays on your own network; nothing goes online.",
+  "lite": true,
+  "main": "main.js",
+  "apiPrefix": "watch",
+  "tabs": [
+    {
+      "view": "watch",
+      "label": "WATCH",
+      "after": "nexus",
+      "title": "WATCH: your DIY watch on the same Wi-Fi. A live copy of its screen, battery and signal, send it a message, buzz it, find it",
+      "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\" stroke-linejoin=\"round\"><circle r=\"6.2\"/><path d=\"M-3.8,-5 L-2.8,-10 H2.8 L3.8,-5 M-3.8,5 L-2.8,10 H2.8 L3.8,5\"/><path d=\"M0,-3.4 V0 L2.4,1.6\"/></g>"
+    }
+  ],
+  "css": [
+    "page.css"
+  ],
+  "js": [
+    "logic.js",
+    "page.js"
+  ],
+  "settings": [
+    "settings.js"
+  ],
+  "claudeTools": [],
+  "dock": [
+    {
+      "id": "watch",
+      "title": "WATCH (BATTERY + LINKED DOT)",
+      "js": "dock.js"
+    }
+  ],
+  "phone": [],
+  "uses": {
+    "network": "your own Wi-Fi only: UDP 47800 out and 47801 in to find the watch, one http port (8765, or the next free one up to 8775) the watch reads, and the watch's own http api",
+    "core": "ctx.shared.net (the phone link's trusted Wi-Fi list) and ctx.shared.coreCall (media, volume, lock, and the Wi-Fi handover by Bluetooth while its switch is on), ctx.shared.cable (the watch's packets on the USB cable, TEST MODE), ctx.shared.watchMouse and ctx.shared.watchFans (the watch as touchpad and fan switch, their rules in src/), ctx.shared.onChange (that a list changed, never what), all offered by src/main.js; ctx.shared.claudeAsks (what Claude waits for, and the way back) from the THREADS add-on, when it is there"
+  },
+  "files": [
+    "module.json",
+    "addon.json",
+    "logic.js",
+    "link.js",
+    "hsw.js",
+    "ask.js",
+    "cable.js",
+    "settings.js",
+    "pages.js",
+    "provision.js",
+    "sim-data.js",
+    "sim-hsw.js",
+    "test-hsw.js",
+    "test-cable.js",
+    "test-pages3.js",
+    "test-ask.js",
+    "test-start.js",
+    "test-cable-page.js",
+    "main.js",
+    "page.js",
+    "page.css",
+    "dock.js",
+    "sim-watch.js",
+    "test.js",
+    "MODULE.md",
+    "PARITY.md",
+    "docs/watch-tab.png"
+  ]
+}

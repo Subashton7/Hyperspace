@@ -1,7 +1,7 @@
 {
   "name": "hyperspace",
   "productName": "HYPERSPACE",
-  "version": "0.54.1",
+  "version": "0.55.0",
   "description": "HYPERSPACE: a Matrix-styled control deck for Windows: mic and camera kill switches, task manager, temperatures and fans, VJ visualizer, music crate, encrypted notes, phone remote.",
   "author": {
     "name": "HYPERSPACE"
@@ -59,6 +59,7 @@
     },
     "files": [
       "src/**",
+      "!src/redpill-test.js",
       "renderer/**",
       "personal/**",
       "modules/**",
@@ -67,6 +68,7 @@
       "!modules/plan.html",
       "!modules/plan-page.js",
       "!modules/**/test.js",
+      "!modules/**/test-*.js",
       "!modules/**/ui-test.js",
       "!modules/**/demo*.html",
       "!modules/**/demo-flag.js",
@@ -83,6 +85,7 @@
       "src/deepscan.ps1",
       "src/onenote.ps1",
       "src/content-worker.js",
+      "src/claude-bridge-mcp.js",
       "src/vendor/**"
     ],
     "win": {

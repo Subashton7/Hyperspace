@@ -1,12 +1,12 @@
 #!/bin/bash
 # Off-screen Linux test run inside WSL: sync, then run HYPERSPACE on a hidden Xvfb screen with throwaway data.
-# Usage (from Windows, Git Bash): MSYS_NO_PATHCONV=1 wsl -d Ubuntu -u root -- bash /mnt/c/dev/hyperspace-wt-linux/scripts/linux-run.sh [seconds] [VAR=value ...]
+# Usage (from Windows, Git Bash): MSYS_NO_PATHCONV=1 wsl -d Ubuntu -u root -- bash /mnt/c/dev/<this folder>/scripts/linux-run.sh [seconds] [VAR=value ...]
 #   SHOT=name        screenshot name (docs/linux-shots/<name>.png)
 #   DELAY=ms         when the screenshot is taken
 #   PRECONFIG=file   starting settings (config.json) for the throwaway profile
 #   PROBE=file       a shell script run against the live app after PROBE_AT seconds; its output is printed
 set -u
-SRC=/mnt/c/dev/hyperspace-wt-linux; DST=/root/hs
+SRC=${HS_SRC:-$(cd "$(dirname "$0")/.." && pwd)}; DST=${HS_DST:-/root/hs-$(basename "$SRC")}
 rsync -a --exclude node_modules --exclude .git --exclude core/bin --exclude core/obj --exclude core/dist --exclude installer --exclude release --exclude dist-linux "$SRC/" "$DST/"
 cd "$DST"
 # Pure Linux: no Windows programs through WSL interop, no Windows folders on PATH.

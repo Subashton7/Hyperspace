@@ -1,0 +1,64 @@
+{
+  "id": "jackin",
+  "label": "JACK IN",
+  "version": "1.0.0",
+  "needsCore": ">=0.55.0",
+  "status": "built",
+  "description": "JACK IN: turn a room full of phones into one shared live visual. Press START, a big QR code shows, guests on the same Wi-Fi scan it (no app, no account) and their phones paint light, throw shockwaves and charge DROPs on the big screen. They vote the next of ten Matrix / sacred-geometry WebGL scenes, and you can start six party games (tug of war, beat tap, last one standing, draw it, firewall, reflex). Off until you press START; only people on your own Wi-Fi who scan the code can join.",
+  "lite": false,
+  "main": "main.js",
+  "apiPrefix": "jackin",
+  "tabs": [
+    {
+      "view": "jackin",
+      "label": "JACK IN",
+      "title": "JACK IN: guests scan a QR code and their phones join a shared live visual and party games on this screen",
+      "icon": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\" stroke-linejoin=\"round\"><rect x=\"-4\" y=\"-10\" width=\"8\" height=\"13\" rx=\"1.4\"/><path d=\"M-1.4,0.4 H1.4\"/><path d=\"M-8.4,5.6 Q0,-1.4 8.4,5.6\"/><path d=\"M-10.6,8.6 Q0,-3.4 10.6,8.6\"/></g>"
+    }
+  ],
+  "css": [
+    "page.css"
+  ],
+  "js": [
+    "scenes.js",
+    "scenes2.js",
+    "stage.js",
+    "page2.js",
+    "page.js"
+  ],
+  "settings": [],
+  "claudeTools": [],
+  "dock": [],
+  "phone": [],
+  "uses": {
+    "network": "only while the room is open: one http + WebSocket port (47900, or the next free one) bound to the one chosen Wi-Fi/LAN address, nothing else. No firewall changes. Nothing goes online.",
+    "core": "nothing: no shared pairing keys, routes, handlers or cookies with the phone remote; no ctx.shared; the only Core call is ctx.broadcast to HYPERSPACE's own windows"
+  },
+  "files": [
+    "module.json",
+    "addon.json",
+    "protocol.js",
+    "ws.js",
+    "games.js",
+    "games2.js",
+    "scenes2.js",
+    "page2.js",
+    "phone2.js",
+    "test2.js",
+    "ui-test2.js",
+    "room.js",
+    "server.js",
+    "main.js",
+    "scenes.js",
+    "stage.js",
+    "page.js",
+    "page.css",
+    "phone.html",
+    "phone.js",
+    "phone.css",
+    "sim-phones.js",
+    "ui-test.js",
+    "test.js",
+    "MODULE.md"
+  ]
+}

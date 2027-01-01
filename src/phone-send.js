@@ -59,11 +59,12 @@ module.exports = ({ dir, onChange = () => {} }) => {
     return x ? { path: path.join(dir, x.id), name: x.name, size: x.size } : null;
   }
 
-  return {
+  const out = {
     add, remove, list, file,
+    names: () => [], // what this laptop is called on the network (main.js: remote.names)
     // what the phone may call (remote.api)
     api: {
-      sendList: () => ({ laptop: os.hostname(), items: tidy().filter((x) => !x.got).map(pub) }),
+      sendList: () => ({ laptop: os.hostname(), names: out.names(), items: tidy().filter((x) => !x.got).map(pub) }),
       sendGot: (id) => {
         const l = load(), x = l.find((y) => y.id === String(id));
         if (x && !x.got) { x.got = Date.now(); save(l); onChange(); }
@@ -71,4 +72,5 @@ module.exports = ({ dir, onChange = () => {} }) => {
       },
     },
   };
+  return out;
 };

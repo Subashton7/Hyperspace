@@ -6,10 +6,10 @@
   if (!root || hs.remote) return;
   root.innerHTML = `
     <div class="vjp-wrap">
-      <div><div class="kicker">MUSIC</div><h2 class="glitch" data-text="VJ PLAYER">VJ PLAYER</h2></div>
+      <div><div class="kicker">MUSIC</div><h2 class="glitch" data-text="VISUALS PLAYER">VISUALS PLAYER</h2></div>
       <div class="panel vjp-panel">
         <p class="vjp-lead">Clip grid, layers, effects and an output window for live visuals. Opens in its own window; your project saves itself.</p>
-        <button class="vjp-btn big" id="vjp-open">OPEN VJ PLAYER</button>
+        <button class="vjp-btn big" id="vjp-open">OPEN VISUALS PLAYER</button>
         <div class="vjp-state" id="vjp-state"></div>
       </div>
       <div class="panel vjp-panel" id="vjp-ff">
@@ -23,7 +23,7 @@
   async function refresh() {
     let s; try { s = await hs.call('vjplayerStatus'); } catch { return; }
     $id('vjp-state').textContent = s.open ? (s.output ? 'Open, output window on.' : 'Open.') : '';
-    $id('vjp-open').textContent = s.open ? 'SHOW VJ PLAYER' : 'OPEN VJ PLAYER';
+    $id('vjp-open').textContent = s.open ? 'SHOW VISUALS PLAYER' : 'OPEN VISUALS PLAYER';
     $id('vjp-ffs').textContent = s.installing ? 'installing…' : s.ffmpeg ? 'found' : 'not installed';
     $id('vjp-ffs').className = s.ffmpeg ? 'ok' : 'bad';
     $id('vjp-ffi').hidden = !!s.ffmpeg && !s.installing;
@@ -52,8 +52,8 @@
       const bar = document.querySelector('#vj-stage .vj-bar');
       if (!bar) { if (n < 40) setTimeout(() => addBar(n + 1), 250); return; }
       if (bar.querySelector('.vjp-barbtn')) return;
-      const b = document.createElement('button'); b.className = 'chip vjp-barbtn'; b.textContent = '▦ VJ PLAYER';
-      b.title = 'Open the VJ PLAYER (clip grid, layers, output window) in its own window';
+      const b = document.createElement('button'); b.className = 'chip vjp-barbtn'; b.textContent = '▦ PLAYER';
+      b.title = 'Open the VISUALS PLAYER (clip grid, layers, output window) in its own window';
       b.addEventListener('click', () => $id('vjp-open').click());
       bar.insertBefore(b, bar.firstChild);
     };

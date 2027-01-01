@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#000400" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: hsmedia: https://*.sndcdn.com; media-src 'self' hsmedia:; connect-src 'self' hsmedia:; frame-src http://127.0.0.1:8795 http://127.0.0.1:8796 http://127.0.0.1:8797 http://127.0.0.1:8805 http://127.0.0.1:8810" /><!-- frame-src: only the private MARKETS (8795), LIFE (8796) REEL EDITOR (8797), VIDEO BENCH (8805) and X-RAY (8810) addons' local servers (personal/) -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: hsmedia: https://*.sndcdn.com; media-src 'self' hsmedia:; connect-src 'self' hsmedia:; frame-src forge: http://127.0.0.1:8795 http://127.0.0.1:8796 http://127.0.0.1:8797 http://127.0.0.1:8805 http://127.0.0.1:8810 http://127.0.0.1:8811" /><!-- frame-src: only the private MARKETS (8795), LIFE (8796) REEL EDITOR (8797), VIDEO BENCH (8805) , X-RAY (8810) and TIMELINE (8811) addons' local servers (personal/) -->
   <title>HYPERSPACE</title>
   <link rel="stylesheet" href="../node_modules/@fontsource/share-tech-mono/index.css" />
   <link rel="stylesheet" href="../node_modules/@fontsource/orbitron/500.css" />
@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="modules.css" />
   <link rel="stylesheet" href="crate.css" />
 <link rel="stylesheet" href="notes.css" />
+<link rel="stylesheet" href="notes-cal.css" />
 <link rel="stylesheet" href="bujo.css" />
 <link rel="stylesheet" href="claude.css" />
 <link rel="stylesheet" href="claude-prompter.css" />
@@ -27,6 +28,9 @@
 <link rel="stylesheet" href="whatsnew.css" />
 <link rel="stylesheet" href="welcome.css" />
 <link rel="stylesheet" href="layout.css" />
+<link rel="stylesheet" href="menugroups.css" />
+<link rel="stylesheet" href="scrollfix.css" />
+<link rel="stylesheet" href="opsboard.css" />
 <link rel="stylesheet" href="pixelfx.css" />
 </head>
 <body data-fx="high" class="booting">
@@ -64,15 +68,15 @@
     </div>
     <div class="titlebar-mid">
       <span id="clock">--:--:--</span>
-      <span class="sep">◬</span>
+      <span class="sep">/</span>
       <span id="host">—</span>
     </div>
     <div class="titlebar-ctrl">
-      <button id="widgets-btn" class="chip" title="Add, move and remove widget cards on any page">⊞ WIDGETS</button>
-      <button id="link-btn" class="chip" title="Control HYPERSPACE from your phone">⌬ LINK</button>
+      <button id="widgets-btn" class="chip" title="Add, move and remove widget cards on any page">WIDGETS</button>
+      <button id="link-btn" class="chip" title="Control HYPERSPACE from your phone">LINK</button>
       <button id="fx-btn" class="chip" title="Background effects: HIGH (everything) → LOW (rain only) → OFF">FX: HIGH</button>
       <button id="lite-btn" class="chip" title="Looks level">LOOKS: AUTO</button>
-      <button id="find-btn" class="chip" title="Find any page or feature (Ctrl+F)">⌕ FIND</button>
+      <button id="find-btn" class="chip" title="Find any page or feature (Ctrl+F)">FIND</button>
       <button class="wbtn" data-win="min" title="Minimize">—</button>
       <button class="wbtn" data-win="max" title="Maximize">▢</button>
       <button class="wbtn close" data-win="close" title="Close">✕</button>
@@ -90,11 +94,11 @@
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><path d="M0,-10 C6,-4 7,2 0,10 C-7,2 -6,-4 0,-10Z"/><path d="M0,-3 C3,0 3,4 0,7 C-3,4 -3,0 0,-3Z"/><circle r="10.5" stroke-dasharray="2 3"/></g></svg>
       <span>HARDWARE</span>
     </button>
-    <button class="nav hidden" data-view="vj" title="VJ now lives in CRATE > VJ (visuals that dance to your music)">
+    <button class="nav hidden" data-view="vj" title="VISUALS now live in MUSIC > VISUALS (visuals that dance to your music)">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.1"><circle r="4"/><circle cx="4" r="4"/><circle cx="-4" r="4"/><circle cx="2" cy="3.46" r="4"/><circle cx="-2" cy="3.46" r="4"/><circle cx="2" cy="-3.46" r="4"/><circle cx="-2" cy="-3.46" r="4"/><circle r="10"/></g></svg>
-      <span>VJ</span>
+      <span>VISUALS</span>
     </button>
-    <button class="nav" data-view="crate" title="MUSIC: library, player/DJ and VJ in one place">
+    <button class="nav" data-view="crate" title="MUSIC: library, player/DJ and VISUALS in one place">
       <svg viewBox="-12 -12 24 24"><g fill="none" stroke="currentColor" stroke-width="1.2"><circle r="10"/><circle r="6.2"/><circle r="2.2"/><path d="M0,-10 A10,10 0 0 1 10,0" stroke-width="2.2"/><path d="M-6.2,0 A6.2,6.2 0 0 1 0,-6.2" stroke-width="1.8"/></g></svg>
       <span>MUSIC</span>
     </button>
@@ -475,13 +479,13 @@
         <div class="cr-sectiles" id="cr-secseg" role="tablist">
           <button class="cr-stile" data-sec="lib" data-s="lib" title="Alt+1"><i>♫</i><b>LIBRARY</b><span>your tracks and playlists</span></button>
           <button class="cr-stile" data-sec="dj" data-s="dj" id="cr-djtile" title="Open the DJ PERFORMANCE decks (Alt+2): 2-4 decks, mixer and KEYBOARD CONTROL"><i>◉◉</i><b>DJ PERFORMANCE</b><span>decks · mixer · keyboard control</span><em class="cr-new">NEW</em></button>
-          <button class="cr-stile" data-sec="vj" data-s="vj" title="Alt+3"><i>✺</i><b>VJ</b><span>visuals that dance to your music</span></button>
+          <button class="cr-stile" data-sec="vj" data-s="vj" title="Alt+3"><i>✺</i><b>VISUALS</b><span>dance to your music</span></button>
           <button class="cr-stile" data-sec="deck" data-s="deck" title="Alt+4"><i>◈</i><b>DECK</b><span>volume, now playing, speakers, screens</span></button>
           <button class="cr-stile" data-sec="photo" data-s="photo" title="Alt+5: box a part of a picture, auto-correct it, add effects"><i>❂</i><b>PHOTO FX</b><span>box it · auto look · effects</span></button>
         </div>
-        <button class="chip cr-fillbtn hidden" id="cr-fill" title="Give the VJ most of the screen, with a small music player in a corner (Esc to come back)">▣ VJ FULL</button>
+        <button class="chip cr-fillbtn hidden" id="cr-fill" title="Give the visuals most of the screen, with a small music player in a corner (Esc to come back)">▣ VISUALS FULL</button>
       </div>
-      <div class="cr-coach hidden" id="cr-coach"><span><b>NEW:</b> five sections live here. <b class="c1">LIBRARY</b> is your tracks, <b class="c2">DJ PERFORMANCE</b> adds decks, mixing and keyboard control, <b class="c3">VJ</b> makes visuals dance to the music, <b>DECK</b> is volume, speakers and screens, <b>PHOTO FX</b> puts a box round part of a picture and gives it an auto look plus effects. Switch with the big tiles or Alt+1 to 5.</span><button class="chip mini" id="cr-coach-x">GOT IT</button></div>
+      <div class="cr-coach hidden" id="cr-coach"><span><b>NEW:</b> five sections live here. <b class="c1">LIBRARY</b> is your tracks, <b class="c2">DJ PERFORMANCE</b> adds decks, mixing and keyboard control, <b class="c3">VISUALS</b> makes pictures dance to the music, <b>DECK</b> is volume, speakers and screens, <b>PHOTO FX</b> puts a box round part of a picture and gives it an auto look plus effects. Switch with the big tiles or Alt+1 to 5.</span><button class="chip mini" id="cr-coach-x">GOT IT</button></div>
       <div class="crate">
         <aside class="panel cr-side">
           <div class="panel-head"><span class="glyph">◎</span> CRATE <span class="hint" id="cr-src">loading…</span><button class="chip mini right cr-addbtn" id="cr-add" title="Add music: a folder, a free SoundCloud track, or rescan">＋ ADD MUSIC</button><button class="chip mini" id="cr-refresh" title="Re-read the rekordbox library">⟳</button><button class="chip mini" id="cr-settings" title="CRATE settings: SoundCloud lookups, transitions, keys">⚙</button></div>
@@ -535,10 +539,10 @@
             </div>
             <button class="chip vj-blank" id="vj-blank" title="Reset to a blank black screen: every layer and effect off. Pick any theme to start again">◇ BLANK</button>
             <button class="chip vj-fs" id="vj-fs"title="Output fullscreen (F)">⛶ FULLSCREEN</button>
-            <button class="chip vj-fill" id="vj-fill" title="Give the VJ most of the screen, with a small music player in a corner (Esc to come back)">▣ VJ FULL</button>
+            <button class="chip vj-fill" id="vj-fill" title="Give the visuals most of the screen, with a small music player in a corner (Esc to come back)">▣ VISUALS FULL</button>
           </div>
           <div class="panel vj-ctrl">
-            <div class="panel-head"><span class="glyph">◉</span> VJ CONTROL</div>
+            <div class="panel-head"><span class="glyph">◉</span> VISUALS CONTROL</div>
             <div class="vj-controls" id="vj-controls"></div>
           </div>
         </div>
@@ -570,7 +574,7 @@
     <div class="cr-mini hidden" id="cr-mini" data-corner="br">
       <div class="cm-grip" id="cm-grip" title="Hold and drag to a corner">
         <span>♫ NOW PLAYING</span><span class="cm-bk" id="cm-bpm"></span>
-        <button class="chip mini" id="cm-lib" title="Back to the library">♫ LIBRARY</button><button class="chip mini" id="cm-exit" title="Leave VJ FULL (Esc)">✕</button>
+        <button class="chip mini" id="cm-lib" title="Back to the library">♫ LIBRARY</button><button class="chip mini" id="cm-exit" title="Leave VISUALS FULL (Esc)">✕</button>
       </div>
       <div class="cm-body">
         <div class="cm-art" id="cm-art"></div>
@@ -788,6 +792,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="remote.js"></script>
+  <script src="phone-screen-link.js"></script>
   <script src="intro.js"></script>
   <script src="accent.js"></script>
   <script src="fx.js"></script>
@@ -795,6 +800,7 @@
   <script src="app.js"></script>
   <script src="opsinfo.js"></script>
   <script src="afterburner.js"></script>
+  <script src="deepscan-data.js"></script>
   <script src="deepscan.js"></script>
   <script src="thermal.js"></script>
   <script src="vj-themes.js"></script>
@@ -819,17 +825,24 @@
 <script src="claude-settings.js"></script>
 <script src="claude-prompter.js"></script>
 <script src="notes-budget.js"></script>
+<script src="cal-ops.js"></script>
+<script src="notes-cal.js"></script>
 <script src="notes.js"></script>
 <script src="todo.js"></script>
   <script src="hardware.js"></script>
 <script src="addons.js"></script>
 <script src="sidebar.js"></script>
+<script src="opsboard-pack.js"></script>
+<script src="opsboard-mini.js"></script>
+<script src="opsboard-display.js"></script>
+<script src="opsboard.js"></script>
 <script src="navfx.js"></script>
 <script src="backup.js"></script>
 <script src="phone-buttons-card.js"></script>
 <script src="whatsnew.js"></script>
 <script src="find.js"></script>
   <script src="tabs.js"></script>
+  <script src="menugroups.js"></script>
 <script src="usage.js"></script>
 <script src="layout.js"></script>
 <script src="route-map.js"></script>

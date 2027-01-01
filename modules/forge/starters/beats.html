@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BEAT PAD</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:1100px;margin:0 auto;padding:16px 12px 84px}
+  body:not(.ready){visibility:hidden}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:18px;letter-spacing:.3em;margin:0;text-align:center;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  h2{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin:0 0 10px;font-weight:normal}
+  .sub{color:var(--dim,#2a9d5a);font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px;text-align:center}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:8px;padding:12px;margin-bottom:12px;min-width:0}
+  input,select,textarea{min-height:44px;max-width:100%;min-width:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 10px;font:inherit}
+  input[type=range]{padding:0;background:transparent;border:0;accent-color:var(--accent,#00ff6e)}
+  ::placeholder{color:var(--dim,#2a9d5a)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 14px;font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.on,button.go{background:var(--accent,#00ff6e);color:var(--bg,#000400);border-color:var(--accent,#00ff6e)}
+  button.x{color:var(--dim,#2a9d5a);padding:0;border-color:transparent;font-size:16px}
+  button.x:hover{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  button:disabled{opacity:.4;cursor:default}
+  :focus-visible{outline:2px solid var(--accent,#00ff6e);outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1 1 140px}
+  .lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .empty{color:var(--dim,#2a9d5a);text-align:center;padding:18px 8px;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 20px);background:var(--bg,#000400);border:1px solid var(--warn,#ffc400);border-radius:8px;padding:6px 6px 6px 14px;z-index:50;box-shadow:0 6px 24px #000}
+  .toast button{color:var(--warn,#ffc400);border-color:var(--warn,#ffc400)}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* BEAT PAD */
+.meter{display:flex;gap:3px;align-items:flex-end;justify-content:center;height:30px;margin-bottom:10px}
+  .meter i{width:6px;height:100%;background:var(--accent,#00ff6e);border-radius:2px;transform-origin:bottom;transform:scaleY(.08);opacity:.85;transition:transform .22s ease-out}
+  .meter i.hit{transition:none}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+  .bar .play{min-width:110px;font-size:14px}
+  .ctl{display:flex;align-items:center;gap:8px}
+  .ctl input{width:120px}
+  .ctl b{min-width:34px;font-weight:normal;color:var(--accent,#00ff6e)}
+  .track{display:grid;grid-template-columns:96px 1fr;gap:8px;align-items:center;margin-bottom:8px}
+  .name{padding:0 6px;text-align:left;overflow:hidden;white-space:nowrap}
+  .name.muted{color:var(--dim,#2a9d5a);text-decoration:line-through}
+  .steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px}
+  .step{min-width:0;min-height:40px;padding:0;border-radius:4px}
+  .step.q{background:var(--panel,rgba(0,22,9,.62));border-color:var(--dim,#2a9d5a)}
+  .step[aria-pressed=true]{background:var(--c);border-color:var(--c);box-shadow:0 0 8px var(--c)}
+  .step.now{outline:2px solid var(--fg,#9dffb8);outline-offset:0;filter:brightness(1.7)}
+  .pads{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+  .pad{min-height:84px;border:2px solid var(--c);color:var(--c);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;min-width:0;padding:4px;user-select:none}
+  .pad small{color:var(--dim,#2a9d5a)}
+  .pad.hit{background:var(--c);color:var(--bg,#000400);box-shadow:0 0 22px var(--c)}
+  .pad.hit small{color:var(--bg,#000400)}
+  @media (max-width:760px){
+    .track{grid-template-columns:1fr;gap:4px;margin-bottom:14px}
+    .name{min-height:30px}
+    .step{min-height:34px}
+    .steps{grid-template-columns:repeat(8,minmax(0,1fr))}
+    .pads{grid-template-columns:repeat(3,minmax(0,1fr))}
+  }
+</style>
+</head>
+<body>
+<h1>BEAT PAD</h1>
+<div class="sub">HYPERSPACE // forge</div>
+
+<div class="meter" id="meter" aria-hidden="true"></div>
+<div class="panel bar">
+  <button type="button" id="play" class="go play">PLAY</button>
+  <label class="ctl"><span class="lbl">Tempo</span><input type="range" id="bpm" min="60" max="200"><b id="bpmv"></b></label>
+  <label class="ctl"><span class="lbl">Swing</span><input type="range" id="swing" min="0" max="60"><b id="swingv"></b></label>
+  <label class="ctl"><span class="lbl">Filter</span><input type="range" id="filter" min="0" max="100"><b id="filterv"></b></label>
+</div>
+<div class="bar" style="margin-bottom:12px">
+  <span class="lbl">Pattern</span>
+  <span class="row" id="pats"></span>
+  <button type="button" id="rec" aria-pressed="false">REC PADS</button>
+  <button type="button" id="demo">LOAD A BEAT</button>
+  <button type="button" id="clear">CLEAR</button>
+</div>
+<div class="panel"><div id="grid"></div><div class="empty" id="hint">This pattern is empty. Tap squares to place hits, or press LOAD A BEAT.</div></div>
+<div class="pads" id="pads"></div>
+<div class="sub" style="margin-top:10px">Keys: space play/stop · 1 to 6 pads · arrows move on the grid</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // user text only ever goes in through textContent
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, cls, fn, label) => { const b = h("button", cls, text); b.type = "button"; if (label) b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; };
+  const num = (v, lo, hi, def) => { const n = Number(v); return v === "" || v == null || !isFinite(n) ? def : Math.min(hi, Math.max(lo, n)); };
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const clock = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = String(s % 60).padStart(2, "0"); return m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + ":" + r : String(m).padStart(2, "0") + ":" + r; };
+
+  // saving: nothing is written until the saved copy has been read
+  let ready = false, snapshot = () => null;
+  const save = () => { if (ready) forge.save(snapshot()); };
+  async function boot(apply) {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    apply(d && typeof d === "object" && d.v === 1 ? d : null);
+    ready = true; document.body.classList.add("ready");
+  }
+
+  // undo for anything that throws something away
+  const undos = [];
+  let toastTimer = 0;
+  function toastOff() { clearTimeout(toastTimer); const t = $("toast"); if (t) t.remove(); }
+  function undo() { const u = undos.pop(); toastOff(); if (u) { u(); save(); } }
+  function undoable(message, restore) {
+    undos.push(restore); if (undos.length > 20) undos.shift();
+    toastOff();
+    const t = h("div", "toast"); t.id = "toast"; t.setAttribute("role", "status");
+    t.append(h("span", "", message), btn("UNDO", "", undo));
+    document.body.appendChild(t);
+    toastTimer = setTimeout(toastOff, 9000);
+  }
+  let byMouse = false;
+  addEventListener("pointerdown", () => { byMouse = true; }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) byMouse = false; }, true);
+  const ownButton = (e) => !byMouse && e.target.tagName === "BUTTON";
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range";
+  // sound is made here, and only starts after a press
+  let AC = null;
+  function audio() { try { if (!AC) AC = new AudioContext(); if (AC.state === "suspended") AC.resume(); } catch (e) { AC = null; } return AC; }
+  function beep(freq, dur = 0.12, type = "sine", vol = 0.2, when = 0) {
+    const a = AC; if (!a) return;
+    const t = when || a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+
+const NAMES = ["KICK", "SNARE", "CLAP", "HAT", "OPEN", "ZAP"];
+  const COLS = ["#00ff6e", "#00e5ff", "#ff4fd8", "#ffc400", "#c8ff3d", "#a97bff"];
+  const blank = () => NAMES.map(() => "0".repeat(16));
+  const DEMO = ["1000000010100000", "0000100000001000", "0000000000001001", "1010101010101010", "0000001000000010", "0000000000000100"];
+  let pats = [blank(), blank(), blank(), blank()], cur = 0, bpm = 140, swing = 0, filter = 100, mute = [0, 0, 0, 0, 0, 0];
+  let playing = false, rec = false, step = 0, nextT = 0, timer = 0, out = null, lp = null, noise = null, lastStep = 0;
+  snapshot = () => ({ v: 1, pats, cur, bpm, swing, filter, mute });
+
+  const meter = $("meter");
+  const rest = (i) => "scaleY(" + (0.1 + 0.22 * Math.abs(Math.sin(i * 0.7))).toFixed(2) + ")";
+  for (let i = 0; i < 24; i++) { const b = h("i"); b.style.transform = rest(i); meter.appendChild(b); }
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function bounce(t) {
+    if (calm) return;
+    const bars = meter.children, centre = 2 + t * 4;
+    for (let i = 0; i < bars.length; i++) {
+      const v = Math.max(0.08, 1 - Math.abs(i - centre) / 5) * (0.7 + Math.random() * 0.3);
+      const b = bars[i]; b.classList.add("hit"); b.style.transform = "scaleY(" + v + ")"; b.style.background = COLS[t];
+    }
+    setTimeout(() => { [...bars].forEach((b, i) => { b.classList.remove("hit"); b.style.transform = rest(i); }); }, 70);
+  }
+
+  // ---- drum synth ----
+  function rig() {
+    const a = audio(); if (!a) return null;
+    if (!out) {
+      out = a.createGain(); out.gain.value = 0.7; lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 7;
+      out.connect(lp).connect(a.destination); setFilter();
+      noise = a.createBuffer(1, a.sampleRate, a.sampleRate);
+      const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return a;
+  }
+  function setFilter() { if (lp) lp.frequency.value = 120 * Math.pow(150, filter / 100); }
+  function osc(type, f0, f1, t, dur, vol) {
+    const o = AC.createOscillator(), g = AC.createGain(); o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(out); o.start(t); o.stop(t + dur);
+  }
+  function hiss(hp, t, dur, vol) {
+    const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+    s.buffer = noise; f.type = "highpass"; f.frequency.value = hp;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.4); s.stop(t + dur);
+  }
+  function voice(i, t) {
+    if (i === 0) osc("sine", 150, 42, t, 0.32, 1);
+    else if (i === 1) { hiss(1200, t, 0.18, 0.55); osc("triangle", 220, 140, t, 0.11, 0.5); }
+    else if (i === 2) for (let k = 0; k < 3; k++) hiss(900, t + k * 0.012, k === 2 ? 0.16 : 0.03, 0.45);
+    else if (i === 3) hiss(7500, t, 0.045, 0.35);
+    else if (i === 4) hiss(6500, t, 0.26, 0.28);
+    else osc("sawtooth", 880, 55, t, 0.22, 0.28);
+  }
+
+  // ---- grid and pads ----
+  const cells = [];
+  NAMES.forEach((n, t) => {
+    const row = h("div", "track"); row.style.setProperty("--c", COLS[t]);
+    const nameB = btn(n, "name", () => { mute[t] = mute[t] ? 0 : 1; draw(); save(); }, "Mute " + n); nameB.id = "m" + t;
+    const steps = h("div", "steps"); cells[t] = [];
+    for (let s = 0; s < 16; s++) {
+      const c = btn("", "step" + (s % 4 === 0 ? " q" : ""), () => toggle(t, s), n + " step " + (s + 1));
+      c.id = "s" + t + "_" + s; c.tabIndex = t === 0 && s === 0 ? 0 : -1; cells[t][s] = c; steps.appendChild(c);
+      c.addEventListener("keydown", (e) => {
+        const d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key]; if (!d) return;
+        e.preventDefault(); const nt = (t + d[0] + 6) % 6, ns = (s + d[1] + 16) % 16;
+        c.tabIndex = -1; cells[nt][ns].tabIndex = 0; cells[nt][ns].focus();
+      });
+    }
+    row.append(nameB, steps); $("grid").appendChild(row);
+    const pad = h("button", "pad"); pad.type = "button"; pad.id = "pad" + t; pad.style.setProperty("--c", COLS[t]);
+    pad.append(h("span", "", n), h("small", "", String(t + 1)));
+    pad.addEventListener("pointerdown", (e) => { e.preventDefault(); pad.focus(); hitPad(t); });
+    pad.addEventListener("click", (e) => { if (e.detail === 0) hitPad(t); });
+    $("pads").appendChild(pad);
+  });
+  function setStep(t, s, on) { const p = pats[cur]; p[t] = p[t].slice(0, s) + (on ? "1" : "0") + p[t].slice(s + 1); }
+  function toggle(t, s) {
+    const on = pats[cur][t][s] !== "1"; setStep(t, s, on);
+    if (on && !playing && rig()) voice(t, AC.currentTime);
+    draw(); save();
+  }
+  function flash(t) { const p = $("pad" + t); p.classList.add("hit"); setTimeout(() => p.classList.remove("hit"), 110); bounce(t); }
+  function hitPad(t) {
+    if (rig()) voice(t, AC.currentTime);
+    flash(t);
+    if (rec && playing) { setStep(t, lastStep, true); draw(); save(); }
+  }
+
+  // ---- transport: notes are booked slightly ahead on the audio clock ----
+  function tick() {
+    while (nextT < AC.currentTime + 0.12) {
+      const s = step, late = s % 2 ? (swing / 100) * (15 / bpm) : 0, at = nextT + late;
+      for (let t = 0; t < 6; t++) if (pats[cur][t][s] === "1" && !mute[t]) voice(t, at);
+      setTimeout(() => playhead(s), Math.max(0, (at - AC.currentTime) * 1000));
+      nextT += 15 / bpm; step = (step + 1) % 16;
+    }
+  }
+  function playhead(s) {
+    if (!playing) return;
+    lastStep = s;
+    for (let t = 0; t < 6; t++) {
+      for (let i = 0; i < 16; i++) cells[t][i].classList.toggle("now", i === s);
+      if (pats[cur][t][s] === "1" && !mute[t]) flash(t);
+    }
+  }
+  function setPlaying(on) {
+    if (on && !rig()) return;
+    playing = on; clearInterval(timer);
+    if (on) { step = 0; nextT = AC.currentTime + 0.05; timer = setInterval(tick, 25); tick(); }
+    else for (const row of cells) for (const c of row) c.classList.remove("now");
+    draw();
+  }
+
+  function draw() {
+    const p = pats[cur];
+    for (let t = 0; t < 6; t++) {
+      $("m" + t).classList.toggle("muted", !!mute[t]); $("m" + t).setAttribute("aria-pressed", !!mute[t]);
+      for (let s = 0; s < 16; s++) cells[t][s].setAttribute("aria-pressed", p[t][s] === "1");
+    }
+    $("pats").replaceChildren(...["A", "B", "C", "D"].map((n, i) => {
+      const b = btn(n + (pats[i].some((r) => r.includes("1")) ? " •" : ""), i === cur ? "on" : "", () => { cur = i; draw(); save(); }, "Pattern " + n);
+      b.id = "pat" + i; return b;
+    }));
+    $("hint").hidden = p.some((r) => r.includes("1"));
+    $("play").textContent = playing ? "STOP" : "PLAY";
+    $("rec").className = rec ? "on" : ""; $("rec").setAttribute("aria-pressed", rec);
+    $("bpm").value = bpm; $("bpmv").textContent = bpm; $("swing").value = swing; $("swingv").textContent = swing + "%";
+    $("filter").value = filter; $("filterv").textContent = filter >= 100 ? "OPEN" : filter + "%";
+  }
+  $("play").addEventListener("click", () => setPlaying(!playing));
+  $("rec").addEventListener("click", () => { rec = !rec; draw(); });
+  $("bpm").addEventListener("input", () => { bpm = num($("bpm").value, 60, 200, 140); draw(); save(); });
+  $("swing").addEventListener("input", () => { swing = num($("swing").value, 0, 60, 0); draw(); save(); });
+  $("filter").addEventListener("input", () => { filter = num($("filter").value, 0, 100, 100); setFilter(); draw(); save(); });
+  function replacePattern(next, message) {
+    const at = cur, old = pats[at].slice(), had = old.some((r) => r.includes("1"));
+    pats[at] = next; draw(); save();
+    if (had) undoable(message, () => { pats[at] = old; draw(); });
+  }
+  $("clear").addEventListener("click", () => replacePattern(blank(), "Pattern cleared."));
+  $("demo").addEventListener("click", () => replacePattern(DEMO.slice(), "Pattern replaced."));
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.key === "z") { e.preventDefault(); undo(); return; }
+    if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === " " && !ownButton(e)) { e.preventDefault(); if (!e.repeat) setPlaying(!playing); }
+    else if (e.key >= "1" && e.key <= "6" && !e.repeat) hitPad(+e.key - 1);
+  });
+  document.addEventListener("keyup", (e) => { if (e.key === " " && !typing(e) && !ownButton(e)) e.preventDefault(); });
+
+  boot((d) => {
+    if (d) {
+      pats = pats.map((_, i) => NAMES.map((__, t) => { const r = d.pats && d.pats[i] && d.pats[i][t]; return /^[01]{16}$/.test(r) ? r : "0".repeat(16); }));
+      cur = num(d.cur, 0, 3, 0) | 0; bpm = num(d.bpm, 60, 200, 140); swing = num(d.swing, 0, 60, 0); filter = num(d.filter, 0, 100, 100);
+      mute = NAMES.map((_, t) => (d.mute && d.mute[t] ? 1 : 0));
+    }
+    draw();
+  });
+})();
+</script>
+</body>
+</html>

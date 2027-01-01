@@ -57,7 +57,7 @@
     <div class="pf-main">
       <div class="pf-bar">
         <button class="chip" id="pf-open" title="Pick a picture from your computer (or drop one on the stage, or Ctrl+V a copied one)">▣ LOAD</button>
-        <button class="chip" id="pf-frame" title="Grab the picture the VJ is showing right now">✺ VJ FRAME</button>
+        <button class="chip" id="pf-frame" title="Grab the picture VISUALS is showing right now">✺ VISUALS FRAME</button>
         <button class="chip" id="pf-sample" title="A made-up test picture">SAMPLE</button>
         <button class="chip" id="pf-magic" title="Tighten the box round the main subject (double-click inside the box does the same)">✦ MAGIC FIT</button>
         <button class="chip" id="pf-nobox" title="Remove the box: effects go over the whole picture">▢ NO BOX</button>
@@ -65,7 +65,7 @@
         <span class="sp"></span>
         <button class="chip" id="pf-anim" title="Effects pulse and scroll (30 fps, stops when you leave this section)">▶ ANIMATE</button>
         <button class="chip" id="pf-save" title="Save the picture as a PNG">⇩ SAVE PNG</button>
-        <button class="chip" id="pf-send" title="Use the result as a picture layer in the VJ">✺ SEND TO VJ</button>
+        <button class="chip" id="pf-send" title="Use the result as a picture layer in VISUALS">✺ SEND TO VISUALS</button>
         <input type="file" id="pf-file" accept="image/*" hidden />
       </div>
       <div class="pf-stage" id="pf-stage">
@@ -77,7 +77,7 @@
         <li><b>Drag a box</b> round the part you care about. The AUTO LOOK fixes its light and colour on release.</li>
         <li><b>Double-click</b> inside the box (or press MAGIC FIT) and it snaps to the main subject.</li>
         <li>Pick a <b>LOOK</b> on the right, then tweak the sliders. <b>Hold C</b> to peek at the original.</li>
-        <li>SAVE PNG keeps it; SEND TO VJ makes it a picture layer in the visualizer.</li></ul>
+        <li>SAVE PNG keeps it; SEND TO VISUALS makes it a picture layer in the visualizer.</li></ul>
         <button class="chip mini" id="pf-tipsx">GOT IT</button></div>
     </div>
     <aside class="pf-side">
@@ -533,8 +533,8 @@ void main(){
   document.addEventListener('keyup', (e) => { if ((e.key === 'c' || e.key === 'C') && P.cmp) holdOn(false); });
   $('#pf-frame').addEventListener('click', () => {
     const c = document.getElementById('vj-canvas');
-    if (!c || !c.width || !c.height) { say('THE VJ HAS NO PICTURE YET: OPEN VJ ONCE', true); return; }
-    try { loadSource(c, 'VJ frame'); } catch { say('COULD NOT GRAB THE VJ FRAME', true); }
+    if (!c || !c.width || !c.height) { say('VISUALS HAS NO PICTURE YET: OPEN VISUALS ONCE', true); return; }
+    try { loadSource(c, 'VJ frame'); } catch { say('COULD NOT GRAB THE VISUALS FRAME', true); }
   });
 
   // ---------------- output ----------------
@@ -549,14 +549,14 @@ void main(){
   });
   $('#pf-send').addEventListener('click', () => {
     if (!P.src) { say('LOAD A PICTURE FIRST', true); return; }
-    if (typeof window.HS_VJ_USE_PHOTO !== 'function') { say('THE VJ IS NOT READY', true); return; }
+    if (typeof window.HS_VJ_USE_PHOTO !== 'function') { say('VISUALS IS NOT READY', true); return; }
     const was = P.cmp; P.cmp = false; render(P.anim ? performance.now() / 1000 : 1.7, true); P.cmp = was;
     const out = window.HS_PHOTOFX_OUT || document.createElement('canvas'), k = Math.min(1, 1280 / Math.max(P.W, P.H));
     out.width = Math.round(P.W * k); out.height = Math.round(P.H * k); out.getContext('2d').drawImage(cv, 0, 0, out.width, out.height);
     out.naturalWidth = out.width; out.naturalHeight = out.height; window.HS_PHOTOFX_OUT = out;
     const th = document.createElement('canvas'); th.width = 96; th.height = Math.max(8, Math.round(96 * out.height / out.width)); th.getContext('2d').drawImage(out, 0, 0, th.width, th.height);
     window.HS_PHOTOFX_THUMB = th.toDataURL('image/jpeg', 0.7);
-    window.HS_VJ_USE_PHOTO(); redraw(); say('SENT TO VJ: SEE PICTURES IN THE VJ CONTROLS');
+    window.HS_VJ_USE_PHOTO(); redraw(); say('SENT TO VISUALS: SEE PICTURES IN THE VISUALS CONTROLS');
   });
 
   // ---------------- tips ----------------

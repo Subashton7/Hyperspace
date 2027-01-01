@@ -15,7 +15,8 @@
 
   const extra = ((window.hsInto || {}).markets || []); // [{ view, label, el }] from add-ons
   const tabs = [...extra.map((x) => ({ key: x.view, label: x.label, el: x.el, extra: true })),
-    { key: 'watch', label: 'WATCHLIST' }, { key: 'chart', label: 'CHART' }, { key: 'alerts', label: 'ALERTS' }];
+    { key: 'watch', label: 'WATCHLIST' }, { key: 'chart', label: 'CHART' }, { key: 'alerts', label: 'ALERTS' },
+    ...(window.hsMarketsTabs || []).map((t) => ({ key: t.key, label: t.label, own: t }))]; // own = built by another file of this module (MY BUYS: buys-ui.js)
   root.innerHTML = `
     <div class="mkm-strip">${tabs.map((t) => `<button data-k="${esc(t.key)}">${esc(t.label)}</button>`).join('')}<span class="mkm-msg"></span></div>
     <div class="mkm-pane" data-p="watch" hidden>
@@ -46,6 +47,10 @@
     </div>`;
   const q = (s) => root.querySelector(s);
   const say = (t, bad) => { const m = q('.mkm-msg'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); };
+  for (const t of tabs) if (t.own) { // MY BUYS and friends: a pane each, drawn by their own file
+    const el = document.createElement('div'); el.className = 'mkm-pane mkm-own'; el.dataset.p = t.key; el.hidden = true; root.appendChild(el);
+    t.own.build(el, { say, visible: () => root.classList.contains('active'), esc });
+  }
   for (const t of tabs) if (t.extra) { t.el.classList.add('mkm-pane', 'mkm-extra'); t.el.dataset.p = t.key; t.el.hidden = true; root.appendChild(t.el); }
 
   let st = null, quotes = [], chartSym = lsGet('hs-mkm-sym') || 'SPY', chartRange = lsGet('hs-mkm-crange') || '1y', chartData = null;
@@ -60,6 +65,7 @@
     root.querySelectorAll(':scope > .mkm-pane').forEach((p) => { p.hidden = p.dataset.p !== k; });
     for (const t of tabs) if (t.extra && (t.key === k || t.key === was)) dispatchEvent(new CustomEvent('hs-into', { detail: { host: 'markets', view: t.key, shown: t.key === k && visible() } }));
     say('');
+    for (const t of tabs) if (t.own) { if (t.key === k) t.own.onShow && t.own.onShow(); else if (t.key === was) t.own.onHide && t.own.onHide(); }
     if (k === 'watch') refresh(); else if (k === 'chart') loadChart(); else if (k === 'alerts') drawAlerts();
   }
   root.querySelector('.mkm-strip').addEventListener('click', (e) => { const b = e.target.closest('button[data-k]'); if (b) show(b.dataset.k); });
@@ -244,6 +250,7 @@
   HS.onView((v) => {
     const on = v === 'markets';
     for (const t of tabs) if (t.extra && t.key === cur) dispatchEvent(new CustomEvent('hs-into', { detail: { host: 'markets', view: t.key, shown: on } }));
+    for (const t of tabs) if (t.own && t.key === cur && !on) t.own.onHide && t.own.onHide();
     if (on) show(cur);
   });
   if (visible()) show(cur);

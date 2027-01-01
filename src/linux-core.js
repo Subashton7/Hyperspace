@@ -282,7 +282,7 @@ async function privacyGet() {
   } catch {}
   return {
     mic: { allow: mute.muted === null ? true : !mute.muted, apps: micApps, mute },
-    cam: { allow: camModuleLoaded(), apps: camUsers(), devices: cams() },
+    cam: { allow: camModuleLoaded() || cams().length > 0, apps: camUsers(), devices: cams() },
   };
 }
 async function privacySet(kind, allow) {

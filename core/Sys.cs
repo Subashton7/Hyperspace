@@ -106,22 +106,56 @@ static class SysProcs
     static int _size = 1 << 20;
     static readonly object L = new();
 
+    /// The process list, fresh, into _buf (callers hold L).
+    static void Fill()
+    {
+        if (IntPtr.Size != 8) throw new PlatformNotSupportedException("64-bit Windows only");
+        while (true)
+        {
+            if (_buf == IntPtr.Zero) _buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(_size);
+            int st = NtQuerySystemInformation(5, _buf, _size, out int need);
+            if (st == 0) break;
+            if (st != unchecked((int)0xC0000004)) throw new Exception($"process list unavailable (0x{st:X8})");
+            // the list grew: make room with some spare (processes start all the time)
+            System.Runtime.InteropServices.Marshal.FreeHGlobal(_buf);
+            _buf = IntPtr.Zero;
+            _size = Math.Max(_size * 2, need + (64 << 10));
+        }
+    }
+
+    /// Every process with its parent, for "which thread started this" (MEMORY module): [pid, parent pid, name, start time,
+    /// processor time in ms, promised bytes]. The start time is a string: a JavaScript number can't hold it exactly, and
+    /// pid + start time is what tells a program apart from a later one with the same number.
+    public static List<object[]> Tree()
+    {
+        var list = new List<object[]>();
+        lock (L)
+        {
+            Fill();
+            long off = 0;
+            while (true)
+            {
+                var p = _buf + (int)off;
+                long R(int at) => System.Runtime.InteropServices.Marshal.ReadInt64(p, at);
+                int len = System.Runtime.InteropServices.Marshal.ReadInt16(p, 56) & 0xFFFF;
+                var str = System.Runtime.InteropServices.Marshal.ReadIntPtr(p, 64);
+                int pid = (int)R(80);
+                if (pid != 0)
+                    list.Add(new object[] { pid, (int)R(88), str == IntPtr.Zero ? "System" : System.Runtime.InteropServices.Marshal.PtrToStringUni(str, len / 2),
+                        R(32).ToString(), (R(40) + R(48)) / 10000, R(200) }); // 200 = PrivatePageCount
+                int next = System.Runtime.InteropServices.Marshal.ReadInt32(p, 0);
+                if (next == 0) break;
+                off += next;
+            }
+        }
+        return list;
+    }
+
     public static void Walk(Each each, bool keepExt = false)
     {
         lock (L)
         {
-            if (IntPtr.Size != 8) throw new PlatformNotSupportedException("64-bit Windows only");
-            while (true)
-            {
-                if (_buf == IntPtr.Zero) _buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(_size);
-                int st = NtQuerySystemInformation(5, _buf, _size, out int need);
-                if (st == 0) break;
-                if (st != unchecked((int)0xC0000004)) throw new Exception($"process list unavailable (0x{st:X8})");
-                // the list grew: make room with some spare (processes start all the time)
-                System.Runtime.InteropServices.Marshal.FreeHGlobal(_buf);
-                _buf = IntPtr.Zero;
-                _size = Math.Max(_size * 2, need + (64 << 10));
-            }
+            Fill();
             long off = 0;
             while (true)
             {

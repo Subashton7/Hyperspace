@@ -64,7 +64,7 @@
     const flow = p.charging ? 'in' : p.dischargeW ? 'out' : '';
     const watts = p.charging ? p.chargeW : p.dischargeW;
     const bar = (pct, c = '') => `<div class="hw-bar"><i class="${c}" style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>`;
-    $('#hw-status').innerHTML = `<span class="hw-pill ${p.plugged ? 'on' : 'off'}">${p.plugged ? '⚡ CHARGER IN' : '▭ ON BATTERY'}</span>${p.critical ? '<span class="hw-pill bad">CRITICAL</span>' : ''}`;
+    $('#hw-status').innerHTML = `<span class="hw-pill ${p.plugged ? 'on' : 'off'}">${p.plugged ? 'CHARGER IN' : 'ON BATTERY'}</span>${p.critical ? '<span class="hw-pill bad">CRITICAL</span>' : ''}`;
     $('#hw-cards').innerHTML = `
       <div class="hw-card"><span>VOLTAGE</span><b>${num(p.volts, 2)}<small> V</small></b><em>battery pack</em></div>
       <div class="hw-card ${flow}"><span>CURRENT</span><b>${p.amps > 0 ? '+' : ''}${num(p.amps, 2)}<small> A</small></b><em>${p.charging ? 'into the battery' : p.dischargeW ? 'out of the battery' : 'resting'}</em></div>

@@ -8,6 +8,7 @@
 //   vault.json            the vault key, locked twice (password, recovery key) + the settings to re-derive them
 //   notes/<id>.hsn        one note per file, encrypted (file names are random: titles never show)
 //   blobs/<id>.hsb        pictures and PDFs inside notes, encrypted
+//   lists/<...>.hsl       copies of the calendar and the to-do lists, encrypted (src/lists-backup.js)
 //   history/<id>/<t>.hsn  earlier versions of a note (last 20), in case something gets overwritten
 //
 // Copies: the laptop folder is the main one. Every few minutes, and whenever the SSD is plugged in, changed
@@ -79,6 +80,8 @@ class NotesVault extends EventEmitter {
     this.nkey = null; // notes key
     this.lockedJournal = 0;
     this.notes = new Map(); // id → note (decrypted, only while unlocked)
+    this.beforeCopy = null; // main.js: puts the calendar and to-do copies into the folder before each copy run
+    this.runs = new Map(); // mirror → the copy run going on and the one after it (syncOne)
     this.sync = {}; // mirror → { ok, at, copied, pulled, error }
     this.lastUse = Date.now();
     this.timer = setInterval(() => {
@@ -264,6 +267,9 @@ class NotesVault extends EventEmitter {
     const raw = open(from, await fsp.readFile(f), bid);
     await atomicWrite(f, seal(to, raw, bid));
   }
+  // for what belongs with the everyday notes but isn't a page (src/lists-backup.js)
+  sealEveryday(buf, aad) { if (!this.nkey) throw new Error('NOTES is locked'); return seal(this.nkey, buf, aad); }
+  openEveryday(buf, aad) { if (!this.nkey) throw new Error('NOTES is locked'); return open(this.nkey, buf, aad); }
   // tries the notes key, then the journal key
   openAny(buf, aad) {
     if (this.nkey) { try { return { data: open(this.nkey, buf, aad), journal: false }; } catch {} }
@@ -278,6 +284,20 @@ class NotesVault extends EventEmitter {
     await this.writeMeta(meta);
     this.syncAll().catch(() => {});
     return true;
+  }
+  // A new recovery key (the old one was lost, or never seen: until 0.60.0 the set-up screen hid it at once). Asks for the
+  // password every time, even while the journal is open, so nobody at an unlocked laptop can make themselves a key.
+  // Only the recovery lock in vault.json changes: the password and every page stay as they are.
+  async newRecoveryKey(password) {
+    const meta = this.readMeta();
+    let key;
+    try { key = await this.unwrap(meta.pw, String(password || '')); } catch { throw new Error('wrong password'); }
+    const recovery = newRecovery();
+    const rec = await this.wrap(key, cleanRecovery(recovery), RECOVERY_KDF);
+    if (!(await this.unwrap(rec, cleanRecovery(recovery))).equals(key)) throw new Error('the new key did not check out, nothing was changed');
+    await this.writeMeta({ ...this.readMeta(), rec }); // read again: something else may have saved vault.json during the slow steps
+    this.syncAll().catch(() => {});
+    return { recovery };
   }
   // Pages imported from OneNote that an older version locked only because their NOTEBOOK was called Journal go back to
   // everyday notes (never one the user locked on purpose with the MOVE box: those carry jm).
@@ -470,10 +490,22 @@ class NotesVault extends EventEmitter {
 
   // ---------------- copies on the SSD / home server ----------------
   // Newest file wins in both directions; the loser of a clash is kept in history. Copying never needs the key.
-  async syncOne(m) {
+  // One run at a time per copy: two at once (the timer and COPY NOW) tripped over each other's half-written files and
+  // the copy showed as FAILED. A run asked for while one is going starts right after it; more than one shares that one.
+  syncOne(m) {
+    const q = this.runs.get(m) || { now: null, next: null };
+    this.runs.set(m, q);
+    if (q.next) return q.next;
+    const start = () => { q.next = null; const r = this.copyRun(m).finally(() => { if (q.now === r) q.now = null; }); q.now = r; return r; };
+    if (!q.now) return start();
+    q.next = q.now.then(start, start);
+    return q.next;
+  }
+  async copyRun(m) {
     const st = this.sync[m] = { ...(this.sync[m] || {}), running: true };
     if (!(await this.reachableAsync(m))) { Object.assign(st, { running: false, ok: false, error: 'not plugged in / not reachable' }); return st; }
     let copied = 0, pulled = 0;
+    await this.copyLists();
     try {
       await fsp.mkdir(m, { recursive: true });
       const walk = async (rel) => {
@@ -513,7 +545,9 @@ class NotesVault extends EventEmitter {
     await fsp.utimes(tmp, t, t);
     await fsp.rename(tmp, to);
   }
-  async syncAll() { for (const m of this.mirrors) await this.syncOne(m); this.dirty = false; return this.syncState(); }
+  // (a problem here never stops the notes from being copied)
+  async copyLists() { if (this.beforeCopy) { try { await this.beforeCopy(); } catch (e) { console.error('calendar / to-do copy:', e.message); } } }
+  async syncAll() { await this.copyLists(); for (const m of this.mirrors) await this.syncOne(m); this.dirty = false; return this.syncState(); }
   syncState() {
     return this.mirrors.map((m) => {
       if (!this.here.has(m)) { this.here.set(m, false); this.reachableAsync(m).catch(() => {}); } // first look: ask in the background

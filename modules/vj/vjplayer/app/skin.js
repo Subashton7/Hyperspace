@@ -76,7 +76,7 @@
     if (!on) { brand.innerHTML = brandOrig; return; }
     brand.innerHTML = '';
     const img = document.createElement('img'); img.className = 'sk-logo'; img.alt = 'SUBASHTON'; img.src = smallLogo || LOGO;
-    const t = document.createElement('div'); t.className = 'sk-title'; t.innerHTML = 'VJ<span style="margin-left:.4em">PLAYER</span>';
+    const t = document.createElement('div'); t.className = 'sk-title'; t.innerHTML = 'VISUALS<span style="margin-left:.4em">PLAYER</span>';
     brand.append(img, t);
   }
   let smallLogo = '';
@@ -87,7 +87,7 @@
     if (mode !== 'off') { const im = document.querySelector('.brand img.sk-logo'); if (im && smallLogo) im.src = smallLogo; }
   };
   li.src = LOGO;
-  document.title = 'VJ PLAYER · SUBASHTON';
+  document.title = 'VISUALS PLAYER · SUBASHTON';
 
   // ---- Skin: Full / Calm / Off
   const chip = document.createElement('button'); chip.id = 'skinChip'; chip.className = 'chip on';

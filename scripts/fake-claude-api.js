@@ -19,6 +19,18 @@ class FakeStream {
     const id = 'msg_' + Math.random().toString(36).slice(2, 8);
     this.emit('streamEvent', { type: 'message_start', message: { id } });
     const usage = { input_tokens: 1000, cache_read_input_tokens: 500, cache_creation_input_tokens: 0, output_tokens: 200 };
+    // FORGE (modules/forge): the "You build tiny single-page web apps" prompt -> answers with a small page; "<current_tab>" = a change request.
+    if (/build tiny single-page web apps/.test(String(this.params.system || ''))) {
+      if (process.env.FAKE_CLAUDE_LOG) { try { require('fs').appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify({ tools: (this.params.tools || []).map((t) => t.name || t.type), betas: this.params.betas || null }) + '\n'); } catch {} }
+      const cur = /<current_tab>\n([\s\S]*?)\n<\/current_tab>/.exec(lastText), ins = (/<instruction>\n([\s\S]*?)\n<\/instruction>/.exec(lastText) || /<request>\n([\s\S]*?)\n<\/request>/.exec(lastText) || [0, ''])[1];
+      let page;
+      if (/nopage/.test(ins)) page = 'I would love to help, but here is only talk.';
+      else if (cur) page = '```html\n' + cur[1].replace('</body>', `<p id="changed">CHANGED: ${ins.replace(/[<>&]/g, '')}</p></body>`) + '\n```\nDone.';
+      else page = '```html\n<!doctype html><html><head><title>Plants</title>' + (/outside/.test(ins) ? '<link rel="stylesheet" href="https://fonts.example.invalid/x.css"><script src="https://evil.example.invalid/x.js"></script>' : '') + '<style>body{padding:12px}</style></head><body><h1>PLANTS</h1><div id="n">0</div><button id="b">+1</button><script>let n=0;forge.load().then(v=>{n=(v&&v.n)||0;n0()});function n0(){document.getElementById("n").textContent=n}document.getElementById("b").onclick=()=>{n++;n0();forge.save({n})}</script></body></html>\n```\nMade it.';
+      this.emit('streamEvent', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+      for (const p of page.match(/[\s\S]{1,40}/g)) { if (this.aborted) throw Object.assign(new Error('Request was aborted.'), { name: 'APIUserAbortError' }); this.emit('streamEvent', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: p } }); await wait(12); }
+      return { id, model: this.params.model, role: 'assistant', content: [{ type: 'text', text: page }], stop_reason: 'end_turn', usage };
+    }
     // HYPERSPACE tools the page offers: "todo ..." -> todo_add, "notes ..." -> notes_search, "accent ..." -> app_set, "status" -> app_status
     const has = (n) => (this.params.tools || []).some((t) => t.name === n);
     // "agent <tool_name> {json input}" -> calls exactly that HYPERSPACE tool (dev check HS_CLAUDEAGENT)

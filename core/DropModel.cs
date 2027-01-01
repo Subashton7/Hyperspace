@@ -20,8 +20,9 @@ public static class DropModel
     // starting weights, set by hand from reading dubstep / bass tracks bar by bar (--drops-eval --verbose)
     static readonly double[] W0 = { -0.5, 3.0, 1.5, 1.2, 0.8, 0.5, 0.15, -0.4, -1.2, 1.0, 0.3, 0.0, -0.3, -1.4, -1.0 };
 
-    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HYPERSPACE");
-    static readonly string ModelFile = Path.Combine(Dir, "drop-model.json"), FixFile = Path.Combine(Dir, "drop-corrections.json");
+    internal static string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HYPERSPACE");
+    static string ModelFile => Path.Combine(Dir, "drop-model.json");
+    static string FixFile => Path.Combine(Dir, "drop-corrections.json");
     static readonly object L = new();
     static double[] _w;
     static int _version;

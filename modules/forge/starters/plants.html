@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PLANT TRACKER</title>
+<style>
+  /* HYPERSPACE look: every colour comes from the host's CSS variables (fallback after the comma). */
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:760px;margin:0 auto;padding:16px 14px 40px}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:17px;letter-spacing:.32em;margin:0;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  .sub{color:var(--dim,#2a9d5a);font-size:11px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 16px}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:6px;padding:12px;margin-bottom:12px}
+  label{display:block;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin-bottom:4px}
+  input{width:100%;min-height:44px;background:transparent;color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:4px;padding:6px 10px;font:inherit}
+  input:focus,button:focus-visible{outline:none;border-color:var(--accent,#00ff6e);box-shadow:0 0 8px var(--accent,#00ff6e)}
+  button{min-height:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:4px;padding:6px 14px;font:inherit;font-size:12px;letter-spacing:.16em;text-transform:uppercase;cursor:pointer}
+  button:hover{border-color:var(--accent,#00ff6e);box-shadow:0 0 8px var(--edge,rgba(0,255,110,.28))}
+  button.armed{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+  .row>div{flex:1 1 120px}
+  .row>div.grow{flex:3 1 200px}
+  .row>div.small{flex:0 0 76px}
+  .plant{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-left:4px solid var(--accent,#00ff6e)}
+  .plant.soon{border-left-color:var(--warn,#ffc400)}
+  .plant.over{border-left-color:var(--bad,#ff2d55)}
+  .emoji{font-size:30px;width:44px;text-align:center}
+  .info{flex:1 1 160px;min-width:0}
+  .name{font-size:16px;color:var(--accent,#00ff6e);overflow-wrap:anywhere}
+  .status{font-size:12px;margin-top:2px}
+  .soon .status{color:var(--warn,#ffc400)} .over .status{color:var(--bad,#ff2d55)}
+  .meta{font-size:11px;color:var(--dim,#2a9d5a);margin-top:2px}
+  .note{width:100%;min-height:36px;font-size:12px;margin-top:6px}
+  .btns{display:flex;gap:6px}
+  .water{background:var(--accent,#00ff6e);color:var(--bg,#000400);font-weight:bold}
+  .empty{text-align:center;color:var(--dim,#2a9d5a);padding:30px 10px;line-height:1.7}
+  .foot{margin-top:18px;text-align:right}
+</style>
+</head>
+<body>
+<h1>PLANT TRACKER</h1>
+<div class="sub">HYPERSPACE // forge // never forget to water</div>
+
+<div class="panel">
+  <div class="row">
+    <div class="small"><label for="emo">Emoji</label><input id="emo" maxlength="4" placeholder="🌿"></div>
+    <div class="grow"><label for="nm">Plant name</label><input id="nm" maxlength="40" placeholder="e.g. Monstera"></div>
+    <div class="small"><label for="ev">Every N days</label><input id="ev" type="number" min="1" max="365" value="7"></div>
+    <div><button id="add" style="width:100%">+ ADD PLANT</button></div>
+  </div>
+</div>
+
+<div id="list"></div>
+<div class="foot"><button id="reset">RESET ALL</button></div>
+
+<script>
+(function () {
+  "use strict";
+  // ---- tiny helpers --------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  // "Day number" for today (local date). Whole days make the maths simple.
+  function today() { const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
+
+  // ---- state ---------------------------------------------------------------
+  let plants = [];       // {id, name, emoji, every, last (day number), note}
+  let nextId = 1;
+  const armed = {};      // id -> timer, for two-click delete
+
+  function samples() {
+    const t = today();
+    return [
+      { id: 1, name: "Monstera", emoji: "🪴", every: 7, last: t - 5, note: "Bright, indirect light" },
+      { id: 2, name: "Cactus", emoji: "🌵", every: 14, last: t - 3, note: "Barely any water" },
+      { id: 3, name: "Basil", emoji: "🌿", every: 2, last: t - 4, note: "Loves the window" }
+    ];
+  }
+  function clean(raw) {            // validate whatever was saved; never throw
+    const out = [];
+    if (!Array.isArray(raw)) return out;
+    raw.slice(0, 100).forEach((p, i) => {
+      if (!p || typeof p !== "object") return;
+      const every = Math.min(365, Math.max(1, Math.floor(Number(p.every)) || 7));
+      const last = Number.isFinite(Number(p.last)) ? Math.floor(Number(p.last)) : today();
+      out.push({ id: i + 1, name: String(p.name || "Plant").slice(0, 40), emoji: String(p.emoji || "🌱").slice(0, 4), every, last, note: String(p.note || "").slice(0, 120) });
+    });
+    return out;
+  }
+  function save() { try { forge.save({ v: 1, plants }); } catch (e) { /* host not ready: ignore */ } }
+
+  // ---- render --------------------------------------------------------------
+  function daysLeft(p) { return p.last + p.every - today(); }   // negative = overdue
+  function render() {
+    const list = $("list"); list.textContent = "";
+    if (!plants.length) {
+      const e = el("div", "panel empty"); e.textContent = "No plants yet. Type a name above and press ENTER to add your first one 🌱";
+      list.appendChild(e); return;
+    }
+    const sorted = plants.slice().sort((a, b) => daysLeft(a) - daysLeft(b));   // most urgent first
+    sorted.forEach((p) => {
+      const left = daysLeft(p);
+      const card = el("div", "panel plant" + (left < 0 ? " over" : left <= 1 ? " soon" : ""));
+      card.appendChild(el("div", "emoji", p.emoji));
+      const info = el("div", "info");
+      info.appendChild(el("div", "name", p.name));
+      const msg = left < 0 ? "OVERDUE by " + (-left) + (left === -1 ? " day" : " days")
+                : left === 0 ? "WATER TODAY"
+                : "Water in " + left + (left === 1 ? " day" : " days");
+      info.appendChild(el("div", "status", msg));
+      const since = today() - p.last;
+      info.appendChild(el("div", "meta", "every " + p.every + "d · last watered " + (since === 0 ? "today" : since + "d ago")));
+      card.appendChild(info);
+      const btns = el("div", "btns");
+      const w = el("button", "water", "💧 WATER NOW");
+      w.addEventListener("click", () => { p.last = today(); save(); render(); });
+      const d = el("button", armed[p.id] ? "armed" : "", armed[p.id] ? "SURE?" : "DELETE");
+      d.addEventListener("click", () => {
+        if (armed[p.id]) { clearTimeout(armed[p.id]); delete armed[p.id]; plants = plants.filter((x) => x.id !== p.id); save(); }
+        else armed[p.id] = setTimeout(() => { delete armed[p.id]; render(); }, 2500);
+        render();
+      });
+      btns.append(w, d);
+      card.appendChild(btns);
+      const n = el("input", "note"); n.placeholder = "Notes (light, soil, fertiliser...)"; n.value = p.note; n.maxLength = 120;
+      n.addEventListener("input", () => { p.note = n.value; save(); });
+      card.appendChild(n);
+      list.appendChild(card);
+    });
+  }
+
+  // ---- adding --------------------------------------------------------------
+  function add() {
+    const name = $("nm").value.trim();
+    if (!name) { $("nm").focus(); return; }
+    const every = Math.min(365, Math.max(1, Math.floor(Number($("ev").value)) || 7));
+    plants.push({ id: nextId++, name, emoji: $("emo").value.trim() || "🌱", every, last: today(), note: "" });
+    $("nm").value = ""; $("emo").value = ""; $("nm").focus();
+    save(); render();
+  }
+  $("add").addEventListener("click", add);
+  ["nm", "ev", "emo"].forEach((id) => $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") add(); }));
+
+  let resetTimer = 0;
+  $("reset").addEventListener("click", () => {
+    const b = $("reset");
+    if (resetTimer) { clearTimeout(resetTimer); resetTimer = 0; plants = samples(); nextId = 4; save(); render(); b.textContent = "RESET ALL"; b.className = ""; return; }
+    b.textContent = "SURE? BACK TO SAMPLES"; b.className = "armed";
+    resetTimer = setTimeout(() => { resetTimer = 0; b.textContent = "RESET ALL"; b.className = ""; }, 3000);
+  });
+
+  // ---- start ---------------------------------------------------------------
+  async function start() {
+    let data = null;
+    try { data = await forge.load(); } catch (e) { data = null; }
+    plants = (data && data.v === 1) ? clean(data.plants) : samples();
+    if (!(data && data.v === 1)) plants = clean(plants);
+    nextId = plants.length + 1;
+    render();
+  }
+  start();
+  // Refresh at midnight-ish / when the tab becomes visible again so the day counts stay right.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+})();
+</script>
+</body>
+</html>

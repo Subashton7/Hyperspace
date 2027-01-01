@@ -11,7 +11,7 @@ const DRY = process.argv.includes('--dry-run'); // check only: write nothing
 const SRC = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || 'C:/dev/vj-player');
 const DST = path.join(__dirname, 'app');
 const BGDST = path.join(__dirname, 'bg');
-const BGFILES = ['convert.js', 'npmain.js', 'dxvlive.js', 'recmain.js'];
+const BGFILES = ['convert.js', 'npmain.js', 'dxvlive.js', 'recmain.js', 'vizanalyze.js', 'vizmain.js'];
 // Files where HYPERSPACE carries a patch the standalone VJ Player does not have ("ONE ffmpeg", 2026-11-24).
 // If the source file lacks the marker text, the HYPERSPACE copy is KEPT, a loud warning is printed and the script
 // exits 2 at the end. Fix: port the patch into the VJ Player, then sync again. Also listed in ../MODULE.md.
@@ -21,7 +21,7 @@ const FILES = [
   'app.js', 'audio.js', 'launchpad.js', 'sprites.js', 'sources.js', 'folders.js', 'fx.js', 'generators.js', 'midilearn.js',
   'link.js', 'camera.js', 'crop.js', 'transport.js', 'nowplaying.js', 'skin.js', 'fpworker.js', 'milkworker.js', 'fireworks.js', 'live.js', 'mpcpads.js',
   'goop.js', 'cutout.js', 'segcam.js', 'patterns.js', 'picmodes.js', 'setfollow.js',
-  'looks.js', 'motion.js', 'finder.js', 'record.js', 'tilegroups.js',
+  'looks.js', 'motion.js', 'finder.js', 'record.js', 'tilegroups.js', 'vizlabel.js', 'visualizer.js',
   'node_modules/butterchurn/lib/butterchurn.min.js',
   'node_modules/butterchurn-presets/lib/butterchurnPresets.min.js',
   'node_modules/milkdrop-preset-converter/dist/milkdrop-preset-converter.min.js',

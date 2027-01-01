@@ -10,9 +10,11 @@ static class FanCal
         var outFile = i + 1 < args.Length ? args[i + 1] : Path.Combine(Path.GetTempPath(), "hs-fancal.txt");
         var lines = new List<string>();
         void W(string s) { lines.Add(s); File.WriteAllLines(outFile, lines); }
-        Regulator.ClaimFans(); // the background regulator stands by while we measure
+        Program.CheckElevated();
         var acer = new Acer();
         if (!acer.Ok) { W("ERROR acer: " + acer.Error); return 1; }
+        // the background regulator stands by while we measure; HYPERSPACE itself must be closed
+        for (int k = 0; !FanOwner.Step(); k++) { if (FanOwner.OtherCore || k > 500) { W("ERROR HYPERSPACE has the fans: close it first"); return 1; } Thread.Sleep(100); }
         (int? c, int? g) Rpm()
         {
             int cs = 0, gs = 0, n = 0;
@@ -40,8 +42,7 @@ static class FanCal
         catch (Exception e) { W("ERROR " + e.Message); }
         finally
         {
-            acer.SetFanBehavior(Acer.FanAuto, Acer.FanAuto);
-            W("restored: auto");
+            W(FanSafe.ToFirmware(acer, W) ? "restored: auto" : "ERROR not restored: restart the laptop");
         }
         return 0;
     }

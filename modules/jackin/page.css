@@ -1,0 +1,77 @@
+/* JACK IN module page. Everything is scoped under #view-jackin. Uses the app's own colours, fonts and .panel boxes. */
+#view-jackin .jk { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; min-height: 0; }
+/* the stage and, under it, everybody who is in the room (so no black gap under the stage) */
+#view-jackin .jk-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+#view-jackin .jk-col > .jk-guests { flex: 0 1 auto; max-height: 34%; min-height: 92px; overflow: auto; }
+#view-jackin .jk-col .jk-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 10px; align-content: start; }
+#view-jackin .jk-col .jk-note { grid-column: 1 / -1; }
+
+#view-jackin .jk-stage { position: relative; flex: 1 1 0; width: 100%; min-height: 240px; background: #000; border: 1px solid var(--panel-edge); overflow: hidden; box-shadow: 0 0 24px rgba(0, 255, 110, .15); }
+#view-jackin .jk-gl, #view-jackin .jk-hud { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+#view-jackin .jk-hud { pointer-events: none; }
+#view-jackin .jk-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; overflow: auto; }
+#view-jackin .jk-body { padding: 9px 11px 10px; display: flex; flex-direction: column; gap: 8px; }
+#view-jackin .jk-row { display: flex; gap: 6px; flex-wrap: wrap; }
+#view-jackin .jk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+#view-jackin .jk-b, #view-jackin .jk-bar button { font: 11px var(--mono); letter-spacing: 1.5px; padding: 7px 9px; color: var(--g-hot); border: 1px solid var(--panel-edge); border-radius: 2px; background: rgba(0, 20, 8, .5); transition: border-color .15s, box-shadow .15s, color .15s; }
+#view-jackin .jk-b:hover:not(:disabled), #view-jackin .jk-bar button:hover:not(:disabled) { border-color: var(--g); box-shadow: var(--glow); color: #fff; }
+#view-jackin .jk-b:disabled, #view-jackin .jk-bar button:disabled { opacity: .35; cursor: default; }
+#view-jackin .jk-b.on { border-color: var(--g); color: #001a0b; background: var(--g); }
+#view-jackin .jk-main { flex: 1; font-weight: 600; font-size: 13px; color: #001a0b; background: var(--g); border-color: var(--g); }
+#view-jackin .jk-main:hover:not(:disabled) { color: #001a0b; background: var(--g-hot); }
+#view-jackin .jk-stop { background: var(--red) !important; border-color: var(--red) !important; color: #fff !important; }
+#view-jackin .jk-adapter { font: 11px var(--mono); color: var(--g-hot); background: rgba(0, 20, 8, .8); border: 1px solid var(--panel-edge); padding: 4px; }
+#view-jackin .jk-note { font: 11px/1.5 var(--mono); color: var(--g-soft); }
+#view-jackin .jk-note:empty { display: none; }
+#view-jackin .jk-warn { color: var(--amber); }
+#view-jackin .hint { color: var(--g-hot); }
+#view-jackin .jk-guests { min-height: 0; display: flex; flex-direction: column; }
+#view-jackin .jk-list { display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow: auto; }
+#view-jackin .jk-g { display: flex; align-items: center; gap: 8px; font: 12px var(--mono); color: var(--g-hot); }
+#view-jackin .jk-g i { font-style: normal; width: 20px; text-align: center; font-size: 16px; }
+#view-jackin .jk-g span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view-jackin .jk-g.away { opacity: .4; }
+#view-jackin .jk-k { padding: 3px 7px; font-size: 10px; }
+/* QR card: big and centred until the first phone joins, then small in the corner */
+#view-jackin .jk-qr { position: absolute; background: #fff; color: #001a0b; padding: 10px 10px 8px; text-align: center; font-family: var(--mono); border-radius: 4px; transition: all .4s; z-index: 3; box-shadow: 0 0 30px rgba(0, 255, 110, .5); }
+#view-jackin .jk-qr.off, #view-jackin .jk-cover.off, #view-jackin .jk-help.off { display: none; }
+#view-jackin .jk-qr img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+#view-jackin .jk-qr { container-type: inline-size; }
+#view-jackin .jk-qr-cap { font: 700 12px var(--display); letter-spacing: 2px; margin-top: 6px; line-height: 1.2; }
+#view-jackin .jk-qr-cap span { white-space: nowrap; }
+#view-jackin .jk-qr-sub { font-size: 10px; color: #345; }
+#view-jackin .jk-qr-url { font-size: 10px; color: #234; word-break: break-all; margin-top: 2px; }
+#view-jackin .jk-qr:not(.big) { right: 12px; bottom: 12px; width: clamp(112px, 15%, 190px); padding: 7px 7px 6px; }
+#view-jackin .jk-qr:not(.big) .jk-qr-url { display: none; }
+#view-jackin .jk-qr:not(.big) .jk-qr-cap { font-size: 11.5cqw; letter-spacing: .08em; margin-top: 4px; }
+#view-jackin .jk-qr:not(.big) .jk-qr-cap span { display: block; }
+#view-jackin .jk-qr:not(.big) .jk-qr-sub { display: none; }
+#view-jackin .jk-qr.big { left: 50%; top: 50%; transform: translate(-50%, -46%); width: min(44%, 50vh, 360px); }
+#view-jackin .jk-qr.big .jk-qr-cap { font-size: 16px; }
+#view-jackin .jk-qr.big .jk-qr-url { font-size: 12px; }
+#view-jackin .jk-cover { position: absolute; right: 12px; bottom: 12px; padding: 10px 14px; font: 12px var(--display); letter-spacing: 2px; color: var(--g-hot); border: 1px solid var(--panel-edge); background: rgba(0, 12, 5, .8); z-index: 3; }
+/* the help is a panel in the side column, NOT on the stage: nothing can sit over the QR code */
+#view-jackin .jk-help { border-color: var(--amber); }
+#view-jackin .jk-help .panel-head { color: var(--amber); letter-spacing: 2px; }
+#view-jackin .jk-help ol { margin: 0 0 0 18px; padding: 0; font: 12px/1.5 var(--mono); color: var(--g-hot); }
+#view-jackin .jk-helpbtn[hidden] { display: none; }
+#view-jackin .jk-helpbtn { border-color: var(--amber); color: var(--amber); }
+#view-jackin .jk-helpbtn.on { background: var(--amber); border-color: var(--amber); color: #1a1000; }
+/* full screen: the stage fills the screen, the host bar shows when the mouse moves */
+#view-jackin .jk-bar { display: none; position: absolute; left: 50%; top: 10px; transform: translateX(-50%); gap: 6px; z-index: 6; padding: 6px; background: rgba(0, 10, 4, .85); border: 1px solid var(--panel-edge); flex-wrap: wrap; justify-content: center; max-width: 96%; opacity: 0; transition: opacity .3s; }
+#view-jackin .jk-stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; max-height: none; border: 0; }
+#view-jackin .jk-stage:fullscreen .jk-bar { display: flex; }
+#view-jackin .jk-stage:fullscreen.act .jk-bar { opacity: 1; }
+#view-jackin .jk-stage:fullscreen:not(.act) { cursor: none; }
+#view-jackin .jk-stage:fullscreen .jk-qr:not(.big) { width: 13vw; right: 2vw; bottom: 2vh; }
+#view-jackin .jk-side > .panel { flex: none; }
+#view-jackin .jk-guests .jk-body { min-height: 0; flex: 1; }
+#view-jackin .jk-list { max-height: none; flex: 1; min-height: 0; }
+@media (max-width: 860px) {
+  #view-jackin .jk { grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; overflow: auto; align-content: start; } /* (rows are as tall as their content, so the column under the stage can never slide up under it) */
+  #view-jackin .jk-col { min-height: min-content; }
+  #view-jackin .jk-stage { flex: none; aspect-ratio: 16 / 9; min-height: 0; }
+  #view-jackin .jk-col > .jk-guests { max-height: none; }
+  #view-jackin .jk-side { display: grid; grid-template-columns: 1fr 1fr; align-items: start; overflow: visible; }
+  #view-jackin .jk-side > .panel:first-child, #view-jackin .jk-side > .jk-help { grid-column: 1 / -1; }
+}

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BOOKSHELF</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:1000px;margin:0 auto;padding:16px 12px 84px}
+  body:not(.ready){visibility:hidden}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:18px;letter-spacing:.3em;margin:0;text-align:center;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  h2{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin:0 0 10px;font-weight:normal}
+  .sub{color:var(--dim,#2a9d5a);font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px;text-align:center}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:8px;padding:12px;margin-bottom:12px;min-width:0}
+  input,select,textarea{min-height:44px;max-width:100%;min-width:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 10px;font:inherit}
+  input[type=range]{padding:0;background:transparent;border:0;accent-color:var(--accent,#00ff6e)}
+  ::placeholder{color:var(--dim,#2a9d5a)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 14px;font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.on,button.go{background:var(--accent,#00ff6e);color:var(--bg,#000400);border-color:var(--accent,#00ff6e)}
+  button.x{color:var(--dim,#2a9d5a);padding:0;border-color:transparent;font-size:16px}
+  button.x:hover{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  button:disabled{opacity:.4;cursor:default}
+  :focus-visible{outline:2px solid var(--accent,#00ff6e);outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1 1 140px}
+  .lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .empty{color:var(--dim,#2a9d5a);text-align:center;padding:18px 8px;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 20px);background:var(--bg,#000400);border:1px solid var(--warn,#ffc400);border-radius:8px;padding:6px 6px 6px 14px;z-index:50;box-shadow:0 6px 24px #000}
+  .toast button{color:var(--warn,#ffc400);border-color:var(--warn,#ffc400)}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* BOOKSHELF */
+.shelf{display:flex;align-items:flex-end;gap:3px;min-height:150px;padding:8px 10px 0;overflow-x:auto;border-bottom:8px solid var(--dim,#2a9d5a);margin-bottom:6px}
+  .shelf .empty{margin:auto}
+  .spine{flex:none;min-width:0;padding:6px 0;border:0;border-radius:3px 3px 0 0;writing-mode:vertical-rl;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;letter-spacing:.04em;text-transform:none;color:#001006;height:var(--h);width:var(--w);background:var(--c);box-shadow:inset 3px 0 0 rgba(255,255,255,.3),inset -4px 0 0 rgba(0,0,0,.25);transition:transform .15s}
+  .spine:hover,.spine:focus-visible{transform:translateY(-6px)}
+  .spine.new{animation:drop .6s cubic-bezier(.3,1.5,.5,1)}
+  @keyframes drop{from{transform:translateY(-70px) rotate(14deg);opacity:0}}
+  .tally{text-align:center;color:var(--dim,#2a9d5a);font-size:12px;margin-bottom:12px}
+  .addform{display:grid;grid-template-columns:2fr 1.4fr 100px auto;gap:8px}
+  .addform input{width:100%}
+  .tabs{margin-bottom:10px;justify-content:center}
+  .books{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;align-items:start}
+  .book{margin:0;border-left:5px solid var(--c)}
+  .book.sel{border-color:var(--warn,#ffc400);border-left-color:var(--c)}
+  .top{display:flex;gap:8px;align-items:flex-start}
+  .top div{flex:1;min-width:0;overflow-wrap:anywhere}
+  .top small{display:block;color:var(--dim,#2a9d5a);margin-top:2px}
+  .prog{height:8px;border-radius:4px;background:var(--edge,rgba(0,255,110,.28));margin:10px 0 8px;overflow:hidden}
+  .prog i{display:block;height:100%;background:var(--accent,#00ff6e)}
+  .page{width:84px;text-align:center}
+  .stars{display:flex;margin-top:6px}
+  .stars button{border:0;padding:0;min-width:38px;font-size:22px;color:var(--dim,#2a9d5a)}
+  .stars button.lit{color:var(--warn,#ffc400)}
+  .acts{margin-top:8px}
+  .pick{text-align:center;color:var(--warn,#ffc400);margin:0 0 10px;overflow-wrap:anywhere}
+  @media (max-width:640px){.addform{grid-template-columns:1fr 1fr}.addform input:first-child{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<h1>BOOKSHELF</h1>
+<div class="sub">HYPERSPACE // forge</div>
+
+<div class="shelf" id="shelf" aria-label="Books you have finished"></div>
+<div class="tally" id="tally"></div>
+<div class="panel addform">
+  <input id="title" maxlength="80" placeholder="Book title" aria-label="Book title">
+  <input id="author" maxlength="60" placeholder="Author" aria-label="Author">
+  <input id="pages" type="number" min="1" max="5000" placeholder="Pages" aria-label="Number of pages">
+  <button type="button" id="add" class="go">ADD</button>
+</div>
+<div class="row tabs" id="tabs"></div>
+<div class="pick" id="pick" role="status" hidden></div>
+<div class="books" id="books"></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // user text only ever goes in through textContent
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, cls, fn, label) => { const b = h("button", cls, text); b.type = "button"; if (label) b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; };
+  const num = (v, lo, hi, def) => { const n = Number(v); return v === "" || v == null || !isFinite(n) ? def : Math.min(hi, Math.max(lo, n)); };
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const clock = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = String(s % 60).padStart(2, "0"); return m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + ":" + r : String(m).padStart(2, "0") + ":" + r; };
+
+  // saving: nothing is written until the saved copy has been read
+  let ready = false, snapshot = () => null;
+  const save = () => { if (ready) forge.save(snapshot()); };
+  async function boot(apply) {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    apply(d && typeof d === "object" && d.v === 1 ? d : null);
+    ready = true; document.body.classList.add("ready");
+  }
+
+  // undo for anything that throws something away
+  const undos = [];
+  let toastTimer = 0;
+  function toastOff() { clearTimeout(toastTimer); const t = $("toast"); if (t) t.remove(); }
+  function undo() { const u = undos.pop(); toastOff(); if (u) { u(); save(); } }
+  function undoable(message, restore) {
+    undos.push(restore); if (undos.length > 20) undos.shift();
+    toastOff();
+    const t = h("div", "toast"); t.id = "toast"; t.setAttribute("role", "status");
+    t.append(h("span", "", message), btn("UNDO", "", undo));
+    document.body.appendChild(t);
+    toastTimer = setTimeout(toastOff, 9000);
+  }
+  let byMouse = false;
+  addEventListener("pointerdown", () => { byMouse = true; }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) byMouse = false; }, true);
+  const ownButton = (e) => !byMouse && e.target.tagName === "BUTTON";
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range";
+
+const TABS = [["reading", "READING"], ["want", "TO READ"], ["done", "FINISHED"]];
+  const COLS = ["#00ff6e", "#00e5ff", "#ff4fd8", "#ffc400", "#a97bff", "#c8ff3d", "#ff7a3d", "#6aa8ff"];
+  let books = [], tab = "want", picked = "", landed = "";
+  snapshot = () => ({ v: 1, books, tab });
+  const colour = (b) => COLS[[...b.title].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % COLS.length];
+
+  function move(b, status) {
+    const old = { status: b.status, page: b.page, done: b.done };
+    b.status = status;
+    if (status === "done") { b.done = dayKey(); if (b.pages) b.page = b.pages; landed = b.id; }
+    picked = ""; draw(); save();
+    return old;
+  }
+  function draw() {
+    const done = books.filter((b) => b.status === "done");
+    $("shelf").replaceChildren(...(done.length ? done.map((b) => {
+      const s = btn(b.title, "spine" + (b.id === landed ? " new" : ""), () => { tab = "done"; picked = b.id; draw(); const c = $("b" + b.id); if (c) c.scrollIntoView({ block: "center" }); }, "Finished: " + b.title);
+      s.style.setProperty("--h", Math.round(88 + Math.min(48, b.pages / 14)) + "px");
+      s.style.setProperty("--w", Math.round(30 + Math.min(20, b.pages / 30)) + "px");
+      s.style.setProperty("--c", colour(b));
+      return s;
+    }) : [h("div", "empty", "Finish a book and it lands on this shelf.")]));
+    landed = "";
+    const year = String(new Date().getFullYear());
+    const thisYear = done.filter((b) => b.done.startsWith(year));
+    $("tally").textContent = thisYear.length + (thisYear.length === 1 ? " book" : " books") + " finished in " + year + " · " + thisYear.reduce((s, b) => s + b.pages, 0) + " pages";
+    $("tabs").replaceChildren(...TABS.map(([id, name]) => {
+      const b = btn(name + " " + books.filter((x) => x.status === id).length, tab === id ? "on" : "", () => { tab = id; picked = ""; draw(); save(); });
+      b.id = "tab-" + id; return b;
+    }), ...(tab === "want" && books.filter((x) => x.status === "want").length > 1 ? [btn("PICK MY NEXT", "", pickNext)] : []));
+    const p = books.find((b) => b.id === picked && b.status === "want");
+    $("pick").hidden = !p; if (p) $("pick").textContent = "Next up: " + p.title;
+    const shown = books.filter((b) => b.status === tab);
+    const hint = { want: "Nothing on the pile. Add a book you want to read.", reading: "Not reading anything right now. Press START on a book from TO READ.", done: "No finished books yet." };
+    $("books").replaceChildren(...(shown.length ? shown.map(card) : [h("div", "empty", hint[tab])]));
+  }
+  function card(b) {
+    const el = h("div", "panel book" + (b.id === picked ? " sel" : "")); el.id = "b" + b.id; el.style.setProperty("--c", colour(b));
+    const top = h("div", "top"), text = h("div", "", b.title);
+    text.appendChild(h("small", "", [b.author, b.pages ? b.pages + " pages" : ""].filter(Boolean).join(" · ")));
+    top.append(text, btn("✕", "x", () => {
+      const i = books.indexOf(b); books.splice(i, 1); draw(); save();
+      undoable("Book removed.", () => { books.splice(i, 0, b); draw(); });
+    }, "Remove " + b.title));
+    el.appendChild(top);
+    if (b.status === "reading") {
+      if (b.pages) {
+        const bar = h("div", "prog"), fill = h("i"); fill.style.width = Math.round((b.page / b.pages) * 100) + "%"; bar.appendChild(fill); el.appendChild(bar);
+      }
+      const row = h("div", "row acts"), page = h("input", "page"); page.type = "number"; page.min = 0; page.value = b.page; page.setAttribute("aria-label", "Page you are on");
+      const set = (n) => { b.page = Math.round(num(n, 0, b.pages || 5000, b.page)); draw(); save(); };
+      page.addEventListener("change", () => set(page.value));
+      row.append(h("span", "lbl", "On page"), page, btn("+10", "", () => set(b.page + 10)), btn("FINISHED", "go", () => {
+        const old = move(b, "done");
+        undoable("Onto the shelf.", () => { Object.assign(b, old); draw(); });
+      }));
+      el.appendChild(row);
+    } else if (b.status === "want") {
+      const row = h("div", "row acts"); row.append(btn("START", "", () => { move(b, "reading"); tab = "reading"; draw(); save(); })); el.appendChild(row);
+    } else {
+      const stars = h("div", "stars");
+      for (let i = 1; i <= 5; i++) {
+        const s = btn(i <= b.stars ? "★" : "☆", i <= b.stars ? "lit" : "", () => { b.stars = b.stars === i ? 0 : i; draw(); save(); }, i + " stars");
+        stars.appendChild(s);
+      }
+      el.appendChild(stars);
+    }
+    return el;
+  }
+  function pickNext() {
+    const pool = books.filter((b) => b.status === "want" && b.id !== picked);
+    if (!pool.length) return;
+    picked = pool[Math.floor(Math.random() * pool.length)].id; draw();
+  }
+  function add() {
+    const title = $("title").value.trim(); if (!title) { $("title").focus(); return; }
+    if (books.length >= 400) return;
+    books.unshift({ id: uid(), title, author: $("author").value.trim(), pages: Math.round(num($("pages").value, 1, 5000, 0)), page: 0, stars: 0, status: "want", done: "" });
+    $("title").value = ""; $("author").value = ""; $("pages").value = ""; tab = "want"; draw(); save(); $("title").focus();
+  }
+  $("add").addEventListener("click", add);
+  for (const id of ["title", "author", "pages"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+  document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "z" && !typing(e)) { e.preventDefault(); undo(); } });
+
+  boot((d) => {
+    if (d) {
+      books = list(d.books, 400).filter((b) => b && b.title).map((b) => ({ id: str(b.id, 12) || uid(), title: str(b.title, 80), author: str(b.author, 60), pages: Math.round(num(b.pages, 0, 5000, 0)), page: Math.round(num(b.page, 0, 5000, 0)), stars: Math.round(num(b.stars, 0, 5, 0)), status: ["want", "reading", "done"].includes(b.status) ? b.status : "want", done: str(b.done, 10) }));
+      tab = ["want", "reading", "done"].includes(d.tab) ? d.tab : "want";
+    }
+    draw();
+  });
+})();
+</script>
+</body>
+</html>

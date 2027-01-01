@@ -1,0 +1,43 @@
+/* SCREEN page (renderer/phone-screen.js): the laptop's screen fills everything between the top line and the tab bar; turned sideways it
+   gets the whole phone. Nothing here scrolls or zooms by itself: the page's own code does that to the picture. */
+body.sc-on main { overflow: hidden; overscroll-behavior: none; padding: 0; touch-action: none; }
+body.sc-on .player, body.sc-on #setup, body.sc-on #rain { display: none !important; }
+.page[data-page="screen"] { position: absolute; left: 0; right: 0; top: 0; bottom: max(calc(66px + var(--safe-b)), var(--kb, 0px)); }
+.page[data-page="screen"].on { display: block; animation: none; }
+.sc-wrap { height: 100%; display: flex; flex-direction: column; background: #000; position: relative; z-index: 2; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sc-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+.sc-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.sc-stage.off canvas { opacity: 0.3; }
+.sc-ring { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--g); pointer-events: none; opacity: 0; }
+.sc-ring.right { border-color: #ffb020; }
+.sc-ring.press { opacity: 0.75; }
+.sc-ring.go { animation: sc-ring 0.35s ease-out; }
+@keyframes sc-ring { from { opacity: 1; } to { opacity: 0; } }
+.sc-msg { position: absolute; left: 24px; right: 24px; top: 50%; translate: 0 -50%; border: 1px solid var(--red); background: rgba(20, 0, 5, 0.94); padding: 14px; font-size: 13px; line-height: 1.4; color: #ffd0d8; }
+.sc-msg.hidden, .sc-keys.hidden, .sc-bar .hidden { display: none; }
+.sc-msg b { display: block; font: 500 12px var(--display); letter-spacing: 1.5px; color: #ffb3c1; margin-bottom: 5px; }
+.sc-msg button { display: block; margin-top: 10px; min-height: 44px; padding: 0 14px; border: 1px solid var(--edge); color: var(--g-hot); font: 500 11px var(--display); letter-spacing: 1.5px; }
+.sc-msg button.hidden { display: none; }
+.sc-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px calc(10px + env(safe-area-inset-right, 0px)) 4px calc(10px + env(safe-area-inset-left, 0px)); background: #000a04; border-top: 1px solid var(--edge); }
+#sc-st { flex: 1; min-width: 0; font: 500 10px var(--display); letter-spacing: 1.5px; color: var(--g-hot); }
+#sc-st.bad { color: var(--red); }
+.sc-bar button, .sc-row button { flex: none; min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid var(--edge); background: rgba(0, 255, 110, 0.05); color: var(--g-hot); font: 500 10px var(--display); letter-spacing: 1.5px; }
+.sc-bar button.on, .sc-row button.down { color: #001a08; background: var(--g); border-color: var(--g); }
+#sc-back { display: none; font-size: 20px; }
+.sc-keys { flex: none; background: #000a04; border-top: 1px solid var(--edge); padding: 6px 0; }
+#sc-type { display: block; width: calc(100% - 20px); margin: 0 10px 6px; min-height: 42px; padding: 0 10px; font-size: 16px; color: #eafff2; background: #001507; border: 1px solid var(--g); border-radius: 0; -webkit-user-select: text; user-select: text; } /* (16px: a smaller box makes an iPhone zoom the page) */
+#sc-type::placeholder { color: var(--g-dim); font-size: 11px; letter-spacing: 1px; }
+.sc-row { display: flex; gap: 6px; overflow-x: auto; padding: 0 10px; touch-action: pan-x; scrollbar-width: none; }
+.sc-row::-webkit-scrollbar { display: none; }
+.page.typing .sc-bar { display: none; } /* the phone's keyboard is up: every line counts */
+
+/* sideways: the whole phone is the laptop's screen */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.sc-on .top, body.sc-on #tabs { display: none !important; }
+  body.sc-on .page[data-page="screen"] { position: fixed; bottom: var(--kb, 0px); z-index: 30; }
+  .sc-stage { margin: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+  .sc-bar { min-height: 40px; padding-top: 0; padding-bottom: 0; } .sc-bar button { min-height: 40px; }
+  #sc-back { display: block; }
+}
+body.sc-on::before { display: none; } /* the app's scan lines and dark edges would lie over the laptop's own screen */
+@media (orientation: portrait) { .sc-bar { gap: 6px; } .sc-bar button { padding: 0 9px; letter-spacing: 1px; } #sc-st { letter-spacing: 1px; } }

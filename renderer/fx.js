@@ -723,11 +723,9 @@
     lastFrameT = t;
     drawBackground(t);
     if (document.getElementById('view-nexus').classList.contains('active')) {
-      drawMandala(t);
-      drawVacuum(mctx, mandala.width, mandala.height, dt);
-      drawOrb('mic', t);
-      drawOrb('cam', t);
-      if (state.radar) { drawNetRadar(state.radar.net, t / 1000, dt); drawDiskGears(state.radar.disk, dt); }
+      if (mandala.offsetParent) { drawMandala(t); drawVacuum(mctx, mandala.width, mandala.height, dt); } // only while its widget is on the board
+      if (orbCanvases.mic?.offsetParent) { drawOrb('mic', t); drawOrb('cam', t); }
+      if (state.radar && state.radar.net?.offsetParent !== null) { drawNetRadar(state.radar.net, t / 1000, dt); drawDiskGears(state.radar.disk, dt); }
     }
     drawSealed(t);
     spinChrome(t / 1000);

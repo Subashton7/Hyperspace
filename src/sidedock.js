@@ -11,7 +11,7 @@
 const { BrowserWindow, screen } = require('electron');
 const path = require('path');
 
-const MODULES = ['clock', 'vpn', 'temps', 'thermals', 'cpu', 'gpu', 'ram', 'fans', 'net', 'disk', 'drives', 'apps', 'media', 'crate', 'volume', 'output', 'shield', 'battery', 'uptime', 'vacuum', 'notes', 'todo', 'daily', 'threads'];
+const MODULES = ['clock', 'vpn', 'temps', 'thermals', 'cpu', 'gpu', 'ram', 'fans', 'net', 'disk', 'drives', 'apps', 'media', 'crate', 'volume', 'output', 'shield', 'battery', 'uptime', 'vacuum', 'notes', 'todo', 'daily', 'threads', 'deepscan'];
 const DEFAULTS = {
   enabled: false, mode: 'auto', width: 230, opacity: 0.94, hideFullscreen: true, floatH: 560,
   snap: false, // dropped = stays exactly there; true = snaps to screen edges and window corners

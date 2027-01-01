@@ -97,6 +97,53 @@
 
   // ---------- layout ----------
   const L = {};
+  // The little tabs at the top (CLAUDE, EXPERTS, WORKFLOW, add-ons) can be dragged into any order (or Alt+Left / Alt+Right on a focused one).
+  // The order is kept by each tab's stable id in localStorage hs-cl-tab-order; tabs that are new go to the end, ones that are gone are ignored.
+  const TABKEY = 'hs-cl-tab-order';
+  const savedTabs = () => { try { const a = JSON.parse(ls(TABKEY) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch { return []; } };
+  function tabOrder(bar, items) {
+    const rank = (b, i) => { const k = savedTabs().indexOf(b.dataset.tab); return k < 0 ? 1e4 + i : k; }; // not saved yet = after the saved ones, in its own order
+    const resort = () => { // only touches the bar when it is out of order, so it can never loop
+      const cur = [...bar.children], want = cur.map((b, i) => [rank(b, i), b]).sort((x, y) => x[0] - y[0]).map((x) => x[1]);
+      if (!want.every((b, i) => b === cur[i])) want.forEach((b) => bar.append(b));
+    };
+    const HINT = 'Drag to move this tab, or Alt + arrow keys';
+    for (const it of items) { it.b.dataset.tab = it.id; it.b.title = it.b.title || HINT; bar.append(it.b); }
+    resort();
+    // a button another script adds to the bar later (PROMPTER, which build() puts back each time) joins the same order
+    new MutationObserver(() => {
+      if (drag && drag.on) return;
+      for (const b of [...bar.children]) if (b.tagName === 'BUTTON' && !b.dataset.tab) { b.dataset.tab = 'x:' + b.textContent.trim().toLowerCase().replace(/\s+/g, '-'); b.title = b.title || HINT; }
+      resort();
+    }).observe(bar, { childList: true });
+    const save = () => { const now = [...bar.children].map((b) => b.dataset.tab).filter(Boolean); ls(TABKEY, JSON.stringify([...now, ...savedTabs().filter((x) => !now.includes(x))])); };
+    let drag = null, suppress = false;
+    bar.addEventListener('pointerdown', (e) => { const b = e.target.closest && e.target.closest('button'); if (!b || e.button !== 0 || b.parentNode !== bar) return; drag = { b, x: e.clientX, on: false, id: e.pointerId }; });
+    bar.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.on) { if (Math.abs(e.clientX - drag.x) < 6) return; drag.on = true; try { bar.setPointerCapture(e.pointerId); } catch {} drag.b.classList.add('dragging'); bar.classList.add('sorting'); }
+      const co = e.getCoalescedEvents ? e.getCoalescedEvents() : [], x = (co.length ? co[co.length - 1] : e).clientX;
+      let before = null;
+      for (const c of [...bar.children]) { if (c === drag.b) continue; const r = c.getBoundingClientRect(); if (x < r.left + r.width / 2) { before = c; break; } }
+      if (before !== drag.b.nextElementSibling) bar.insertBefore(drag.b, before);
+    });
+    const end = () => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      d.b.classList.remove('dragging'); bar.classList.remove('sorting');
+      if (d.on) { suppress = true; setTimeout(() => { suppress = false; }, 0); save(); }
+    };
+    bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+    bar.addEventListener('click', (e) => { if (suppress) { e.stopPropagation(); e.preventDefault(); } }, true); // a drag is not a click
+    bar.addEventListener('keydown', (e) => {
+      if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      const b = e.target.closest && e.target.closest('button'); if (!b || b.parentNode !== bar) return;
+      e.preventDefault();
+      if (e.key === 'ArrowLeft') { if (b.previousElementSibling) bar.insertBefore(b, b.previousElementSibling); else return; }
+      else if (b.nextElementSibling) bar.insertBefore(b, b.nextElementSibling.nextElementSibling); else return;
+      b.focus(); save();
+    });
+  }
   function build() {
     [...root.children].forEach((k) => { if (k.id !== 'cl-experts' && k.id !== 'cl-uc') k.remove(); });
     const wrap = h('div', 'claude');
@@ -127,7 +174,7 @@
     };
     bc.onclick = () => show(false); be.onclick = () => show(true); bw.onclick = () => show(false, true);
     for (const t of extras) t.btn.onclick = () => show(false, false, t);
-    bar.append(bc); if (hasEx && ex) bar.append(be); if (wf) bar.append(bw); for (const t of extras) bar.append(t.btn);
+    tabOrder(bar, [{ id: 'chat', b: bc }, ...(hasEx && ex ? [{ id: 'experts', b: be }] : []), ...(wf ? [{ id: 'workflow', b: bw }] : []), ...extras.map((t) => ({ id: 'x:' + t.view, b: t.btn }))]);
     window.__clBackToChat = () => { if (curX) show(false); };
     if (!window.__clSubHooked) { window.__clSubHooked = true; HS.onView((v) => { if (v === 'claude') window.__clBackToChat(); }); }
     window.hsClaudeSub = (view) => { const t = extras.find((x) => x.view === view); if (t) show(false, false, t); };
@@ -936,5 +983,5 @@
     send(o.text);
     return { ok: true };
   }
-  window.hsClaude = { ask, S, M, ev, mirrorRefresh: () => mirrorRefresh(true), continueHere: (id) => continueHere(id), init: () => { if (!booted) { booted = true; return init(); } } };
+  window.hsClaude = { ask, S, M, ev, build, mirrorRefresh: () => mirrorRefresh(true), continueHere: (id) => continueHere(id), init: () => { if (!booted) { booted = true; return init(); } } };
 })();

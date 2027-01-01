@@ -33,6 +33,7 @@
 .cl-ct { flex: 1; text-align: left; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 11px var(--nt-mono, monospace) !important; letter-spacing: 0 !important; }
 .cl-note { font-size: 11px; color: var(--g-dim); line-height: 1.4; }
 .cl-head { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--panel-edge); background: rgba(0, 10, 4, 0.85); }
+@media (max-width: 1230px) { .cl-head { flex-wrap: wrap; } } /* small or zoomed screens: a second row, not buttons off the edge */
 .cl-logo { font: 800 13px var(--display); letter-spacing: 3px; color: var(--g-hot, #7dffb0); text-shadow: 0 0 10px var(--g); }
 .cl-cwd { font-size: 11px; color: var(--g-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .cl-grow { flex: 1; }
@@ -226,3 +227,6 @@
 .cl-archday b { font: 700 11px var(--display); letter-spacing: 2.5px; color: var(--g); }
 .cl-archday .cl-ago { margin-left: 0; }
 .cl-archgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.cl-switch button { cursor: grab; touch-action: none; user-select: none; }
+.cl-switch.sorting, .cl-switch.sorting button { cursor: grabbing; }
+.cl-switch button.dragging { position: relative; z-index: 2; opacity: 0.85; border-color: var(--g, #0f6); box-shadow: 0 0 12px rgba(0, 255, 110, 0.45); }

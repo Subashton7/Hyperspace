@@ -111,7 +111,7 @@ module.exports.attach = ({ local, dataDir, broadcast, dialog, getWin, env = proc
   // billing: 'sub' (default) = the Claude sign-in only, so any ANTHROPIC_API_KEY in the environment is removed;
   // 'console' = the key saved in Settings > CLAUDE API (safeStorage), put into THIS child's environment only.
   function childEnv(extra, billing) {
-    const e = { ...env, ...extra }; delete e.CLAUDECODE; delete e.ANTHROPIC_API_KEY;
+    const e = { ...env, ...extra }; delete e.CLAUDECODE; delete e.CLAUDE_CODE_ENTRYPOINT; delete e.ANTHROPIC_API_KEY; // (never taken for a thread of the Claude app: its permission hook would wait too)
     if (billing === 'console') {
       const k = env.HS_CLAUDETEST && env.HS_FAKE_API_KEY ? env.HS_FAKE_API_KEY : getApiKey(); // dev test: a fake, never the real key
       if (!k) throw new Error('CONSOLE CREDIT needs your Claude Console key: Settings > GENERAL > CLAUDE API.');

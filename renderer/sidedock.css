@@ -155,3 +155,19 @@ body.lite #sd-mods .m { transition: none !important; }
 .o-list button.on { color: #001a08; background: var(--g); cursor: default; }
 .o-list button.on i { color: #001a08; }
 .o-list button.busy { opacity: 0.5; }
+
+/* DEEP SCAN module: four rows, the verdict line, the top app under each number */
+.m-deepscan { display: flex; flex-direction: column; gap: 4px; }
+.m-deepscan .m-h { margin-bottom: 1px; }
+.ds-open { font: 9px var(--mono); letter-spacing: 1px; color: var(--g-mid); border: 1px solid var(--edge); padding: 1px 6px; }
+.ds-open:hover, .ds-verdict:hover, .ds-row:hover { background: rgba(0, 255, 110, 0.1); color: var(--g-hot); }
+.ds-verdict { text-align: left; font: 11px/1.3 var(--mono); color: #d8ffe6; padding: 3px 5px; border-left: 2px solid var(--g); background: rgba(0, 255, 110, 0.05); overflow-wrap: anywhere; }
+.ds-verdict[data-s="busy"] { border-left-color: #c6ff00; } .ds-verdict[data-s="hot"] { border-left-color: var(--amber); } .ds-verdict[data-s="scream"] { border-left-color: var(--red); } .ds-verdict[data-s="wait"] { border-left-color: var(--g-dim); color: var(--g-mid); }
+.ds-row { display: grid; grid-template-columns: 38px 1fr; grid-template-areas: "k v" "bar bar" "top top"; align-items: baseline; gap: 1px 6px; text-align: left; padding: 3px 5px 4px; border: 1px solid transparent; min-width: 0; }
+.ds-row:hover { border-color: var(--edge); }
+.ds-k { grid-area: k; font: 600 9px var(--display); letter-spacing: 2px; color: var(--g-mid); }
+.ds-v { grid-area: v; font: 700 15px var(--display); color: #eafff0; text-shadow: 0 0 8px rgba(0, 255, 110, 0.4); text-align: right; white-space: nowrap; }
+.ds-bar { grid-area: bar; height: 3px; background: rgba(0, 255, 110, 0.1); } .ds-bar i { display: block; height: 100%; width: 0; background: var(--g); transition: width 0.4s; }
+.ds-top { grid-area: top; font: 10px var(--mono); color: #b8ffd0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 12px; }
+.ds-row[data-s="busy"] .ds-v { color: #c6ff00; } .ds-row[data-s="hot"] .ds-v { color: var(--amber); } .ds-row[data-s="hot"] .ds-bar i { background: var(--amber); } .ds-row[data-s="na"] .ds-v { color: var(--g-dim); text-shadow: none; }
+.ds-row:focus-visible, .ds-verdict:focus-visible, .ds-open:focus-visible { outline: 1px solid var(--g-hot); outline-offset: 1px; }

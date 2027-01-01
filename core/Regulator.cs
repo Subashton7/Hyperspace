@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace HyperCore;
 
 /// `HyperCore --regulator`: the background fan + power regulator. A scheduled task ("HYPERSPACE Regulator",
-/// run with highest privileges, started at logon and re-checked every 5 minutes) runs it from
+/// run with highest privileges, started at logon and re-checked every minute) runs it from
 /// Program Files\HYPERSPACE Core, where only admins can write.
 ///
 /// What it does while HYPERSPACE is closed:
@@ -19,7 +19,8 @@ namespace HyperCore;
 ///
 /// Hand-over: an elevated HYPERSPACE core holds the "core has the fans" mutex. While it exists this regulator
 /// changes nothing; it puts the power mode back how it found it and waits. When it stops, crashes cleanly, the
-/// session ends or it is told to quit, it hands the fans back to the laptop's own firmware control.
+/// session ends or it is told to quit, it hands the fans back to the laptop's own firmware control (read back, with
+/// retries: FanSafe.ToFirmware). Killed or stuck: the fan guard does that for it (core/FanGuard.cs).
 ///
 /// Safety + footprint: one reading every 2 s (5 s while standing by), no network, no NVIDIA calls (they would wake
 /// the graphics card), and status + a small log go to the admin-only Program Files folder (an elevated program
@@ -28,12 +29,11 @@ static class Regulator
 {
     public const string TaskName = "HYPERSPACE Regulator";
     // test runs use their own names, so a dev check can never block or signal the real regulator
-    static string N(string s) => _test != null ? s + "_TEST" : s;
+    internal static string N(string s) => _test != null ? s + "_TEST" + Environment.GetEnvironmentVariable("HS_FAN_LANE") : s; // (lanes: several pretend laptops at once)
     static string MutexName => N(@"Local\HYPERSPACE_Regulator");
     static string StopName => N(@"Local\HYPERSPACE_Regulator_Stop");
     static string UninstallName => N(@"Local\HYPERSPACE_Regulator_Uninstall");
     static string YieldedName => N(@"Local\HYPERSPACE_Regulator_Yielded");
-    static string ClaimName => N(@"Local\HYPERSPACE_CoreFans");
     // straight hand-over when HYPERSPACE closes: the core wakes the regulator (TakeNow), the regulator answers once it
     // drives the fans (Took). Only admins may set them, so another program can't fake "the regulator has the fans".
     static string TakeNowName => N(@"Local\HYPERSPACE_Regulator_TakeNow");
@@ -49,41 +49,48 @@ static class Regulator
     static string ConfigFile => _test != null ? Path.Combine(_test, "config.json") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HYPERSPACE", "config.json");
 
     // ================= used by the normal (app-connected) core =================
-    static Mutex _claim;
+    internal static bool Testing => _test != null;
+    internal static string TestDir => _test;
+    /// test runs (never as admin): the _TEST names, and the pretend laptop of that folder
+    internal static void UseTest(string dir) => _test = Path.GetFullPath(dir);
 
-    /// The elevated HYPERSPACE core (or the fan calibration) takes the fans: the regulator stands by.
-    /// Waits up to 6 s for a running regulator to confirm it has let go, so the two never write at once.
-    public static void ClaimFans()
-    {
-        try { _claim ??= new Mutex(true, ClaimName, out _); } catch { return; }
-        try
-        {
-            if (EventWaitHandle.TryOpenExisting(YieldedName, out var ev)) using (ev) ev.WaitOne(6000);
-        }
-        catch { }
-    }
+    /// a background regulator is running (it may be driving, standing by or stuck)
+    public static bool Alive => FanOwner.Exists(MutexName);
+    static bool IsSet(string name) { try { if (!EventWaitHandle.TryOpenExisting(name, out var e)) return false; using (e) return e.WaitOne(0); } catch { return false; } }
+    /// it stands by: no write of its own comes any more
+    public static bool HasYielded => IsSet(YieldedName);
+    /// new enough to send heartbeats (0.65 and older never do)
+    public static bool Talks => FanOwner.Exists(TalksName);
+    static string TalksName => MutexName + "_Beats";
+    /// it said it drives the fans
+    public static bool Drives => Alive && IsSet(TookName);
 
     /// HYPERSPACE is closing and its core has already stopped driving the fans (still on their last setting). Give them
     /// straight to the background regulator, like NitroSense leaving its setting in place, instead of a stop at the
     /// laptop's own control first and a second change when the regulator takes them back seconds later.
-    /// True only when a running regulator confirms it drives them now. False (none running, an older copy without the
-    /// hand-over, switched off, can't reach the fan controls): the caller hands them to the firmware as before.
-    public static bool HandOver(int ms = 3000)
+    /// True only when a running regulator confirms it drives them now, or another copy of HYPERSPACE's core has them.
+    /// False (none running, an older copy without the hand-over, switched off, no answer in time): the caller hands them
+    /// to the firmware. Until 0.65 it waited 3 s; on 2026-12-25 the busy laptop needed longer, and then both of them
+    /// were setting the fans.
+    public static bool HandOver(double seconds = 12)
     {
         EventWaitHandle take = null, took = null;
         try
         {
             if (!EventWaitHandle.TryOpenExisting(TakeNowName, out take) || !EventWaitHandle.TryOpenExisting(TookName, out took)) return false;
-            ReleaseClaim();
+            FanOwner.Release();
             take.Set();
-            return took.WaitOne(ms);
+            for (double end = FanSafe.Clock + seconds; FanSafe.Clock < end;)
+            {
+                if (took.WaitOne(FanSafe.Ms(0.1))) return true;
+                if (FanOwner.CoreHas) return true;
+                if (!Alive) return false; // it died: nobody will answer
+            }
+            return false;
         }
         catch { return false; }
-        finally { ReleaseClaim(); take?.Dispose(); took?.Dispose(); }
+        finally { take?.Dispose(); took?.Dispose(); }
     }
-
-    /// let go of the "core has the fans" name (closing the only handle removes it; works from any thread)
-    static void ReleaseClaim() { try { _claim?.Dispose(); } catch { } _claim = null; }
 
     /// `--regulator-handover-test <folder>` (dev check, not elevated): plays HYPERSPACE's core against a
     /// `--regulator-test` regulator using the _TEST names: takes the fans, waits, closes with the hand-over.
@@ -95,7 +102,7 @@ static class Regulator
         int i = Array.IndexOf(args, "--regulator-handover-test");
         _test = Path.GetFullPath(i >= 0 && i + 1 < args.Length ? args[i + 1] : Path.GetTempPath());
         int hold = int.TryParse(Environment.GetEnvironmentVariable("HS_HANDOVER_HOLD_MS"), out var h) ? h : 4000;
-        ClaimFans();
+        while (!FanOwner.Step()) Thread.Sleep(50);
         Console.WriteLine("claimed");
         Thread.Sleep(hold);
         var sw = Stopwatch.StartNew();
@@ -144,20 +151,43 @@ static class Regulator
         if (!File.Exists(ConfigFile)) throw new Exception("this Windows account has no HYPERSPACE settings (an admin prompt from a standard account?)");
         // no quote characters of any kind (PowerShell also treats the curly ones as quotes) in what goes into the script
         if (TaskSetup.HasQuote(app) || TaskSetup.HasQuote(user)) throw new Exception("the app path or user name has a quote character in it");
-        Stop(false); // a running copy locks the exe we may be about to refresh
+        // still running after 8 s: don't swap its file, or the old code keeps the fans while the app believes it is up to date
+        int was = Stop(false);
+        if (was == 2) throw new Exception("the fan regulator did not stop in time, trying again at the next start");
+        try { return Register(app, user); }
+        // (2026-12-25: the copy failed, and the fans were without their regulator for 3 and a half minutes)
+        catch { if (was == 0) StartTask(); throw; }
+    }
+
+    /// starts the regulator's task, whatever happened before; the task's own re-check is the second chance
+    internal static void StartTask()
+    {
+        if (_test != null) { FanSafe.Say("(test) would start the regulator's task now"); return; }
+        try
+        {
+            var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var x in new[] { "/run", "/tn", TaskName }) psi.ArgumentList.Add(x);
+            using var p = Process.Start(psi);
+            p.WaitForExit(15000);
+        }
+        catch (Exception e) { FanSafe.Say("starting the regulator: " + e.Message); }
+    }
+
+    static object Register(string app, string user)
+    {
         var exe = TaskSetup.CopyToSafeDir();
         string Q(string s) => "'" + s + "'";
         var script =
             $"$a = New-ScheduledTaskAction -Execute {Q(exe)} -Argument {Q($"--regulator --app \"{app}\"")}; " +
             $"$t1 = New-ScheduledTaskTrigger -AtLogOn -User {Q(user)}; " +
-            // every 5 minutes: brings it back after a crash or a kill (already running = nothing happens)
-            "$t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5); " +
+            // every minute: brings it back when it and the fan guard were both ended (already running = nothing happens)
+            "$t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 1); " +
             $"$p = New-ScheduledTaskPrincipal -UserId {Q(user)} -LogonType Interactive -RunLevel Highest; " +
-            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew -StartWhenAvailable -Priority 7 -Hidden; " +
+            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0 -MultipleInstances IgnoreNew -StartWhenAvailable -Priority 4 -Hidden; " +
             $"Register-ScheduledTask -TaskName '{TaskName}' -Description 'HYPERSPACE background fan and power regulator: keeps your fan curve, power modes and the overheat safety net working while HYPERSPACE is closed.' -Action $a -Trigger $t1,$t2 -Principal $p -Settings $s -Force | Out-Null; " +
             $"Start-ScheduledTask -TaskName '{TaskName}'; " +
             // the copy we just stopped can still count as running for a moment, and the task ignores a second start
-            // then: try again so the fans are never left without the regulator until the 5-minute re-check
+            // then: try again so the fans are never left without the regulator until the task's re-check
             $"Start-Sleep -Seconds 3; if ((Get-ScheduledTask -TaskName '{TaskName}').State -ne 'Running') {{ Start-ScheduledTask -TaskName '{TaskName}' }}";
         TaskSetup.Ps(script);
         return new { ok = true, exe };
@@ -188,7 +218,7 @@ static class Regulator
         }
         catch { }
         string have = null;
-        try { if (File.Exists(exe)) { using var f = File.OpenRead(exe); have = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f)); } } catch { }
+        try { if (File.Exists(exe)) { using var f = SafeCopy.Read(exe); have = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(f)); } } catch { }
         return new { task, current = have != null && have == TaskSetup.SelfHash() };
     }
 
@@ -224,18 +254,9 @@ static class Regulator
         if (_test != null)
         {
             if (Program.Elevated) return 6; // the fake hardware is for plain dev runs only
-            _test = Path.GetFullPath(_test);
-            Acer.Fake = (id) =>
-            {
-                try
-                {
-                    var v = File.ReadAllText(Path.Combine(_test, "sensors.txt")).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
-                    return id switch { 0x01 => v[0], 0x0A => v[1], 0x02 => v[2], 0x06 => v[3], _ => null };
-                }
-                catch { return null; }
-            };
-            Acer.FakeLog = (x) => W("(test) acer " + x);
+            FanSim.Use(_test, "regulator", x => W("(test) acer " + x));
         }
+        FanSafe.Say = W;
         Mutex mutex;
         bool first;
         try { mutex = SyncMutex(MutexName, out first); } // you may look at it (so the uninstaller can wait), not take it
@@ -250,15 +271,15 @@ static class Regulator
         using var uninstall = OpenableEvent(UninstallName, EventResetMode.ManualReset, out bool s2);
         // someone made these before us (they could be pre-set to "stop" or "uninstall"): don't trust them, don't start
         if (!s1 || !s2) { W("stop/uninstall signals already existed (made by another program?): not starting"); return 7; }
-        using var takeNow = AdminEvent(TakeNowName, EventResetMode.AutoReset, out bool s3);
-        using var took = AdminEvent(TookName, EventResetMode.ManualReset, out bool s4);
-        if (!s3 || !s4) { W("hand-over signals already existed (made by another program?): not starting"); return 7; }
         using var yielded = new EventWaitHandle(false, EventResetMode.ManualReset, YieldedName);
+        using var talks = FanGuard.Mute ? null : new Mutex(false, TalksName);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { W("FATAL " + e.ExceptionObject); HandBack(); };
         AppDomain.CurrentDomain.ProcessExit += (_, _) => HandBack();
-        new Thread(SessionWatch) { IsBackground = true, Name = "session" }.Start();
+        WindowsNews.OnSessionEnd("HyperspaceRegulator", () => { W("session ending: handing the fans back"); _ending = true; HandBack(); Ev("stop", "signed out / shut down: fans back to the laptop"); });
+        WindowsNews.OnSleep(on => { W(on ? "the laptop goes to sleep: its own control has the fans" : "awake again"); if (_driving || !on) _fans?.Sleep(on); });
+        FanSafe.GoFirst(true);
 
-        // switched off: the 5-minute re-check trigger still starts us, so leave quietly without touching anything
+        // switched off: the task's re-check still starts us: touch nothing
         var cfg = Cfg.Load(ConfigFile);
         if (!cfg.Enabled)
         {
@@ -273,26 +294,45 @@ static class Regulator
                 else if ((DateTime.UtcNow - File.GetCreationTimeUtc(gone)).TotalMinutes > 10) { W("HYPERSPACE is gone: removing myself"); File.Delete(gone); SelfRemove(); }
             }
             catch { }
-            return 0;
+            // stay a while instead of being started every minute only to leave again; switched on = carry on below
+            for (int i = 0; i < 280 && !cfg.Enabled; i++)
+            {
+                if (WaitHandle.WaitAny(new WaitHandle[] { stop, uninstall }, FanSafe.Ms(1)) != WaitHandle.WaitTimeout) break;
+                cfg = Cfg.Load(ConfigFile, cfg);
+            }
+            if (uninstall.WaitOne(0)) { SelfRemove(); return 0; }
+            if (!cfg.Enabled || stop.WaitOne(0)) return 0;
+            yielded.Reset();
         }
+        // (made only now: HYPERSPACE's core takes them as "somebody will answer")
+        using var takeNow = AdminEvent(TakeNowName, EventResetMode.AutoReset, out bool s3);
+        using var took = AdminEvent(TookName, EventResetMode.ManualReset, out bool s4);
+        if (!s3 || !s4) { W("hand-over signals already existed (made by another program?): not starting"); return 7; }
 
         _acer = new Acer();
-        _fans = new FanController(_acer) { Note = (m) => { W(m); Ev("fan", "something else changed the fans (Acer service / firmware): put your setting back"); } };
+        _fans = new FanController(_acer)
+        {
+            Every = 2, MayWrite = () => !FanOwner.CoreHas, // asked before every write: HYPERSPACE's core may have taken them this very moment
+            Note = (m) => { W(m); if (m.StartsWith("fans changed")) Ev("fan", "something else changed the fans (Acer service / firmware): put your setting back"); },
+        };
         W($"start pid={Environment.ProcessId} acer={_acer.Ok} ({_acer.Error}) app={_app}");
         if (!_acer.Ok) { _state = "no-acer"; _note = _acer.Error; Status(true); }
         LoadEvents();
+        FanGuard.Replace(); // (one from before an update: the new one comes with the first round)
         Ev("start", _acer.Ok ? "regulator started" : "started, but can't reach the Acer fan controls");
 
-        DateTime cfgStamp = Cfg.Stamp(ConfigFile), lastTick = DateTime.UtcNow, lastReassert = DateTime.UtcNow, lastStatus = default, appMissingSince = default;
-        bool yielding = false, presetApplied = false, tookOver = false;
+        DateTime cfgStamp = Cfg.Stamp(ConfigFile), lastReassert = DateTime.UtcNow, lastStatus = default, appMissingSince = default;
+        bool yielding = false, presetApplied = false, tookOver = true;
         var load = new Load();
         int tick = 0;
         bool uninstalling = false;
         string endWhy = "stopped";
 
+        double asleepSince = 0;
         while (!_quit)
         {
-            int wait = 2000;
+            int wait = FanSafe.Ms(2);
+            FanGuard.Ensure();
             try
             {
                 // ----- config changed? -----
@@ -318,19 +358,23 @@ static class Regulator
                 }
                 else appMissingSince = default;
 
-                if (!_acer.Ok) { yielded.Set(); wait = 30000; goto rest; }
+                if (!_acer.Ok)
+                {
+                    yielded.Set(); wait = FanSafe.Ms(30);
+                    if (!_acer.Reconnect()) goto rest; // (until 0.65 it never asked again)
+                    W("the Acer fan controls answer now"); Ev("start", "the fan controls answer now"); _state = "starting"; _note = null;
+                }
 
                 // ----- HYPERSPACE's own core has the fans: stand by -----
-                bool claimed = Mutex.TryOpenExisting(ClaimName, out var cm);
-                cm?.Dispose();
-                if (claimed)
+                if (FanOwner.CoreHas)
                 {
                     if (!yielding)
                     {
                         yielding = true;
                         // fans back to the firmware first: if whoever holds that name isn't really HYPERSPACE, the
                         // laptop's own control (with its own heat protection) runs them, never our last fixed speed
-                        if (_driving) _acer.SetFanBehavior(Acer.FanAuto, Acer.FanAuto);
+                        // (full speed against heat stays: that is safe with nobody watching, automatic would be slower)
+                        if (_driving && !(_hot && _fans.Applied == "max")) FanSafe.ToFirmware(_acer, W, 2);
                         _driving = false;
                         RestorePower();
                         _fans.Applied = null; // we'll set everything again when we come back
@@ -341,7 +385,6 @@ static class Regulator
                         Status(true);
                     }
                     yielded.Set();
-                    wait = 5000;
                     goto rest;
                 }
                 if (yielding)
@@ -362,10 +405,12 @@ static class Regulator
                     Status(true);
                 }
 
-                // ----- slept or stalled? the firmware may have reset the fan mode: set it again -----
+                // ----- the firmware may have reset the fan mode without a word: set it again now and then (after a sleep or a stall Tick does) -----
                 var now = DateTime.UtcNow;
-                if ((now - lastTick).TotalSeconds > 15 || (now - lastReassert).TotalMinutes >= 5) { _fans.Applied = null; lastReassert = now; }
-                lastTick = now;
+                if ((now - lastReassert).TotalMinutes >= 5) { _fans.Reassert(); lastReassert = now; }
+                // told to sleep and never told to wake up? two minutes of being awake say enough (asleep, this clock's ticks don't come)
+                if (_test != null) { bool z = File.Exists(Path.Combine(_test, "sleep")); if (z != _fans.Asleep) _fans.Sleep(z); }
+                if (!_fans.Asleep) asleepSince = 0; else if (++asleepSince > 60 && _test == null) { _fans.Sleep(false); asleepSince = 0; }
 
                 // ----- read + regulate -----
                 _cpuT = Sane(_acer.Sensor(0x01));
@@ -378,8 +423,12 @@ static class Regulator
                 int? cRpm = _acer.Sensor(0x02), gRpm = _acer.Sensor(0x06);
                 if (tookOver) _fans.Seed(_cpuT, _gpuT, cRpm, gRpm); // start from the speed the fans spin at now: ramp, never jump
                 _fans.Tick(_cpuT, _gpuT, cRpm, gRpm);
-                if (tookOver && _fans.Applied != null) { tookOver = false; took.Set(); } // HYPERSPACE's core may stop waiting
-                StallCheck(cRpm, gRpm);
+                if (_fans.Healthy)
+                {
+                    FanGuard.Beat();
+                    if (tookOver && _fans.Asleep == false) { tookOver = false; took.Set(); } // HYPERSPACE's core may stop waiting
+                }
+                GivenUpNote();
                 FanEvent(now);
 
                 load.Sample(_gpuT);
@@ -397,8 +446,8 @@ static class Regulator
                     {
                         var r = FanHealth.Run(_acer, Dir, () =>
                             _quit || stop.WaitOne(0) || uninstall.WaitOne(0) ? "the regulator is stopping"
-                            : Mutex.TryOpenExisting(ClaimName, out var hm) && Dispose(hm) ? "HYPERSPACE took the fans" : null, W, false);
-                        _fans.Applied = null; // the check handed the fans to the firmware: put our settings back
+                            : FanOwner.CoreHas ? "HYPERSPACE took the fans" : null, W, false);
+                        _fans.Reassert(); // the check handed the fans to the firmware: put our settings back
                         Ev("health", (string)r["text"]);
                         if ((string)r["status"] == "warn") _note = "fan health: " + (string)r["text"];
                         else if ((string)r["status"] is "ok" or "baseline" && _note?.StartsWith("fan health") == true) _note = null;
@@ -409,7 +458,7 @@ static class Regulator
 
                 if (++tick % 30 == 0) { Status(false); lastStatus = now; }
             }
-            catch (Exception e) { W("tick: " + e.Message); wait = 5000; }
+            catch (Exception e) { W("tick: " + e.Message); }
         rest:
             // heartbeat at least once a minute in every state, so HYPERSPACE can tell it's alive
             if ((DateTime.UtcNow - lastStatus).TotalSeconds > 60) { Status(false); lastStatus = DateTime.UtcNow; }
@@ -426,6 +475,9 @@ static class Regulator
         bool wasEnding = _ending;
         HandBack();
         if (!wasEnding) Ev("stop", endWhy);
+        // (it looks once more, and goes when the laptop has the fans. Not at a shutdown: it is the last one to look then. And not
+        // when it is hot: during an update nobody else is there, and it goes to full speed)
+        if (!wasEnding && (uninstalling || !(_hot || _cpuT >= 90 || _gpuT >= 85))) FanGuard.Stop();
         yielded.Set();
         if (uninstalling) SelfRemove();
         try { File.Delete(StatusFile); } catch { }
@@ -433,8 +485,7 @@ static class Regulator
         return 0;
     }
 
-    static int? Sane(int? t) => t is > 5 and < 125 ? t : null;
-    static bool Dispose(IDisposable d) { d?.Dispose(); return true; }
+    static int? Sane(int? t) => FanSafe.Sane(t);
     static bool _night;
 
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
@@ -488,7 +539,8 @@ static class Regulator
             }
             return;
         }
-        bool cool = (_cpuT ?? 0) < cfg.CpuLimit - 8 && (_gpuT ?? 0) < cfg.GpuLimit - 8;
+        // a temperature we can't read is not a cool one
+        bool cool = _cpuT != null && _gpuT != null && _cpuT < cfg.CpuLimit - 8 && _gpuT < cfg.GpuLimit - 8;
         _coolTicks = cool ? _coolTicks + 1 : 0;
         if (_coolTicks >= 15) // 30 s properly cool
         {
@@ -499,22 +551,16 @@ static class Regulator
         }
     }
 
-    // ---------- a fan reading 0 rpm while warm under our custom control: give it back to the firmware ----------
-    static int _stallTicks;
-    static void StallCheck(int? c, int? g)
+    // ---------- a fan stood still while warm, or refused its speed: FanController gave them back to the laptop for a while ----------
+    static string _givenUp;
+    static void GivenUpNote()
     {
-        if (_fans.Applied != "curve") { _stallTicks = 0; return; }
-        var warm = _cpuT >= 65 || _gpuT >= 65;
-        _stallTicks = warm && (c == 0 || g == 0) ? _stallTicks + 1 : 0;
-        if (_stallTicks >= 5)
-        {
-            W($"fan reads 0 rpm at cpu {_cpuT}°C gpu {_gpuT}°C: handing the fans to the firmware");
-            _fans.Configure("auto", null, null);
-            _note = "a fan read 0 rpm while warm, so the laptop's own control took over";
-            Ev("stall", "a fan read 0 rpm while warm: laptop's own control took over");
-            _stallTicks = 0;
-            Status(true);
-        }
+        var why = FanSafe.Clock < _fans.GivenUpUntil ? _fans.GivenUpWhy : null;
+        if (why == _givenUp) return;
+        _givenUp = why;
+        if (why != null) { _note = why + ", so the laptop's own control took over"; Ev("stall", why + ": laptop's own control took over"); }
+        else _note = null;
+        Status(true);
     }
 
     // ---------- power by load ----------
@@ -632,44 +678,27 @@ static class Regulator
         if (_baseOverlay is "efficiency" or "balanced" or "performance") Power.SetOverlay(_baseOverlay);
     }
 
-    static int _handedBack;
-    /// fans back to the firmware + the power mode we found; safe to call more than once
+    static readonly object BackLock = new();
+    static bool _handedBack;
+    static volatile bool _ending;
+    /// fans back to the firmware (read back, retried) + the power mode we found; safe to call more than once, from any thread
     static void HandBack()
     {
-        if (Interlocked.Exchange(ref _handedBack, 1) == 1) return;
         _quit = true;
+        if (!Monitor.TryEnter(BackLock, 5000)) return; // somebody is at it already
         try
         {
+            if (_handedBack) return;
             // only while we drive them (in standby they're already with the firmware or HYPERSPACE's core)
             if (_acer?.Ok == true && _driving)
             {
-                _acer.SetFanBehavior(Acer.FanAuto, Acer.FanAuto);
+                _handedBack = _fans.Restore(4, () => !FanOwner.CoreHas) || FanOwner.CoreHas;
                 RestorePower();
             }
+            else _handedBack = true;
         }
         catch { }
-        finally { _state = "stopped"; }
-    }
-
-    // ---------- logoff / shutdown: a hidden (never shown) top-level window hears WM_ENDSESSION ----------
-    static RN.WndProc _proc;
-    static volatile bool _ending;
-    static void SessionWatch()
-    {
-        try
-        {
-            _proc = (h, msg, w, l) =>
-            {
-                if (msg == 0x0016 /* WM_ENDSESSION */ && w != IntPtr.Zero) { W("session ending: handing the fans back"); _ending = true; HandBack(); Ev("stop", "signed out / shut down: fans back to the laptop"); }
-                return RN.DefWindowProc(h, msg, w, l);
-            };
-            var wc = new RN.WNDCLASS { lpfnWndProc = _proc, lpszClassName = "HyperspaceRegulator", hInstance = RN.GetModuleHandle(null) };
-            RN.RegisterClass(ref wc);
-            var hwnd = RN.CreateWindowEx(0x80 /* WS_EX_TOOLWINDOW */, wc.lpszClassName, "", 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, wc.hInstance, IntPtr.Zero);
-            if (hwnd == IntPtr.Zero) return;
-            while (RN.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0) { RN.TranslateMessage(ref msg); RN.DispatchMessage(ref msg); }
-        }
-        catch (Exception e) { W("session watch: " + e.Message); }
+        finally { _state = "stopped"; Monitor.Exit(BackLock); }
     }
 
     static void SelfRemove()
@@ -683,7 +712,7 @@ static class Regulator
             try
             {
                 var psi = new ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
-                foreach (var x in new[] { "/d", "/c", $"ping -n 4 127.0.0.1 >nul & rmdir /s /q \"{Dir}\"" }) psi.ArgumentList.Add(x);
+                foreach (var x in new[] { "/d", "/c", $"ping -n 12 127.0.0.1 >nul & rmdir /s /q \"{Dir}\"" }) psi.ArgumentList.Add(x);
                 Process.Start(psi);
             }
             catch { }
@@ -702,7 +731,7 @@ static class Regulator
     }
 
     /// a signal you may wait on but only admins may set (in dev test runs, which aren't admin, you may set it too)
-    static EventWaitHandle AdminEvent(string name, EventResetMode mode, out bool createdNew)
+    internal static EventWaitHandle AdminEvent(string name, EventResetMode mode, out bool createdNew)
     {
         var sec = new EventWaitHandleSecurity();
         var me = WindowsIdentity.GetCurrent().User!;
@@ -713,7 +742,7 @@ static class Regulator
     }
 
     /// the "already running" mutex: you may wait on it (the uninstaller watches it go away), only admins may take it
-    static Mutex SyncMutex(string name, out bool createdNew)
+    internal static Mutex SyncMutex(string name, out bool createdNew)
     {
         var sec = new MutexSecurity();
         sec.AddAccessRule(new MutexAccessRule(WindowsIdentity.GetCurrent().User!, MutexRights.Synchronize | MutexRights.Modify, AccessControlType.Allow));
@@ -728,17 +757,6 @@ static class Regulator
         [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
         [StructLayout(LayoutKind.Sequential)] public struct SYSTEM_POWER_STATUS { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
         [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS s);
-        public delegate IntPtr WndProc(IntPtr h, uint msg, IntPtr w, IntPtr l);
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        public struct WNDCLASS { public uint style; public WndProc lpfnWndProc; public int cbClsExtra, cbWndExtra; public IntPtr hInstance, hIcon, hCursor, hbrBackground; public string lpszMenuName, lpszClassName; }
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern ushort RegisterClass(ref WNDCLASS wc);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr CreateWindowEx(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr p);
-        [DllImport("user32.dll")] public static extern IntPtr DefWindowProc(IntPtr h, uint msg, IntPtr w, IntPtr l);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string name);
-        [StructLayout(LayoutKind.Sequential)] public struct MSG { public IntPtr hwnd; public uint message; public IntPtr w, l; public uint time; public int x, y; }
-        [DllImport("user32.dll")] public static extern int GetMessage(out MSG msg, IntPtr hwnd, uint min, uint max);
-        [DllImport("user32.dll")] public static extern bool TranslateMessage(ref MSG msg);
-        [DllImport("user32.dll")] public static extern IntPtr DispatchMessage(ref MSG msg);
     }
 
     // ---------- status + log (Program Files\HYPERSPACE Core: admins write, everyone reads) ----------
@@ -900,14 +918,7 @@ static class Regulator
             {
                 var c = A.Curve(n);
                 if (c == null || c.Length > 16) return null;
-                foreach (var p in c) { p[0] = Math.Clamp(p[0], 20, 110); p[1] = Math.Clamp(p[1], 0, 100); }
-                // minimum speeds once it's warm, whatever the saved curve says: 25% from 75°C, 50% from 85°C
-                // (a curve edited to keep the fans near idle while hot can't get past this)
-                int Floor(int t) => t >= 85 ? 50 : t >= 75 ? 25 : 0;
-                var pts = c.Select(p => new[] { p[0], Math.Max(p[1], Floor(p[0])) }).ToList();
-                foreach (var t in new[] { 75, 85 })
-                    if (!pts.Any(p => p[0] == t)) pts.Add(new[] { t, Math.Max(FanController.Target(c, t), Floor(t)) });
-                return pts.OrderBy(p => p[0]).ToArray();
+                return FanController.SafeCurve(c); // minimum speeds once warm, never slower when hotter, whatever was saved
             }
             catch { return null; }
         }

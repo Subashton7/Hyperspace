@@ -287,7 +287,7 @@
       '-',
       ...projMenu(c, 'this whole list'),
       '-',
-      { label: 'Mark all done', run: () => { st.tasks.forEach((t) => { if (tcat(t) === c.id && !t.done) { t.done = true; t.doneAt = Date.now(); } }); save(); renderTodo(); } },
+      { label: 'Mark all done', run: () => { st.tasks.forEach((t) => { if (tcat(t) === c.id && !t.done) { t.done = true; t.doneAt = Date.now(); touch(t); } }); save(); renderTodo(); } },
       '-', { label: 'Delete category…', danger: true, run: () => deleteCats([c.id]) },
       { label: 'Manage all categories…', run: () => { manage = true; mSel.clear(); renderTodo(); } },
     ], c.name);
@@ -398,7 +398,7 @@
     document.body.appendChild(el);
     const sel = el.querySelector('select'); sel.focus();
     const close = () => el.remove();
-    const ok = () => { if (sel.value) o.project = sel.value; else delete o.project; close(); save(); renderTodo(); };
+    const ok = () => { if (sel.value) o.project = sel.value; else delete o.project; if (o.id && o.text) touch(o); close(); save(); renderTodo(); };
     el.querySelector('[data-ok]').addEventListener('click', ok);
     el.querySelector('[data-no]').addEventListener('click', close);
     el.addEventListener('mousedown', (e) => { if (e.target === el) close(); });
@@ -414,9 +414,22 @@
     return !!r;
   };
   const noteOpen = new Set();
+  // click an item's text: its details open under it (made when / by whom, category, due, last changed, done). Older items have no
+  // stamps: they show "not recorded". From now on new items carry by + at, and every change stamps `changed` (touch).
+  const infoOpen = new Set();
+  const touch = (t) => { t.changed = Date.now(); };
+  const stamp = (ms) => { const d = new Date(ms); return `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
+  const WHO = { me: 'me', claude: 'Claude', phone: 'my phone' };
+  function infoHtml(t) {
+    const at = Number(t.at) > 1e12 ? Number(t.at) : 0, ch = Number(t.changed) > 1e12 ? Number(t.changed) : 0, dn = t.done && Number(t.doneAt) > 1e12 ? Number(t.doneAt) : 0;
+    const NR = '<i class="td-nr">not recorded</i>', row = (k, v) => `<div class="td-ir"><b>${k}</b><span>${v}</span></div>`;
+    const dm = dueMs(t), c = catOf(t.cat);
+    const dueTxt = dm >= 1e15 ? 'no due date' : `${esc(stamp(dm))}${t.done ? '' : dueState(t) === 'over' ? ' · OVERDUE' : ''}${t.reminded ? ' · reminder already shown' : ' · reminder on'}`;
+    return `<div class="td-info" data-infobox="${t.id}">${row('MADE', at ? esc(stamp(at)) : NR)}${row('MADE BY', WHO[t.by] || (t.by ? esc(String(t.by)) : NR))}${row('CATEGORY', esc(c.name))}${row('DUE / REMINDER', dueTxt)}${row('LAST CHANGED', ch ? esc(stamp(ch)) : NR)}${t.done ? row('DONE', dn ? esc(stamp(dn)) : NR) : ''}</div>`;
+  }
   function taskRow(t) {
     const c = catOf(t.cat);
-    return `<div class="td-t ${t.done ? 'done' : ''} ${t.star ? 'star' : ''}" draggable="true" data-row="${t.id}" style="--cc:${c.color}"><label class="td-check"><input type="checkbox" data-t="${t.id}" ${t.done ? 'checked' : ''}><i></i></label><span class="td-tx">${esc(t.text)}</span>${projChip(t.project, 'item')}${dueChip(t)}<button class="td-notebtn ${t.note ? 'has' : ''}" data-note="${t.id}" title="${t.note ? 'edit note' : 'add a note'}">${t.note ? '✎ NOTE' : '+ NOTE'}</button><button class="td-star" data-star="${t.id}" title="${t.star ? 'remove priority' : 'mark as priority'}">${t.star ? '★' : '☆'}</button><button data-del="${t.id}" title="remove">✕</button>${t.note && !noteOpen.has(t.id) ? `<div class="td-npre" data-note="${t.id}" title="click to edit">${esc(String(t.note).split(/\r?\n/)[0].slice(0, 90))}</div>` : ''}${noteOpen.has(t.id) ? `<textarea class="td-ntx" data-ntx="${t.id}" maxlength="2000" placeholder="note for this to-do…">${esc(t.note || '')}</textarea>` : ''}</div>`;
+    return `<div class="td-t ${t.done ? 'done' : ''} ${t.star ? 'star' : ''}" draggable="true" data-row="${t.id}" style="--cc:${c.color}"><label class="td-check"><input type="checkbox" data-t="${t.id}" ${t.done ? 'checked' : ''}><i></i></label><span class="td-tx" data-info="${t.id}" title="click for details: when it was made, by whom, due date…">${esc(t.text)}</span>${projChip(t.project, 'item')}${dueChip(t)}<button class="td-notebtn ${t.note ? 'has' : ''}" data-note="${t.id}" title="${t.note ? 'edit note' : 'add a note'}">${t.note ? '✎ NOTE' : '+ NOTE'}</button><button class="td-star" data-star="${t.id}" title="${t.star ? 'remove priority' : 'mark as priority'}">${t.star ? '★' : '☆'}</button><button data-del="${t.id}" title="remove">✕</button>${t.note && !noteOpen.has(t.id) ? `<div class="td-npre" data-note="${t.id}" title="click to edit">${esc(String(t.note).split(/\r?\n/)[0].slice(0, 90))}</div>` : ''}${noteOpen.has(t.id) ? `<textarea class="td-ntx" data-ntx="${t.id}" maxlength="2000" placeholder="note for this to-do…">${esc(t.note || '')}</textarea>` : ''}${infoOpen.has(t.id) ? infoHtml(t) : ''}</div>`;
   }
   function sectionHtml(c) {
     const mine = st.tasks.filter((t) => tcat(t) === c.id);
@@ -465,7 +478,7 @@
     const add = () => {
       const v = inp.value.trim(); if (!v) return;
       const cat = $('#td-pick').value === '__new' ? 'general' : $('#td-pick').value;
-      const task = { id: newId(), text: v, done: false, at: Date.now(), cat, star: prio };
+      const task = { id: newId(), text: v, done: false, at: Date.now(), by: 'me', cat, star: prio };
       const pj = $('#td-proj')?.value; if (pj) task.project = pj;
       if (dueDraft) { const ms = Date.parse(dueDraft); if (!isNaN(ms)) { task.due = new Date(ms).toISOString(); if (ms <= Date.now()) task.reminded = true; } }
       dueDraft = ''; st.tasks.push(task);
@@ -501,7 +514,7 @@
     root.querySelectorAll('[data-note]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.note; if (noteOpen.has(id)) noteOpen.delete(id); else noteOpen.add(id); renderTodo(); root.querySelector(`[data-ntx="${id}"]`)?.focus(); }));
     root.querySelectorAll('[data-ntx]').forEach((a) => {
       a.addEventListener('input', () => { const t = st.tasks.find((x) => x.id === a.dataset.ntx); if (t) { t.note = a.value; clearTimeout(a._s); a._s = setTimeout(save, 400); } });
-      a.addEventListener('blur', () => { const t = st.tasks.find((x) => x.id === a.dataset.ntx); if (t) { t.note = a.value.trim(); if (!t.note) delete t.note; save(); } });
+      a.addEventListener('blur', () => { const t = st.tasks.find((x) => x.id === a.dataset.ntx); if (t) { t.note = a.value.trim(); if (!t.note) delete t.note; touch(t); save(); } });
       a.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); a.blur(); noteOpen.delete(a.dataset.ntx); renderTodo(); } });
       a.addEventListener('mousedown', (e) => e.stopPropagation()); a.addEventListener('dragstart', (e) => e.stopPropagation());
     });
@@ -515,15 +528,16 @@
       r.addEventListener('dragstart', (e) => { drag = r.dataset.row; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', drag); } catch {} r.classList.add('drag'); });
       r.addEventListener('dragend', () => { r.classList.remove('drag'); drag = null; });
     });
-    root.querySelectorAll('[data-t]').forEach((cb) => cb.addEventListener('change', () => { const t = st.tasks.find((x) => x.id === cb.dataset.t); t.done = cb.checked; t.doneAt = Date.now(); save(); renderTodo(); }));
-    root.querySelectorAll('[data-star]').forEach((b) => b.addEventListener('click', () => { const t = st.tasks.find((x) => x.id === b.dataset.star); t.star = !t.star; save(); renderTodo(); }));
+    root.querySelectorAll('[data-t]').forEach((cb) => cb.addEventListener('change', () => { const t = st.tasks.find((x) => x.id === cb.dataset.t); t.done = cb.checked; t.doneAt = Date.now(); touch(t); save(); renderTodo(); }));
+    root.querySelectorAll('[data-info]').forEach((x) => x.addEventListener('click', () => { const id = x.dataset.info; if (infoOpen.has(id)) infoOpen.delete(id); else infoOpen.add(id); renderTodo(); }));
+    root.querySelectorAll('[data-star]').forEach((b) => b.addEventListener('click', () => { const t = st.tasks.find((x) => x.id === b.dataset.star); t.star = !t.star; touch(t); save(); renderTodo(); }));
     root.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => { st.tasks = st.tasks.filter((x) => x.id !== b.dataset.del); save(); renderTodo(); twr({ do: 'react', name: 'deleted' }); }));
     root.querySelectorAll('[data-row]').forEach((r) => r.addEventListener('contextmenu', (e) => {
       const id = r.dataset.row, t = st.tasks.find((x) => x.id === id);
       if (!t) return;
       window.hsMenu?.(e, [
-        { label: t.done ? 'Mark as not done' : 'Mark as done', run: () => { t.done = !t.done; t.doneAt = Date.now(); save(); renderTodo(); } },
-        { label: t.star ? 'Remove priority star' : 'Priority star', run: () => { t.star = !t.star; save(); renderTodo(); } },
+        { label: t.done ? 'Mark as not done' : 'Mark as done', run: () => { t.done = !t.done; t.doneAt = Date.now(); touch(t); save(); renderTodo(); } },
+        { label: t.star ? 'Remove priority star' : 'Priority star', run: () => { t.star = !t.star; touch(t); save(); renderTodo(); } },
         '-',
         ...visCats().map((c) => ({ label: `Move to ${c.name}`, off: c.id === tcat(t), run: () => moveTask(id, c.id) })),
         '-',
@@ -618,7 +632,7 @@
   function setDue(t, iso) {
     delete t.reminded;
     if (iso) { t.due = iso; if (Date.parse(iso) <= Date.now()) t.reminded = true; } else delete t.due;
-    save(); renderTodo();
+    touch(t); save(); renderTodo();
   }
   function dueDialog(t) {
     const m = document.createElement('div'); m.className = 'td-duedlg';
@@ -640,7 +654,7 @@
     const t = st.tasks.find((x) => x.id === id);
     if (!t || !cat || tcat(t) === cat) return;
     let from = null; try { from = towFrom(root.querySelector(`[data-row="${id}"]`)); } catch {}
-    t.cat = cat; save(); renderTodo();
+    t.cat = cat; touch(t); save(); renderTodo();
     try { towTo(from, root.querySelector(`[data-row="${id}"]`)); } catch {}
   }
   // tiny read-only API for other pages

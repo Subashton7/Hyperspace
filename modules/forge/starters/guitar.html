@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FRET LOG</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);font-family:var(--mono,ui-monospace,Consolas,monospace);font-size:14px}
+  body{max-width:1000px;margin:0 auto;padding:16px 12px 84px}
+  body:not(.ready){visibility:hidden}
+  h1{font-family:var(--display,Orbitron,Consolas,sans-serif);font-size:18px;letter-spacing:.3em;margin:0;text-align:center;color:var(--accent,#00ff6e);text-shadow:0 0 12px var(--accent,#00ff6e)}
+  h2{font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--dim,#2a9d5a);margin:0 0 10px;font-weight:normal}
+  .sub{color:var(--dim,#2a9d5a);font-size:10px;letter-spacing:.22em;text-transform:uppercase;margin:4px 0 14px;text-align:center}
+  .panel{background:var(--panel,rgba(0,22,9,.62));border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:8px;padding:12px;margin-bottom:12px;min-width:0}
+  input,select,textarea{min-height:44px;max-width:100%;min-width:0;background:var(--bg,#000400);color:var(--fg,#9dffb8);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 10px;font:inherit}
+  input[type=range]{padding:0;background:transparent;border:0;accent-color:var(--accent,#00ff6e)}
+  ::placeholder{color:var(--dim,#2a9d5a)}
+  button{min-height:44px;min-width:44px;background:transparent;color:var(--accent,#00ff6e);border:1px solid var(--edge,rgba(0,255,110,.28));border-radius:5px;padding:6px 14px;font:inherit;font-size:12px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+  button:hover{border-color:var(--accent,#00ff6e)}
+  button.on,button.go{background:var(--accent,#00ff6e);color:var(--bg,#000400);border-color:var(--accent,#00ff6e)}
+  button.x{color:var(--dim,#2a9d5a);padding:0;border-color:transparent;font-size:16px}
+  button.x:hover{color:var(--bad,#ff2d55);border-color:var(--bad,#ff2d55)}
+  button:disabled{opacity:.4;cursor:default}
+  :focus-visible{outline:2px solid var(--accent,#00ff6e);outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1 1 140px}
+  .lbl{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim,#2a9d5a)}
+  .empty{color:var(--dim,#2a9d5a);text-align:center;padding:18px 8px;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100vw - 20px);background:var(--bg,#000400);border:1px solid var(--warn,#ffc400);border-radius:8px;padding:6px 6px 6px 14px;z-index:50;box-shadow:0 6px 24px #000}
+  .toast button{color:var(--warn,#ffc400);border-color:var(--warn,#ffc400)}
+  [hidden]{display:none!important}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* FRET LOG */
+.neck{padding:4px 0;border-left:6px solid var(--fg,#9dffb8);background:linear-gradient(90deg,transparent calc(25% - 2px),var(--edge,rgba(0,255,110,.28)) 25%,transparent calc(25% + 2px),transparent calc(48% - 2px),var(--edge,rgba(0,255,110,.28)) 48%,transparent calc(48% + 2px),transparent calc(69% - 2px),var(--edge,rgba(0,255,110,.28)) 69%,transparent calc(69% + 2px),transparent calc(88% - 2px),var(--edge,rgba(0,255,110,.28)) 88%,transparent calc(88% + 2px)),var(--panel,rgba(0,22,9,.62));margin-bottom:12px;border-radius:0 8px 8px 0}
+  .string{display:flex;align-items:center;gap:10px;width:100%;min-height:30px;border:0;padding:0 10px;touch-action:none;text-transform:none}
+  .string b{width:18px;font-weight:normal;color:var(--dim,#2a9d5a);text-align:left}
+  .string i{flex:1;height:var(--w);background:var(--accent,#00ff6e);opacity:.7;border-radius:3px}
+  .string.ring i{animation:ring .09s linear 14 alternate;opacity:1;box-shadow:0 0 12px var(--accent,#00ff6e)}
+  @keyframes ring{from{transform:translateY(-2.5px)}to{transform:translateY(2.5px)}}
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+  .chips{margin-bottom:8px}
+  .chips button{text-transform:none;letter-spacing:.02em}
+  #what{width:100%}
+  .fields{margin-top:8px}
+  .fields label{display:flex;flex-direction:column;gap:4px;flex:1 1 80px}
+  .fields input,.fields select{width:100%}
+  #log{width:100%;margin-top:10px;font-size:14px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:6px;margin-bottom:10px}
+  .stats b{display:block;font-size:26px;font-weight:normal;color:var(--accent,#00ff6e)}
+  .chart{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;height:120px;align-items:end}
+  .col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:3px;font-size:10px;color:var(--dim,#2a9d5a)}
+  .col i{width:100%;background:var(--accent,#00ff6e);border-radius:3px 3px 0 0;min-height:2px;opacity:.45}
+  .col.today i{opacity:1;box-shadow:0 0 8px var(--accent,#00ff6e)}
+  .entry{display:flex;gap:10px;align-items:center;border-top:1px solid var(--edge,rgba(0,255,110,.28));padding:4px 0}
+  .entry div{flex:1;min-width:0;overflow-wrap:anywhere}
+  .entry small{display:block;color:var(--dim,#2a9d5a)}
+  .best{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+  .best span{overflow-wrap:anywhere;min-width:0}
+  .best b{font-weight:normal;color:var(--warn,#ffc400);white-space:nowrap}
+  @media (max-width:720px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<h1>FRET LOG</h1>
+<div class="sub">HYPERSPACE // forge</div>
+
+<div class="neck" id="neck" aria-label="Six strings: pluck one to hear its tuning note"></div>
+<div class="cols">
+  <div>
+    <div class="panel">
+      <h2>Log a practice</h2>
+      <div class="row chips" id="chips"></div>
+      <input id="what" maxlength="60" placeholder="What did you work on?" aria-label="What did you work on">
+      <div class="row fields">
+        <label><span class="lbl">Minutes</span><input id="mins" type="number" min="1" max="600" value="20"></label>
+        <label><span class="lbl">Top BPM</span><input id="bpm" type="number" min="20" max="400" placeholder="optional"></label>
+        <label><span class="lbl">Felt</span><select id="feel"><option value="3">Solid</option><option value="4">Great</option><option value="2">Rough</option></select></label>
+      </div>
+      <button type="button" id="log" class="go">LOG IT</button>
+    </div>
+    <div class="panel"><h2>Fastest so far</h2><div id="bests"></div></div>
+  </div>
+  <div>
+    <div class="panel">
+      <div class="stats"><div><b id="streak">0</b><span class="lbl">day streak</span></div><div><b id="week">0</b><span class="lbl">min this week</span></div><div><b id="total">0</b><span class="lbl">hours ever</span></div></div>
+      <div class="chart" id="chart"></div>
+    </div>
+    <div class="panel"><h2>History</h2><div id="history"></div></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  // user text only ever goes in through textContent
+  const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (text, cls, fn, label) => { const b = h("button", cls, text); b.type = "button"; if (label) b.setAttribute("aria-label", label); b.addEventListener("click", fn); return b; };
+  const num = (v, lo, hi, def) => { const n = Number(v); return v === "" || v == null || !isFinite(n) ? def : Math.min(hi, Math.max(lo, n)); };
+  const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const dayKey = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const clock = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = String(s % 60).padStart(2, "0"); return m >= 60 ? Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0") + ":" + r : String(m).padStart(2, "0") + ":" + r; };
+
+  // saving: nothing is written until the saved copy has been read
+  let ready = false, snapshot = () => null;
+  const save = () => { if (ready) forge.save(snapshot()); };
+  async function boot(apply) {
+    let d = null;
+    try { d = await forge.load(); } catch (e) { d = null; }
+    apply(d && typeof d === "object" && d.v === 1 ? d : null);
+    ready = true; document.body.classList.add("ready");
+  }
+
+  // undo for anything that throws something away
+  const undos = [];
+  let toastTimer = 0;
+  function toastOff() { clearTimeout(toastTimer); const t = $("toast"); if (t) t.remove(); }
+  function undo() { const u = undos.pop(); toastOff(); if (u) { u(); save(); } }
+  function undoable(message, restore) {
+    undos.push(restore); if (undos.length > 20) undos.shift();
+    toastOff();
+    const t = h("div", "toast"); t.id = "toast"; t.setAttribute("role", "status");
+    t.append(h("span", "", message), btn("UNDO", "", undo));
+    document.body.appendChild(t);
+    toastTimer = setTimeout(toastOff, 9000);
+  }
+  let byMouse = false;
+  addEventListener("pointerdown", () => { byMouse = true; }, true);
+  addEventListener("keydown", (e) => { if (e.key === "Tab" || e.key.startsWith("Arrow")) byMouse = false; }, true);
+  const ownButton = (e) => !byMouse && e.target.tagName === "BUTTON";
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "range";
+  // sound is made here, and only starts after a press
+  let AC = null;
+  function audio() { try { if (!AC) AC = new AudioContext(); if (AC.state === "suspended") AC.resume(); } catch (e) { AC = null; } return AC; }
+  function beep(freq, dur = 0.12, type = "sine", vol = 0.2, when = 0) {
+    const a = AC; if (!a) return;
+    const t = when || a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+
+const CHIPS = ["Chords", "Scales", "Picking", "A song", "Ear training"];
+  const STRINGS = [["e", 329.63, 1], ["B", 246.94, 1.5], ["G", 196.0, 2], ["D", 146.83, 3], ["A", 110.0, 4], ["E", 82.41, 5]];
+  const FEEL = { 2: "rough", 3: "solid", 4: "great" };
+  let log = [];
+  snapshot = () => ({ v: 1, log });
+
+  // plucked string: a burst of noise fed round a short loop (Karplus-Strong)
+  const cache = {};
+  function pluck(i) {
+    const el = $("str" + i);
+    el.classList.remove("ring"); void el.offsetWidth; el.classList.add("ring");
+    const a = audio(); if (!a) return;
+    const [, f] = STRINGS[i];
+    if (!cache[i]) {
+      const sr = a.sampleRate, n = Math.floor(sr * 1.8), N = Math.round(sr / f), buf = a.createBuffer(1, n, sr), d = buf.getChannelData(0);
+      for (let k = 0; k < N; k++) d[k] = Math.random() * 2 - 1;
+      for (let k = N; k < n; k++) d[k] = 0.498 * (d[k - N] + d[k - N + 1]);
+      cache[i] = buf;
+    }
+    const s = a.createBufferSource(), g = a.createGain(); g.gain.value = 0.35; s.buffer = cache[i]; s.connect(g).connect(a.destination); s.start();
+  }
+  STRINGS.forEach(([name, f, w], i) => {
+    const b = h("button", "string"); b.type = "button"; b.id = "str" + i; b.setAttribute("aria-label", "Pluck " + name + " string, " + Math.round(f) + " hertz");
+    const line = h("i"); line.style.setProperty("--w", w + "px");
+    b.append(h("b", "", name), line);
+    b.addEventListener("click", () => pluck(i));
+    // drag across the strings to strum
+    b.addEventListener("pointerdown", (e) => { try { b.releasePointerCapture(e.pointerId); } catch (x) {} });
+    b.addEventListener("pointerenter", (e) => { if (e.buttons === 1) pluck(i); });
+    $("neck").appendChild(b);
+  });
+
+  const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; };
+  const minutesOn = (key) => log.filter((e) => e.day === key).reduce((s, e) => s + e.mins, 0);
+  function streak() {
+    const have = new Set(log.map((e) => e.day));
+    let i = have.has(dayKey()) ? 0 : 1, n = 0;
+    while (have.has(dayKey(daysAgo(i)))) { n++; i++; }
+    return n;
+  }
+  function draw() {
+    const week = [6, 5, 4, 3, 2, 1, 0].map((n) => ({ d: daysAgo(n), m: minutesOn(dayKey(daysAgo(n))), today: n === 0 }));
+    const top = Math.max(30, ...week.map((w) => w.m));
+    $("chart").replaceChildren(...week.map((w) => {
+      const col = h("div", "col" + (w.today ? " today" : "")), bar = h("i"); bar.style.height = Math.round((w.m / top) * 70) + "%";
+      col.append(h("span", "", w.m || ""), bar, h("span", "", w.d.toLocaleDateString([], { weekday: "short" })));
+      return col;
+    }));
+    $("streak").textContent = streak();
+    $("week").textContent = week.reduce((s, w) => s + w.m, 0);
+    $("total").textContent = Math.round(log.reduce((s, e) => s + e.mins, 0) / 6) / 10;
+    const best = new Map();
+    for (const e of log) if (e.bpm) { const k = e.what.toLowerCase(); if (!best.has(k) || e.bpm > best.get(k).bpm) best.set(k, e); }
+    $("bests").replaceChildren(...(best.size ? [...best.values()].sort((a, b) => b.bpm - a.bpm).slice(0, 8).map((e) => {
+      const row = h("div", "best"); row.append(h("span", "", e.what), h("b", "", e.bpm + " BPM")); return row;
+    }) : [h("div", "empty", "Add a BPM to a practice and your records show up here.")]));
+    $("history").replaceChildren(...(log.length ? log.slice(0, 25).map((e) => {
+      const row = h("div", "entry"), text = h("div", "", e.what);
+      const [y, m, d] = e.day.split("-").map(Number);
+      text.appendChild(h("small", "", new Date(y, m - 1, d).toLocaleDateString([], { month: "short", day: "numeric" }) + " · " + e.mins + " min · " + FEEL[e.feel] + (e.bpm ? " · " + e.bpm + " BPM" : "")));
+      row.append(text, btn("✕", "x", () => {
+        const i = log.indexOf(e); log.splice(i, 1); draw(); save();
+        undoable("Practice removed.", () => { log.splice(i, 0, e); draw(); });
+      }, "Remove entry"));
+      return row;
+    }) : [h("div", "empty", "No practice yet. Ten minutes counts.")]));
+  }
+  $("chips").replaceChildren(...CHIPS.map((c) => btn(c, "", () => { $("what").value = c; $("mins").focus(); })));
+  function add() {
+    const bpm = $("bpm").value === "" ? 0 : Math.round(num($("bpm").value, 20, 400, 0));
+    log.unshift({ id: uid(), day: dayKey(), what: $("what").value.trim() || "Practice", mins: Math.round(num($("mins").value, 1, 600, 20)), bpm, feel: Number($("feel").value) });
+    log = log.slice(0, 600);
+    $("what").value = ""; $("bpm").value = ""; draw(); save(); pluck(5);
+  }
+  $("log").addEventListener("click", add);
+  for (const id of ["what", "mins", "bpm"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+  document.addEventListener("keydown", (e) => { if (e.ctrlKey && e.key === "z" && !typing(e)) { e.preventDefault(); undo(); } });
+
+  boot((d) => {
+    if (d) log = list(d.log, 600).filter((e) => e && /^\d{4}-\d\d-\d\d$/.test(e.day)).map((e) => ({ id: str(e.id, 12) || uid(), day: e.day, what: str(e.what, 60) || "Practice", mins: Math.round(num(e.mins, 1, 600, 1)), bpm: Math.round(num(e.bpm, 0, 400, 0)), feel: [2, 3, 4].includes(e.feel) ? e.feel : 3 }));
+    draw();
+  });
+})();
+</script>
+</body>
+</html>
