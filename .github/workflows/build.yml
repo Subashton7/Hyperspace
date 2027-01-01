@@ -100,6 +100,15 @@ jobs:
       - run: npm ci
       - name: Build AppImage and .deb
         run: npx electron-builder --linux AppImage deb --x64 --publish never
+      # Stops here, before anything is published, when a file in the .deb or the AppImage can be changed by every user
+      - name: Only the owner may change the installed files
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/deb" && dpkg-deb -c installer/*.deb > "$RUNNER_TEMP/deb/list.txt"
+          grep -q ' ./opt/HYPERSPACE/hyperspace$' "$RUNNER_TEMP/deb/list.txt"
+          if grep -E '^[^l](.{4}w|.{7}w)' "$RUNNER_TEMP/deb/list.txt"; then echo "::error::the .deb has files every user can change"; exit 1; fi
+          app="$(realpath installer/*.AppImage)" && chmod +x "$app" && cd "$RUNNER_TEMP" && "$app" --appimage-extract > /dev/null
+          if find squashfs-root -mindepth 1 ! -type l -perm /022 | grep .; then echo "::error::the AppImage has files every user can change"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: HYPERSPACE-linux
