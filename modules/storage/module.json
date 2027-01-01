@@ -5,7 +5,7 @@
   "os": [
     "win32"
   ],
-  "needsCore": ">=0.55.0",
+  "needsCore": ">=0.55.2",
   "status": "built",
   "description": "STORAGE: see what fills your drives as colored boxes (bigger box = more space), then drag big chunks onto another drive. Every move is copied and compared byte by byte before the original goes, can be cancelled, and can be moved back. Windows, programs, game launchers and code projects are locked. Works offline.",
   "lite": true,

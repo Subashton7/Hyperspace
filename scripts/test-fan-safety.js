@@ -63,7 +63,7 @@ class Laptop {
   async guardUp() { await this.until('the guard is there', () => /fan controls reached/.test(this.read('fan-guard.log')) && this.alive(this.guardPid()), 60); }
   async end() {
     for (const c of this.kids.values()) if (!c.gone) c.kill('SIGKILL');
-    await sleep(50); // (guards are the programs' own children: one may be starting right now)
+    await sleep(600); // (one may be starting right now)
     for (const pid of this.read('guards.txt').split(/\s+/).filter(Boolean)) try { process.kill(+pid, 'SIGKILL'); } catch {}
     const pids = [...this.kids.values()].map((c) => c.pid).concat(this.read('guards.txt').split(/\s+/).filter(Boolean).map(Number));
     for (let i = 0; i < 100 && pids.some((p) => this.alive(p)); i++) await sleep(50); // (the next case uses the same names)
@@ -106,6 +106,16 @@ const cases = {
   'the core is killed': async (l) => {
     l.reg(); await l.driving('regulator'); l.core(); await l.driving('core'); const t = Date.now(); l.kill('core');
     await l.until('the regulator has them', () => l.drivers().at(-1) === 'regulator', 15); l.secs = (Date.now() - t) * SPEED / 1000; await l.follows('regulator');
+  },
+  'no regulator was ever set up, and the core is killed': async (l) => {
+    l.core(); await l.guardUp(); await l.driving('core'); const t = Date.now(); l.kill('core');
+    await l.until('the guard gives them to the laptop', () => l.mode() === 'auto' && l.log().at(-1).role === 'guard', 30); l.secs = (Date.now() - t) * SPEED / 1000;
+  },
+  'no regulator, and the core is ended with everything it started (End process tree)': async (l) => {
+    l.core(); await l.guardUp(); await l.driving('core'); const g = l.guardPid(), t = Date.now();
+    await new Promise((r) => execFile('taskkill', ['/F', '/T', '/PID', String(l.kids.get('core').pid)], { windowsHide: true }, r));
+    await l.until('the core is gone', () => l.kids.get('core').gone); l.ok(l.alive(g), 'the guard is still there');
+    await l.until('the guard gives them to the laptop', () => l.mode() === 'auto' && l.log().at(-1).role === 'guard', 30); l.secs = (Date.now() - t) * SPEED / 1000;
   },
   'the core hangs, then wakes up': async (l) => {
     l.reg(); await l.guardUp(); l.core(); await l.driving('core'); await sleep(sec(5)); const t = Date.now(); l.fault('core', 'hang');

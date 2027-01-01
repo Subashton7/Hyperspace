@@ -250,11 +250,12 @@
         if (before?.[kind] && before[kind].on === wantOn) return `The ${label} was already ${wantOn ? 'ON' : 'BLOCKED'}. Nothing changed.`;
         // the OPERATIONS toggle when its state matches (redraws the orb and toasts); otherwise the same main-process call
         const tog = kind === 'mic' ? HS.actions?.toggleMic : HS.actions?.toggleCam;
-        if (tog && HS.data?.hw?.[kind] && HS.data.hw[kind].on !== wantOn) await tog();
+        if (kind === 'cam' && wantOn) await K.call('setCam', true, false, true); // soft only: a hard kill is undone by hand
+        else if (tog && HS.data?.hw?.[kind] && HS.data.hw[kind].on !== wantOn) await tog();
         else await K.call(kind === 'mic' ? 'setMic' : 'setCam', wantOn);
         const after = await hw();
         const now = after?.[kind]?.on;
-        return now === wantOn ? `The ${label} is now ${wantOn ? 'ON (allowed)' : 'BLOCKED (off)'}.` : `The ${label} did not change: it is still ${now ? 'ON' : 'BLOCKED'}.`;
+        return now === wantOn ? `The ${label} is now ${wantOn ? 'ON (allowed)' : 'BLOCKED (off)'}.` : `The ${label} did not change: it is still ${now ? 'ON' : 'BLOCKED'}.${after?.[kind]?.hard ? ' It was hard-killed: only the button in HYPERSPACE on the laptop turns it back on.' : ''}`;
       }
     }
     throw new Error('Unknown tool ' + name);

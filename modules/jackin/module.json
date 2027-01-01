@@ -2,7 +2,7 @@
   "id": "jackin",
   "label": "JACK IN",
   "version": "1.0.0",
-  "needsCore": ">=0.55.0",
+  "needsCore": ">=0.55.2",
   "status": "built",
   "description": "JACK IN: turn a room full of phones into one shared live visual. Press START, a big QR code shows, guests on the same Wi-Fi scan it (no app, no account) and their phones paint light, throw shockwaves and charge DROPs on the big screen. They vote the next of ten Matrix / sacred-geometry WebGL scenes, and you can start six party games (tug of war, beat tap, last one standing, draw it, firewall, reflex). Off until you press START; only people on your own Wi-Fi who scan the code can join.",
   "lite": false,

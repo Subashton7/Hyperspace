@@ -57,7 +57,13 @@ public static class TaskSetup
         // (the check "fails" when the task exists, or when it couldn't check at all: both keep the folder)
         bool noRegTask = false;
         try { Ps($"if (Get-ScheduledTask -TaskName '{Regulator.TaskName}' -ErrorAction SilentlyContinue) {{ exit 1 }}"); noRegTask = true; } catch { }
-        if (noRegTask) try { Directory.Delete(SafeDir, true); } catch { }
+        // (the VPN's file and the fan history live there too: those stay)
+        if (noRegTask) try
+        {
+            foreach (var f in Directory.GetFiles(SafeDir)) if (!f.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) try { File.Delete(f); } catch { }
+            if (!Directory.EnumerateFileSystemEntries(SafeDir).Any()) Directory.Delete(SafeDir);
+        }
+        catch { }
         return r;
     }
 

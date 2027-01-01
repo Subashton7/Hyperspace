@@ -177,12 +177,20 @@ function setCore(c) { core = c; }
 // HKCU (where the mic / camera switch lives) would be the admin's, not yours.
 const viaCore = () => !!core?.online && (!core.status.user || core.status.user.toLowerCase() === require('os').userInfo().username.toLowerCase());
 
+// The camera as one answer. SEALED (on: false) only when Windows' switch is off or EVERY camera device is off: one disabled
+// camera or scanner says nothing about a second one that works. hard = every device is off (on Linux: the driver is out).
+const camOff = (c) => c.status != null && c.status !== 'OK'; // (Linux gives no status: a camera you can see there works)
+function camState(allow, devices, apps) {
+  const hard = devices.length ? devices.every(camOff) : process.platform === 'linux' && !allow;
+  return { on: !!allow && !hard, hard, privacyAllow: allow, devices, apps };
+}
+
 // the core's privacy.get answer (also pushed as a `privacy` event when Windows' consent keys change) -> state
 function fromCore(p) {
   const micAllow = p.mic.allow, camAllow = p.cam.allow, mute = p.mic.mute || {}, cams = p.cam.devices || [];
   return {
     mic: { on: micAllow && mute.muted !== true, privacyAllow: micAllow, muted: mute.muted ?? null, level: mute.level ?? null, apps: niceApps('mic', p.mic.apps || []) },
-    cam: { on: camAllow && !cams.some((c) => c.status !== 'OK'), privacyAllow: camAllow, devices: cams, apps: niceApps('cam', p.cam.apps || []) },
+    cam: camState(camAllow, cams, niceApps('cam', p.cam.apps || [])),
   };
 }
 
@@ -195,7 +203,7 @@ async function getState(freshCams = false) {
   ]);
   return {
     mic: { on: micAllow && mute.muted !== true, privacyAllow: micAllow, muted: mute.muted, level: mute.level, apps: micUse },
-    cam: { on: camAllow && !cams.some((c) => c.status !== 'OK'), privacyAllow: camAllow, devices: cams, apps: camUse },
+    cam: camState(camAllow, cams, camUse),
   };
 }
 
@@ -212,13 +220,15 @@ async function setMic(on) {
   return getState();
 }
 
-async function setCam(on, hard) {
+// softOnly (the phone, the watch, Claude): turning the camera on never undoes a hard kill made at the laptop
+async function setCam(on, hard, softOnly) {
+  if (on && softOnly && process.platform === 'linux') return getState(); // (Linux has only the hard switch)
   if (viaCore()) { try { await core.call('privacy.set', { kind: 'cam', allow: on }); } catch { await setPrivacy('cam', on); } }
   else await setPrivacy('cam', on);
-  if (hard || on) {
+  if (hard || (on && !softOnly)) {
     const cams = viaCore() ? (await getState(true)).cam.devices : await getCams(true);
     // Only touch hardware when needed: hard-kill on request, re-enable anything that was hard-killed.
-    const targets = on ? cams.filter((c) => c.status !== 'OK') : cams;
+    const targets = on ? cams.filter(camOff) : cams;
     if (targets.length) {
       await setCamHardware(on, targets.map((c) => c.id));
       return getState(true); // re-read the devices after the change
@@ -227,4 +237,4 @@ async function setCam(on, hard) {
   return getState();
 }
 
-module.exports = { getState, setMic, setCam, helper, stopHelper, setElevatedCamHook, setCore, fromCore, viaCore };
+module.exports = { getState, setMic, setCam, helper, stopHelper, setElevatedCamHook, setCore, fromCore, viaCore, camState };

@@ -40,12 +40,19 @@ function diff(a, b) {
   const plus = String(b ?? '').split('\n').slice(0, 40).map((l) => '+ ' + l).join('\n');
   return clip(minus + '\n' + plus, 3000);
 }
+// what "allow for this chat" remembers: commands and web addresses by their exact text, so a different one asks again
+function permKey(tool, input) {
+  const i = input && typeof input === 'object' ? input : {};
+  if (tool === 'Bash' || tool === 'PowerShell' || i.command) return tool + ' | ' + String(i.command || ''); // (any tool that runs a command)
+  if (tool === 'WebFetch') return tool + ' | ' + String(i.url || '');
+  return tool;
+}
 const answer = (behavior, message) => ({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: behavior === 'allow' ? { behavior: 'allow' } : { behavior: 'deny', message: message || 'The user did not allow this in HYPERSPACE.' } } });
 
 function createPermBridge({ onAsk, onGone, tmpDir, wait = WAIT_MS }) {
   const runs = new Map();    // runId -> { token, key, file }
   const pending = new Map(); // reqId -> { key, finish }
-  const always = new Map();  // chat key -> Set of tool names the user allowed FOR THIS CHAT (memory only, never saved)
+  const always = new Map();  // chat key -> Set of keys (permKey: tool, or tool + exact command) the user allowed FOR THIS CHAT (memory only, never saved)
   let server = null, port = 0;
 
   const send = (res, code, obj) => { if (!res.headersSent) { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); } };
@@ -64,7 +71,8 @@ function createPermBridge({ onAsk, onGone, tmpDir, wait = WAIT_MS }) {
     if (!tool) return send(res, 200, answer('deny', 'No tool named.'));
     // questions and plan approvals can't be answered with ALLOW; the chat shows Claude's text instead
     if (tool === 'AskUserQuestion') return send(res, 200, answer('deny', 'HYPERSPACE cannot show multiple-choice questions. Ask the question in plain text in your reply instead, then stop and wait.'));
-    if (always.get(run.key)?.has(tool)) return send(res, 200, answer('allow'));
+    const pk = permKey(tool, j.tool_input);
+    if (always.get(run.key)?.has(pk)) return send(res, 200, answer('allow'));
     const id = crypto.randomBytes(8).toString('hex');
     const d = describe(tool, j.tool_input);
     let done = false;
@@ -75,7 +83,7 @@ function createPermBridge({ onAsk, onGone, tmpDir, wait = WAIT_MS }) {
       if (why) onGone(run.key, id, why);
     };
     const timer = setTimeout(() => finish('deny', 'No answer in HYPERSPACE within 10 minutes, so it was not allowed.', 'timeout'), wait);
-    pending.set(id, { key: run.key, tool, finish });
+    pending.set(id, { key: run.key, tool, pk, finish });
     res.on('close', () => { if (!done) { done = true; clearTimeout(timer); pending.delete(id); onGone(run.key, id, 'gone'); } }); // Claude stopped waiting
     onAsk(run.key, { id, tool, what: d.what, pre: d.pre, until: Date.now() + wait });
   }
@@ -112,12 +120,12 @@ function createPermBridge({ onAsk, onGone, tmpDir, wait = WAIT_MS }) {
     decide(key, id, choice) {
       const p = pending.get(String(id));
       if (!p || p.key !== key) return { ok: false, error: 'That request is gone (answered, timed out or stopped).' };
-      if (choice === 'chat') { if (!always.has(key)) always.set(key, new Set()); always.get(key).add(p.tool); }
+      if (choice === 'chat') { if (!always.has(key)) always.set(key, new Set()); always.get(key).add(p.pk); }
       p.finish(choice === 'allow' || choice === 'chat' ? 'allow' : 'deny', choice === 'deny' ? 'The user pressed DENY in HYPERSPACE.' : '');
       return { ok: true };
     },
     forgetChat(key) { always.delete(key); },
-    allowedFor: (key) => [...(always.get(key) || [])],
+    allowedFor: (key) => [...new Set([...(always.get(key) || [])].map((k) => k.split(' | ')[0]))],
     stopAll() {
       for (const id of [...runs.keys()]) this.close(id, 'quit');
       if (server) { try { server.close(); server.closeAllConnections?.(); } catch {} server = null; }
@@ -125,4 +133,4 @@ function createPermBridge({ onAsk, onGone, tmpDir, wait = WAIT_MS }) {
   };
 }
 
-module.exports = { createPermBridge, describe, answer, WAIT_MS };
+module.exports = { createPermBridge, describe, permKey, answer, WAIT_MS };

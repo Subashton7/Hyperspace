@@ -684,7 +684,7 @@
         <div class="panel wide">
           <div class="panel-head"><span class="glyph">☲</span> HOW THE SHIELD WORKS</div>
           <div class="lore">
-            <p><b>Soft seal</b> flips the Windows privacy switch for that sense, so no app can open it. On the mic it also mutes the input device, which silences apps that already had it open.</p>
+            <p><b>Soft seal</b> flips the Windows privacy switch for that sense. Apps that follow it can't open it; some older desktop programs may not follow it, and a program running as you could flip it back. For the camera, hard kill is the stronger one. On the mic it also mutes the input device, which silences apps that already had it open.</p>
             <p><b>Hard kill</b> disables the camera in Device Manager, so the light can't come on. Windows asks for admin each time. Toggling the camera back on undoes it.</p>
             <p><b>Hotkeys:</b> <code>Ctrl+Alt+Shift+M</code> mic &nbsp;·&nbsp; <code>Ctrl+Alt+Shift+C</code> camera. These work from any app while HYPERSPACE is running.</p>
           </div>
@@ -758,7 +758,7 @@
           <div id="link-urls" class="link-urls"></div>
         </details>
         <div class="link-actions"><button class="act" id="link-regen">NEW PAIRING KEY</button></div>
-        <p class="dim tiny">Scan with your phone camera. The pairing key is inside the QR code and only ever travels encrypted; anyone without it is refused, and 10 wrong tries lock that device out for 15 minutes. Only devices on your own Wi-Fi (or your own Tailscale devices) get an answer, and only on networks you've trusted. A new key unpairs every phone.</p>
+        <p class="dim tiny">Scan with your phone camera. The pairing key is inside the QR code, so keep the code to yourself, and set phones up on a Wi-Fi you trust (or over Tailscale). Anyone without the key is refused, and 10 wrong tries lock that device out for 15 minutes. Only devices on your own Wi-Fi (or your own Tailscale devices) get an answer, and only on networks you've trusted. A new key unpairs every phone.</p>
       </div>
     </div>
   </div>

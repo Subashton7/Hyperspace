@@ -47,9 +47,6 @@ engine room (fan curves, power limits, the camera hard switch), it asks:
 "Ask Windows now?" Say yes, Windows shows its "Do you want to allow…"
 box, click Yes, done.
 
-Hate being asked every launch? FANS page → SKIP ADMIN PROMPT. Only do
-that on your own PC.
-
 Click No and it still runs, just without the hardware wizardry. Like a
 sports car with the engine politely asleep.
 

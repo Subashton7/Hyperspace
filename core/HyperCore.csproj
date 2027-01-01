@@ -11,6 +11,8 @@
     <AssemblyName>HyperCore</AssemblyName>
     <RootNamespace>HyperCore</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- .NET start-up hooks off: this program never needs them -->
+    <StartupHookSupport>false</StartupHookSupport>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <NoWarn>CA1416;CS8632</NoWarn>

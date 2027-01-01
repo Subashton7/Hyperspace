@@ -4,7 +4,7 @@ One project, two systems: **Windows 10/11** and **Linux** (Kubuntu, Ubuntu, Mint
 
 ## [⬇ DOWNLOAD FOR WINDOWS](https://github.com/Subashton7/Hyperspace/releases/latest/download/HYPERSPACE-Setup.exe)
 
-## [🐧 DOWNLOAD FOR KUBUNTU / UBUNTU](https://github.com/Subashton7/Hyperspace/releases/download/linux-v0.55.1/HYPERSPACE-Linux.deb)
+## [🐧 DOWNLOAD FOR KUBUNTU / UBUNTU](https://github.com/Subashton7/Hyperspace/releases/latest/download/HYPERSPACE-Linux.deb)
 
 ### On Kubuntu (and Ubuntu, Mint, Debian)
 
@@ -12,7 +12,7 @@ One project, two systems: **Windows 10/11** and **Linux** (Kubuntu, Ubuntu, Mint
 2. **Double-click it** and press Install. Or in Konsole, in your Downloads folder: `sudo apt install ./HYPERSPACE-Linux.deb`
 3. **Open HYPERSPACE** from the application menu.
 
-Another Linux? Take [HYPERSPACE-Linux.AppImage](https://github.com/Subashton7/Hyperspace/releases/download/linux-v0.55.1/HYPERSPACE-Linux.AppImage), make it runnable (`chmod +x`) and open it.
+Another Linux? Take [HYPERSPACE-Linux.AppImage](https://github.com/Subashton7/Hyperspace/releases/latest/download/HYPERSPACE-Linux.AppImage), make it runnable (`chmod +x`) and open it.
 
 **What is different on Linux:** fan control is off (temperatures and fan speeds are still shown where Linux gives them), and the
 parts that are built on Windows itself are missing: Spout, rekordbox library reading, DEEP SCAN, and the

@@ -25,8 +25,13 @@ public static class WgTunnel
                 if (!conf.StartsWith(own, StringComparison.OrdinalIgnoreCase) || !File.Exists(conf) || !Path.GetFileName(conf).Equals(name + ".conf", StringComparison.OrdinalIgnoreCase))
                     return new { ok = false, installed = true, error = "the VPN config file is missing" };
                 if (State(name) == "RUNNING") return new { ok = true, installed = true, state = "RUNNING" };
+                if (new FileInfo(conf).Length > 65536) return new { ok = false, installed = true, error = "that VPN file is too big to be a WireGuard config" };
+                var text = File.ReadAllText(conf);
+                // a WireGuard file can name commands to run as Windows itself: a VPN provider's file never needs them
+                if (text.Split('\n', '\r').Any(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^\W*(Pre|Post)(Up|Down)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                    return new { ok = false, installed = true, error = "this VPN file has commands in it (PreUp / PostUp / PreDown / PostDown): remove those lines first" };
                 if (State(name) != null) Exec($"/uninstalltunnelservice {name}"); // a stopped leftover
-                var safe = SafeCopy(conf, name);
+                var safe = SafeCopy(text, name);
                 var up = Exec($"/installtunnelservice \"{safe}\"");
                 for (int i = 0; i < 20 && State(name) != "RUNNING"; i++) Thread.Sleep(250);
                 return new { ok = State(name) == "RUNNING", installed = true, state = State(name), error = up.code == 0 ? null : up.output };
@@ -41,7 +46,7 @@ public static class WgTunnel
     }
 
     // %ProgramFiles%\HYPERSPACE Core\vpn: SYSTEM and Administrators only (no inherited "Users can read")
-    static string SafeCopy(string conf, string name)
+    static string SafeCopy(string text, string name)
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HYPERSPACE Core", "vpn");
         var di = Directory.CreateDirectory(dir);
@@ -53,7 +58,7 @@ public static class WgTunnel
                 System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
         di.SetAccessControl(sec);
         var dest = Path.Combine(dir, name + ".conf");
-        File.Copy(conf, dest, true);
+        File.WriteAllText(dest, text); // (the text that was checked, not the file again)
         return dest;
     }
 

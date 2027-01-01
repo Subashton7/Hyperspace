@@ -491,7 +491,8 @@ async function toggle(kind, hard = false) {
     hwState = kind === 'mic' ? await call('setMic', next) : await call('setCam', next, hard);
     const now = hwState[kind].on;
     const name = kind === 'mic' ? 'MICROPHONE' : 'CAMERA';
-    if (now === next) toast(`${name} ${now ? 'OPENED' : hard ? 'HARD-KILLED' : 'SEALED'}`, !now);
+    if (hard && !now && !hwState.cam.hard) toast('SOFT SEAL ONLY · THE CAMERA DEVICE IS STILL ENABLED', true);
+    else if (now === next) toast(`${name} ${now ? 'OPENED' : hard ? 'HARD-KILLED' : 'SEALED'}`, !now);
     else toast(`${name} DID NOT CHANGE`, true);
   } catch (e) { toast(`FAILED: ${e.message}`, true); }
   busy[kind] = false; renderHw();

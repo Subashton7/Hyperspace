@@ -515,6 +515,8 @@ class Remote {
       const origin = req.headers.origin;
       let sameSite = true;
       if (origin) { try { sameSite = new URL(origin).host === String(req.headers.host || ''); } catch { sameSite = false; } }
+      // (and only under a name this laptop really has: a web page can point its own name at this address)
+      if (!this.hostKnown(String(req.headers.host || '').toLowerCase())) return this.json(res, 403, { ok: false, error: 'refused: open the address that PHONE LINK shows on the laptop' });
       if (req.headers['x-hs-login'] !== '1' || !/^application\/json\b/i.test(String(req.headers['content-type'] || '')) || !sameSite) return this.json(res, 403, { ok: false, error: 'refused' });
       const wait = this.loginLocked(ip);
       if (wait) return this.json(res, 429, { ok: false, error: `too many wrong passwords: try again in ${Math.ceil(wait / 60e3)} min` });
@@ -727,13 +729,15 @@ Object.assign(Remote.prototype, {
   },
   trustedPhones() { return this.phones().map(({ id, name, kind, added, last, ip, via }) => ({ id, name, kind, added, last, ip, via: via || 'key' })); },
   // FORGET: the token stops working at once; an open live connection from that phone is closed too
+  // (file and .zip links carry their own permission, not the phone's: they all end too; the phones that stay just ask again)
   forgetPhone(id) {
+    this.fileTickets.clear(); this.zips.clear();
     const before = this.phones().length;
     this._phones = this.phones().filter((p) => p.id !== id);
     if (this._phones.length !== before) { this.savePhones(); this.dropClients(); }
     return this.trustedPhones();
   },
-  forgetAllPhones() { this._phones = []; this.savePhones(); this.dropClients(); return []; },
+  forgetAllPhones() { this.fileTickets.clear(); this.zips.clear(); this._phones = []; this.savePhones(); this.dropClients(); return []; },
   // (hash: only that phone's live feed; none: every one)
   dropClients(hash) {
     this.screen?.revalidate();
@@ -747,6 +751,7 @@ Object.assign(Remote.prototype, {
   },
   // forget every phone that came in with the password (key-paired phones stay)
   forgetLoginPhones() {
+    this.fileTickets.clear(); this.zips.clear();
     const gone = this.phones().filter((p) => p.via === 'login');
     if (!gone.length) return;
     this._phones = this.phones().filter((p) => p.via !== 'login');
@@ -870,7 +875,7 @@ Object.assign(Remote.prototype, {
   },
   hostKnown(host) {
     const h = host.replace(/:\d+$/, '');
-    return ['127.0.0.1', 'localhost', '[::1]', ...this.names(), ...lanAddresses().map((a) => a.address)].some((n) => String(n).toLowerCase() === h);
+    return ['127.0.0.1', 'localhost', '[::1]', `${os.hostname()}.local`, ...this.names(), ...lanAddresses().map((a) => a.address)].some((n) => String(n).toLowerCase() === h);
   },
   // a trusted phone's own token, checked like every other call (same lockout); the pairing key itself is refused here
   mouseAuth(req, k) {

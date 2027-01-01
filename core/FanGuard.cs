@@ -54,7 +54,18 @@ static class FanGuard
         var exe = Exe();
         if (exe == null) return;
         if (_asked++ is 0 or 30) FanSafe.Say("starting the fan guard");
-        if (!Launch(exe, Regulator.Testing ? $"--fan-guard --fan-guard-test \"{Regulator.TestDir}\"" : $"--fan-guard --app \"{Environment.ProcessPath}\"")) FanSafe.Say("the fan guard did not start");
+        if (!Launch(exe, Regulator.Testing ? $"--fan-guard-start --fan-guard-test \"{Regulator.TestDir}\"" : $"--fan-guard-start --app \"{Environment.ProcessPath}\"")) FanSafe.Say("the fan guard did not start");
+    }
+
+    /// The step in between: starts the guard and is gone at once. So the guard has no living parent, and "End process tree" on
+    /// the program that drives the fans (Task Manager) does not take it along.
+    public static int StartOne(string[] args)
+    {
+        int t = Array.IndexOf(args, "--fan-guard-test"), a = Array.IndexOf(args, "--app");
+        Program.CheckElevated();
+        if (t >= 0 ? Program.Elevated || t + 1 >= args.Length : !Program.Elevated) return 5;
+        string rest = t >= 0 ? $" --fan-guard-test \"{args[t + 1]}\"" : a >= 0 && a + 1 < args.Length ? $" --app \"{args[a + 1]}\"" : "";
+        return Launch(Environment.ProcessPath!, "--fan-guard" + rest, t >= 0 ? args[t + 1] : null) ? 0 : 1;
     }
 
     /// Only from the admin-only folder, and only this very version (by fingerprint). From the app's own folder it would keep the
@@ -307,7 +318,7 @@ static class FanGuard
     }
 
     // ---------- started so that it outlives its starter: out of the task's job where Windows allows it, no window, nothing inherited ----------
-    static bool Launch(string exe, string args)
+    static bool Launch(string exe, string args, string testDir = null)
     {
         foreach (uint flags in new uint[] { 0x08000000 | 0x01000000 /* no window, out of the job */, 0x08000000 })
         {
@@ -315,7 +326,8 @@ static class FanGuard
             var cmd = new System.Text.StringBuilder($"\"{exe}\" {args}");
             if (!CreateProcess(exe, cmd, IntPtr.Zero, IntPtr.Zero, false, flags, IntPtr.Zero, Path.GetDirectoryName(exe), ref si, out var pi)) continue;
             CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
-            if (Regulator.Testing) try { File.AppendAllText(Path.Combine(Regulator.TestDir, "guards.txt"), pi.pid + "\n"); } catch { } // (the test ends what it started)
+            testDir ??= Regulator.Testing ? Regulator.TestDir : null;
+            if (testDir != null) try { File.AppendAllText(Path.Combine(testDir, "guards.txt"), pi.pid + "\n"); } catch { } // (the test ends what it started)
             return true;
         }
         return false;

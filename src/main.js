@@ -90,6 +90,9 @@ let config = DEFAULTS;
 // a brand-new install starts with the AUTO-TAGGER off (it renames and moves downloads); anyone with a settings file keeps what they had
 if (!fs.existsSync(configFile)) config = { ...DEFAULTS, tagger: { enabled: false } };
 try { config = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(configFile, 'utf8')) }; } catch {}
+// SKIP ADMIN PROMPT is only in the private build (package.json "publicBuild" is written by scripts/export-public.js)
+const SILENT_ADMIN = !require('../package.json').publicBuild;
+if (!SILENT_ADMIN && config.core?.useTask) config.core = { ...config.core, useTask: false };
 // LOOKS LEVEL: EXTRA (full looks) / NORMAL (looks off) / LITE (looks off AND the heavy parts never start), plus AUTO
 // (EXTRA that drops to NORMAL while the laptop is busy). LITE is decided at launch: no graphics process, no side dock,
 // no MUSIC / VJ / GAMING / CLAUDE / mascot / effects / addons, no music-folder watcher, no live wallpaper or Spout.
@@ -280,9 +283,16 @@ setInterval(() => saveThermal(), 5 * 60e3);
 // Silent admin (opt-in: FANS → SKIP ADMIN PROMPT): a scheduled task starts the core with admin rights without a
 // prompt. The elevated core (re)registers it on a copy of itself in Program Files\HYPERSPACE Core, so nothing
 // running as you can swap the program the task starts. Done again whenever that copy is from an older version.
-let silentAdminTried = false;
+// The public build has no silent admin (SILENT_ADMIN, above): a task made by an older version is not used any more, and is
+// removed the next time the core has admin anyway.
+let silentAdminTried = false, oldTaskGone = false, oldTaskSaid = false;
+async function dropSilentAdmin() {
+  if (oldTaskGone || !app.isPackaged || process.env.HS_SNAPSHOT) return;
+  oldTaskGone = true;
+  try { if (await core.taskExists()) await core.call('task.remove', {}, 40000); } catch (e) { oldTaskGone = false; console.warn('silent admin:', e.message); }
+}
 async function setupSilentAdmin(quiet = false) {
-  if (silentAdminTried || !app.isPackaged || !config.core.useTask) return; // dev runs never touch the real task
+  if (!SILENT_ADMIN || silentAdminTried || !app.isPackaged || !config.core.useTask) return; // dev runs never touch the real task
   silentAdminTried = true;
   try {
     await core.call('task.install', { conn: core.connFile, app: process.execPath });
@@ -294,6 +304,11 @@ let staleFixTried = false;
 let quitting = false;
 core.on('status', (s) => {
   broadcast('core', s);
+  if (!SILENT_ADMIN && s.state === 'online' && s.elevated) dropSilentAdmin();
+  else if (!SILENT_ADMIN && s.state === 'online' && !oldTaskSaid && app.isPackaged && !IS_LINUX && !process.env.HS_SNAPSHOT) {
+    oldTaskSaid = true;
+    core.taskExists().then((t) => { if (t) broadcast('toast', 'SKIP ADMIN PROMPT IS NO LONGER USED · PRESS REMOVE SILENT ADMIN IN OPERATIONS > HYPERCORE'); }).catch(() => {});
+  }
   if (s.state === 'online' && s.elevated && s.mode === 'uac') setupSilentAdmin();
   if (s.state === 'online' && s.elevated && !s.stale) setTimeout(() => { if (!core.status.stale) ensureRegulator().catch(() => {}); }, 8000); // after silent-admin setup settles
   // a silent-admin task from before the Program Files copy existed: move it there (no prompt: the core is admin now)
@@ -512,7 +527,7 @@ notes.windowShown = () => !!win && !win.isDestroyed() && win.isVisible() && !win
 notes.on('change', (c) => { if (!notes.unlocked) clearOpenedNoteFiles(); broadcast('notes-state', { ...notesState(), why: c.why }); });
 // files attached to pages
 const NOTE_FILE_MAX = 250 * 1048576;
-const NOTE_RUNNABLE = /\.(exe|com|scr|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|msc|lnk|url|reg|jar|dll|cpl|gadget|appref-ms|application|inf|pif|sct|ws)\s*$/i;
+const { isRunnableName, markFromOutside } = require('./note-files');
 const NOTE_OPEN_DIR =path.join(app.getPath('temp'), 'HYPERSPACE opened notes');
 const NOTE_MIME = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', txt: 'text/plain', md: 'text/markdown', csv: 'text/csv', json: 'application/json', zip: 'application/zip', mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4', mp4: 'video/mp4', mov: 'video/quicktime', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 const mimeOfName = (n) => NOTE_MIME[(n.match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase()] || 'application/octet-stream';
@@ -1510,14 +1525,15 @@ async function regPhone() {
   return { enabled: !!s.enabled, power: s.power, task: !!s.task, running: !!s.running, state: s.state || null, level: s.level || null, hot: !!s.hot, fanPct: s.fanPct ?? null, night: !!s.night };
 }
 let regEnsured = false;
-// once per launch, with an admin core (no prompt): register the task, or refresh it after an update
+// once per launch, with an admin core (no prompt): refresh the task after an update. Setting it up the first time (force)
+// only happens when ON is pressed: it is a program with admin rights that starts by itself, so nobody gets it unasked.
 async function ensureRegulator(force = false) {
   if ((regEnsured && !force) || !regCfg().enabled || process.env.HS_SNAPSHOT || !app.isPackaged) return;
   if (!core.online || !core.status.elevated) return;
   regEnsured = true;
   try {
     const c = await core.call('regulator.check', {}, 20000);
-    if (!c.task || !c.current || force) await core.call('regulator.install', { app: process.execPath }, 60000);
+    if (force || (c.task && !c.current)) await core.call('regulator.install', { app: process.execPath }, 60000);
   } catch (e) { regEnsured = false; console.warn('regulator:', e.message); }
 }
 async function regSet(patch) {
@@ -3604,7 +3620,7 @@ const api = {
   procs: (opts) => getProcesses({ gpu: !!opts?.gpu }),
   hwState: () => getHwState(),
   setMic: async (on) => keepHw(await hw.setMic(on)),
-  setCam: async (on, hard) => keepHw(await hw.setCam(on, hard)),
+  setCam: async (on, hard, softOnly) => keepHw(await hw.setCam(on, hard, softOnly)),
   kill: async (pid) => {
     // the core goes first: it refuses the processes Windows can't live without
     if (core.online) { try { await core.call('proc.kill', { pid }); return { ok: true }; } catch (e) { return { ok: false, error: e.message }; } }
@@ -3655,7 +3671,7 @@ const api = {
   },
   core: (cmd, args) => core.call(cmd, args || {}),
   routeLog: () => routeLog.snapshot(safeDrawing ? 'safe' : renderGpu),
-  coreStatus: async () => ({ ...core.status, task: await core.taskExists(), exe: fs.existsSync(coreExe), renderGpu: safeDrawing ? 'safe' : renderGpu, safeReason: safeInfo?.reason || null }),
+  coreStatus: async () => ({ ...core.status, silentAdmin: SILENT_ADMIN, task: await core.taskExists(), exe: fs.existsSync(coreExe), renderGpu: safeDrawing ? 'safe' : renderGpu, safeReason: safeInfo?.reason || null }),
   setRenderGpu: (v) => {
     config.renderGpu = ['integrated', 'nvidia', 'safe'].includes(v) ? v : 'integrated';
     if (v !== 'safe') try { fs.unlinkSync(safeFile); } catch {} // picking a card means: try the graphics card again now
@@ -3675,6 +3691,7 @@ const api = {
     return api.coreStatus();
   },
   coreTask: async (action) => {
+    if (action === 'install' && !SILENT_ADMIN) throw new Error('this version always asks Windows for admin');
     let ok;
     if (core.online && core.status.elevated) {
       // the core already has admin: no prompt needed
@@ -3756,12 +3773,15 @@ const api = {
   // locks and when HYPERSPACE closes
   notesOpenBlob: async (bid, name) => {
     // OPEN hands the file to Windows, so a program or script would just run: those can only be saved, never opened
-    if (NOTE_RUNNABLE.test(String(name || ''))) throw new Error('programs and scripts can only be saved, not opened from a note');
+    if (isRunnableName(name)) throw new Error('programs and scripts can only be saved, not opened from a note');
     const b = await notes.getBlob(bid);
+    const fname = blobFileName(bid, name, b.mime);
+    if (isRunnableName(fname)) throw new Error('programs and scripts can only be saved, not opened from a note'); // (the name Windows will see)
     const dir = path.join(NOTE_OPEN_DIR, crypto.randomBytes(6).toString('hex'));
     fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, blobFileName(bid, name, b.mime));
+    const file = path.join(dir, fname);
     fs.writeFileSync(file, b.data);
+    markFromOutside(file);
     const err = await shell.openPath(file);
     if (err) throw new Error(err);
     return true;
@@ -4507,7 +4527,7 @@ remote.api = {
   hwState: () => api.hwState(),
   // the phone's MIC / CAM buttons (the soft switch only: the hard camera switch needs the laptop)
   setMic: (on) => api.setMic(!!on),
-  setCam: (on) => api.setCam(!!on),
+  setCam: (on) => api.setCam(!!on, false, true), // can't undo the laptop's hard camera kill
   libLite: () => api.libLite(),
   crateNow: () => api.crateNow(),
   crateRemote: (action, arg) => { if (!['play', 'pause', 'toggle', 'next', 'prev', 'seek', 'volume'].includes(action)) throw new Error('not available from the phone'); if (!win || win.isDestroyed()) throw new Error('OPEN HYPERSPACE ON THE LAPTOP FIRST: IT IS RUNNING WITHOUT ITS WINDOW, AND THE MUSIC PLAYER LIVES THERE'); return api.crateRemote(action, arg); },

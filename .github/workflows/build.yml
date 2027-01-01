@@ -11,20 +11,24 @@ on:
     tags: ['v*', 'linux-v*']
   workflow_dispatch:
 
+# The build jobs run other people's code (npm packages, actions), so they can only read. Only the last job, which runs nothing
+# but GitHub's own tool, may write a Release. Actions are pinned to an exact commit: a moved tag can't change them.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
     if: ${{ !startsWith(github.ref, 'refs/tags/linux-v') }}
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           dotnet-version: 8.0.x
       - run: npm ci
@@ -34,7 +38,7 @@ jobs:
         run: npx electron-builder --win nsis zip --x64 --arm64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: HYPERSPACE-windows
           path: |
@@ -42,58 +46,15 @@ jobs:
             installer/*.zip
             installer/*.yml
             installer/*.blockmap
-      # A copy of the all-in-one installer under a name that never changes, so the README's DOWNLOAD link
-      # (releases/latest/download/HYPERSPACE-Setup.exe) always starts the newest one. The versioned files and
-      # latest.yml stay exactly as electron-builder made them: friends' UPDATE buttons read those.
-      - name: Stable-name copy for the README download link (tags only)
-        id: ver
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: |
-          $v = $env:GITHUB_REF_NAME.TrimStart('v')
-          "v=$v" >> $env:GITHUB_OUTPUT
-          Copy-Item "installer/HYPERSPACE-Setup-$v.exe" "installer/HYPERSPACE-Setup.exe"
-      - name: Attach to the release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          body: |
-            ## ⬇ Download **HYPERSPACE-Setup.exe** below (under "Assets")
-
-            That one works on every Windows 10/11 PC. Double-click it. When Windows says "Windows protected your PC",
-            click **More info → Run anyway** (the app isn't code-signed, so Windows says that about it).
-
-            ## 🐧 On Linux (Ubuntu, Kubuntu, Mint, Debian)? Download **HYPERSPACE-Linux.deb**
-
-            Double-click it to install, or run `sudo apt install ./HYPERSPACE-Linux.deb`.
-            Other Linux: download **HYPERSPACE-Linux.AppImage**, make it runnable (`chmod +x`), then open it.
-
-            Already have HYPERSPACE? You don't need anything here: **Settings → General → UPDATES** gets it in one click.
-
-            <details><summary>What are all the other files?</summary>
-
-            - `HYPERSPACE-Setup-${{ steps.ver.outputs.v }}.exe`: the same installer with the version in its name.
-            - `-x64.exe` / `-arm64.exe`: smaller installers for just one kind of PC (x64 = Intel/AMD, arm64 = Snapdragon).
-            - `-portable.zip`: no installer, unzip and run `HYPERSPACE.exe`.
-            - `HYPERSPACE-${{ steps.ver.outputs.v }}-amd64.deb` / `-x86_64.AppImage`: the Linux ones with the version in the name.
-            - `latest.yml`, `latest-linux.yml` and `.blockmap`: read by the UPDATE button. Leave them alone.
-            - "Source code (zip)": the code, not the app. Not what you want.
-            </details>
-          files: |
-            installer/*.exe
-            installer/*.zip
-            installer/latest.yml
-            installer/*.blockmap
 
   # Linux: same app, built on GitHub's Ubuntu machine. No HyperCore here: src/linux-core.js does its job on Linux.
-  # Waits for the Windows job so the Release (and its download notes) exists before the Linux files join it.
   linux:
     runs-on: ubuntu-latest
-    needs: windows
-    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.windows.result == 'skipped') }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -109,42 +70,92 @@ jobs:
           if grep -E '^[^l](.{4}w|.{7}w)' "$RUNNER_TEMP/deb/list.txt"; then echo "::error::the .deb has files every user can change"; exit 1; fi
           app="$(realpath installer/*.AppImage)" && chmod +x "$app" && cd "$RUNNER_TEMP" && "$app" --appimage-extract > /dev/null
           if find squashfs-root -mindepth 1 ! -type l -perm /022 | grep .; then echo "::error::the AppImage has files every user can change"; exit 1; fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: HYPERSPACE-linux
           path: |
             installer/*.AppImage
             installer/*.deb
             installer/*.yml
-      # Names that never change, so the website and README can link to releases/latest/download/HYPERSPACE-Linux.deb
-      - name: Stable-name copies for the download links (tags only)
-        if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          cp installer/*.deb installer/HYPERSPACE-Linux.deb
-          cp installer/*.AppImage installer/HYPERSPACE-Linux.AppImage
-      - name: Attach to the release (tags only)
+
+  # Tags only: puts the files the two jobs above made on a Release. A v* tag needs both systems, a linux-v* tag only Linux.
+  # The Release appears with all its files at once, so an UPDATE button never finds half of one.
+  release:
+    runs-on: ubuntu-latest
+    needs: [windows, linux]
+    if: ${{ !cancelled() && needs.linux.result == 'success' && ((startsWith(github.ref, 'refs/tags/v') && needs.windows.result == 'success') || startsWith(github.ref, 'refs/tags/linux-v')) }}
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: HYPERSPACE-linux
+          path: files/HYPERSPACE-linux
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
         with:
-          files: |
-            installer/*.AppImage
-            installer/*.deb
-            installer/latest-linux.yml
-      - name: Linux-only download (linux-v tags)
+          name: HYPERSPACE-windows
+          path: files/HYPERSPACE-windows
+      # HYPERSPACE-Setup.exe, HYPERSPACE-Linux.deb and .AppImage are copies under names that never change, so the README's download
+      # links (releases/latest/download/...) always give the newest. The versioned files and latest.yml stay exactly as
+      # electron-builder made them: the UPDATE buttons read those.
+      - name: Windows and Linux release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          cp "files/HYPERSPACE-windows/HYPERSPACE-Setup-$v.exe" files/HYPERSPACE-windows/HYPERSPACE-Setup.exe
+          cp files/HYPERSPACE-linux/*.deb files/HYPERSPACE-linux/HYPERSPACE-Linux.deb
+          cp files/HYPERSPACE-linux/*.AppImage files/HYPERSPACE-linux/HYPERSPACE-Linux.AppImage
+          cat > notes.md <<'NOTES'
+          ## ⬇ Download **HYPERSPACE-Setup.exe** below (under "Assets")
+
+          That one works on every Windows 10/11 PC. Double-click it. When Windows says "Windows protected your PC",
+          click **More info → Run anyway** (the app isn't code-signed, so Windows says that about it).
+
+          ## 🐧 On Linux (Ubuntu, Kubuntu, Mint, Debian)? Download **HYPERSPACE-Linux.deb**
+
+          Double-click it to install, or run `sudo apt install ./HYPERSPACE-Linux.deb`.
+          Other Linux: download **HYPERSPACE-Linux.AppImage**, make it runnable (`chmod +x`), then open it.
+
+          Already have HYPERSPACE? You don't need anything here: **Settings → General → UPDATES** gets it in one click.
+
+          Used **SKIP ADMIN PROMPT** or the background fan regulator before? SKIP ADMIN PROMPT is gone: press REMOVE SILENT ADMIN under
+          OPERATIONS → HYPERCORE once. The regulator now only gets set up when you press ON there.
+
+          <details><summary>What are all the other files?</summary>
+
+          - `HYPERSPACE-Setup-@VERSION@.exe`: the same installer with the version in its name.
+          - `-x64.exe` / `-arm64.exe`: smaller installers for just one kind of PC (x64 = Intel/AMD, arm64 = Snapdragon).
+          - `-portable.zip`: no installer, unzip and run `HYPERSPACE.exe`.
+          - `HYPERSPACE-@VERSION@-amd64.deb` / `-x86_64.AppImage`: the Linux ones with the version in the name.
+          - `latest.yml`, `latest-linux.yml` and `.blockmap`: read by the UPDATE button. Leave them alone.
+          - "Source code (zip)": the code, not the app. Not what you want.
+          </details>
+          NOTES
+          sed -i "s/@VERSION@/$v/g" notes.md
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md \
+            files/HYPERSPACE-windows/*.exe files/HYPERSPACE-windows/*.zip files/HYPERSPACE-windows/latest.yml files/HYPERSPACE-windows/*.blockmap \
+            files/HYPERSPACE-linux/*.AppImage files/HYPERSPACE-linux/*.deb files/HYPERSPACE-linux/latest-linux.yml
+      - name: Linux-only download
         if: startsWith(github.ref, 'refs/tags/linux-v')
-        uses: softprops/action-gh-release@v2
-        with:
-          prerelease: true
-          body: |
-            ## 🐧 HYPERSPACE for Kubuntu, Ubuntu, Mint and Debian
+        run: |
+          set -euo pipefail
+          cp files/HYPERSPACE-linux/*.deb HYPERSPACE-Linux.deb
+          cp files/HYPERSPACE-linux/*.AppImage HYPERSPACE-Linux.AppImage
+          cat > notes.md <<'NOTES'
+          ## 🐧 HYPERSPACE for Kubuntu, Ubuntu, Mint and Debian
 
-            Download **HYPERSPACE-Linux.deb** below (under "Assets"), double-click it and press Install.
-            Or in Konsole: `sudo apt install ./HYPERSPACE-Linux.deb`
+          Download **HYPERSPACE-Linux.deb** below (under "Assets"), double-click it and press Install.
+          Or in Konsole: `sudo apt install ./HYPERSPACE-Linux.deb`
 
-            Other Linux: download **HYPERSPACE-Linux.AppImage**, make it runnable (`chmod +x`), then open it.
+          Other Linux: download **HYPERSPACE-Linux.AppImage**, make it runnable (`chmod +x`), then open it.
 
-            Fan control is off on Linux, and a few Windows-only parts are missing (see the README). On Windows? Use the
-            [latest Windows release](https://github.com/Subashton7/Hyperspace/releases/latest).
-          files: |
-            installer/HYPERSPACE-Linux.AppImage
-            installer/HYPERSPACE-Linux.deb
+          Fan control is off on Linux, and a few Windows-only parts are missing (see the README). On Windows? Use the
+          [latest Windows release](https://github.com/Subashton7/Hyperspace/releases/latest).
+          NOTES
+          gh release create "$TAG" --verify-tag --prerelease --title "$TAG" --notes-file notes.md HYPERSPACE-Linux.AppImage HYPERSPACE-Linux.deb

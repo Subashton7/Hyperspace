@@ -56,6 +56,7 @@ public static class Program
         if (args.Contains("--regulator-stop")) return Regulator.Stop(args.Contains("--uninstall"), args.Contains("--test"));
         if (args.Contains("--regulator-handover-test")) return Regulator.HandOverTest(args);
         if (args.Contains("--regulator")) return Regulator.Run(args);
+        if (args.Contains("--fan-guard-start")) return FanGuard.StartOne(args);
         if (args.Contains("--fan-guard")) return FanGuard.Run(args);
         if (args.Contains("--fan-core-test")) return FanSim.CoreTest(args);
         if (args.Contains("--fan-selftest")) return FanSim.SelfTest();

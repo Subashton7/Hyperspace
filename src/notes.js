@@ -60,7 +60,9 @@ const id = () => crypto.randomBytes(12).toString('hex');
 async function atomicWrite(file, data) {
   await fsp.mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  await fsp.writeFile(tmp, data);
+  // (sync: really on the disk before it takes the old file's place, or a power cut could leave an empty one)
+  const h = await fsp.open(tmp, 'w');
+  try { await h.writeFile(data); await h.sync(); } finally { await h.close(); }
   await fsp.rename(tmp, file);
 }
 
@@ -126,6 +128,29 @@ class NotesVault extends EventEmitter {
     } catch {}
     await atomicWrite(f, JSON.stringify(meta, null, 1));
   }
+  // Old copies of vault.json still open with the password or recovery key they were made with. Once the current vault.json is
+  // known to work (right after an unlock or a change), copies of the SAME vault with another lock are removed. Copies
+  // of a different vault are left alone: they may be the only way back to something. A fresh spare of the current one stays.
+  // proven = the caller just opened the vault with it; the copy runs (a drive) rely on that same file having been proven.
+  async pruneOldLocks(dir = this.dir, proven = true) {
+    const bd = path.join(dir, 'vault-backups');
+    let cur; try { cur = JSON.parse(await fsp.readFile(this.vaultFile(), 'utf8')); } catch { return 0; } // (no good vault.json here: touch nothing)
+    if (!cur.pw?.box || !cur.created) return 0;
+    const lock = cur.pw.box + '|' + cur.rec?.box;
+    if (proven) this.goodLock = lock; else if (this.goodLock !== lock) return 0;
+    if (dir === this.dir) { // the spare comes first: without it nothing is removed
+      const spare = path.join(bd, `vault-${Date.now()}.json`), text = JSON.stringify(cur, null, 1);
+      const have = await Promise.all((await fsp.readdir(bd).catch(() => [])).map((x) => fsp.readFile(path.join(bd, x), 'utf8').catch(() => '')));
+      if (!have.includes(text)) { try { await fsp.mkdir(bd, { recursive: true }); await atomicWrite(spare, text); if (await fsp.readFile(spare, 'utf8') !== text) return 0; } catch { return 0; } }
+    }
+    let n = 0;
+    for (const x of (await fsp.readdir(bd).catch(() => [])).filter((f) => /^vault-\d+\.json$/.test(f))) {
+      let old; try { old = JSON.parse(await fsp.readFile(path.join(bd, x), 'utf8')); } catch { continue; }
+      if (old.created !== cur.created || (old.pw?.box === cur.pw.box && old.rec?.box === cur.rec?.box)) continue;
+      try { await fsp.unlink(path.join(bd, x)); n++; } catch {}
+    }
+    return n;
+  }
   exists() { return fs.existsSync(this.vaultFile()); }
   // the drive (or server share) is there; the folder itself gets created on the first copy
   reachable(dir) { try { return fs.existsSync(path.parse(path.resolve(dir)).root); } catch { return false; } }
@@ -187,6 +212,7 @@ class NotesVault extends EventEmitter {
       await this.split(meta);
     }
     try { await this.addKeyCheck(this.readMeta()); } catch {}
+    await this.pruneOldLocks().catch(() => {}); // (left by a change made in an older version)
     this.saveLocalKey();
     this.touch();
     // Fast path: the everyday notes are already in memory (only the journal pages were dropped when it locked),
@@ -281,7 +307,9 @@ class NotesVault extends EventEmitter {
     if (String(newPassword || '').length < 10) throw new Error('use at least 10 characters');
     const meta = this.readMeta();
     meta.pw = await this.wrap(this.key, newPassword, KDF);
+    if (!(await this.unwrap(meta.pw, newPassword)).equals(this.key)) throw new Error('the new password did not check out, nothing was changed');
     await this.writeMeta(meta);
+    await this.pruneOldLocks();
     this.syncAll().catch(() => {});
     return true;
   }
@@ -296,6 +324,7 @@ class NotesVault extends EventEmitter {
     const rec = await this.wrap(key, cleanRecovery(recovery), RECOVERY_KDF);
     if (!(await this.unwrap(rec, cleanRecovery(recovery))).equals(key)) throw new Error('the new key did not check out, nothing was changed');
     await this.writeMeta({ ...this.readMeta(), rec }); // read again: something else may have saved vault.json during the slow steps
+    await this.pruneOldLocks();
     this.syncAll().catch(() => {});
     return { recovery };
   }
@@ -513,6 +542,7 @@ class NotesVault extends EventEmitter {
         const [la, lb] = await Promise.all([fsp.readdir(a, { withFileTypes: true }).catch(() => []), fsp.readdir(b, { withFileTypes: true }).catch(() => [])]);
         const names = new Set([...la, ...lb].map((d) => d.name).filter((n) => !n.endsWith('.tmp')));
         for (const name of names) {
+          if (!rel && name === 'vault-backups') continue; // old locks stay on the laptop, and never come back from a drive
           const pa = path.join(a, name), pb = path.join(b, name);
           const [sa, sb] = await Promise.all([fsp.lstat(pa).catch(() => null), fsp.lstat(pb).catch(() => null)]);
           if (sa?.isSymbolicLink() || sb?.isSymbolicLink()) continue;
@@ -531,6 +561,7 @@ class NotesVault extends EventEmitter {
         }
       };
       await walk('');
+      await this.pruneOldLocks(m, false); // (the drive has the new vault.json now)
       Object.assign(st, { running: false, ok: true, at: Date.now(), copied, pulled, error: null });
       if (pulled && this.nkey) await this.load();
     } catch (e) { Object.assign(st, { running: false, ok: false, error: e.message }); }

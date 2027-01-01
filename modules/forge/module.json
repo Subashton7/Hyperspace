@@ -2,7 +2,7 @@
   "id": "forge",
   "label": "FORGE",
   "version": "1.0.0",
-  "needsCore": ">=0.55.0",
+  "needsCore": ">=0.55.2",
   "status": "built",
   "description": "FORGE: say what you want in plain words (\"a tab that tracks my plants\") and code rain falls and becomes a small working tab you can use, keep, change by asking again, undo and send to a friend as one file. Six starter tabs work with no AI. Writing uses your own Claude API key through the CLAUDE tab's engine (no tools, cost shown). Every tab, starter or imported, runs in a locked box: its own process, no internet, no access to HYPERSPACE or your files.",
   "main": "main.js",

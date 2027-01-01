@@ -18,5 +18,7 @@ function ownerWritesOnly(dir) {
 }
 exports.default = async (ctx) => {
   if (ctx.electronPlatformName === 'linux') console.log(`after-pack: ${ownerWritesOnly(ctx.appOutDir)} files were writable by everyone, now only by their owner`);
+  // a public copy (marked by scripts/export-public.js) also stops when anything private is inside
+  if (require('../package.json').publicBuild) await require('./check-public-build').default(ctx);
 };
 exports.ownerWritesOnly = ownerWritesOnly;

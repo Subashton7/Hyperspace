@@ -114,28 +114,45 @@ public sealed class Privacy
     {
         new Thread(() =>
         {
-            try
+            // if the watch fails it starts again after a pause; after 10 failures in a row it gives up (the app's own poll still covers it)
+            for (int fails = 0; fails < 10; fails++)
             {
-                var keys = KindKey.Values.Select(n => Registry.CurrentUser.CreateSubKey($@"{Consent}\{n}")).ToArray();
-                var evs = keys.Select(_ => new AutoResetEvent(false)).ToArray();
-                for (int i = 0; i < keys.Length; i++) Arm(keys[i], evs[i]);
-                while (true)
+                RegistryKey[] keys = null;
+                AutoResetEvent[] evs = null;
+                try
                 {
-                    int i = WaitHandle.WaitAny(evs);
-                    Arm(keys[i], evs[i]);
-                    // one change is usually several writes (start time, then stop time): send one event for the lot
-                    Thread.Sleep(250);
-                    for (int j = 0; j < evs.Length; j++) if (evs[j].WaitOne(0)) Arm(keys[j], evs[j]);
-                    try { Program.Event("privacy", Get()); } catch (Exception e) { Log.W("privacy event: " + e.Message); }
+                    keys = KindKey.Values.Select(n => Registry.CurrentUser.CreateSubKey($@"{Consent}\{n}")).ToArray();
+                    evs = keys.Select(_ => new AutoResetEvent(false)).ToArray();
+                    for (int i = 0; i < keys.Length; i++) Arm(keys[i], evs[i]);
+                    while (true)
+                    {
+                        int i = WaitHandle.WaitAny(evs);
+                        Arm(keys[i], evs[i]);
+                        fails = 0; // it is working again
+                        // one change is usually several writes (start time, then stop time): send one event for the lot
+                        Thread.Sleep(250);
+                        for (int j = 0; j < evs.Length; j++) if (evs[j].WaitOne(0)) Arm(keys[j], evs[j]);
+                        try { Program.Event("privacy", Get()); } catch (Exception e) { Log.W("privacy event: " + e.Message); }
+                    }
                 }
+                catch (Exception e) { Log.W($"privacy watch (try {fails + 1}): " + e.Message); }
+                finally
+                {
+                    foreach (var k in keys ?? Array.Empty<RegistryKey>()) try { k?.Dispose(); } catch { }
+                    foreach (var ev in evs ?? Array.Empty<AutoResetEvent>()) try { ev.Dispose(); } catch { }
+                }
+                Thread.Sleep(Math.Min(60000, 2000 * (fails + 1)));
             }
-            catch (Exception e) { Log.W("privacy watch: " + e.Message); } // the app's own poll still covers it
+            Log.W("privacy watch stopped after 10 failures in a row");
         }) { IsBackground = true, Name = "privacy" }.Start();
     }
 
     const int REG_NOTIFY_CHANGE_NAME = 1, REG_NOTIFY_CHANGE_LAST_SET = 4;
-    static void Arm(RegistryKey k, AutoResetEvent ev) =>
-        RegNotifyChangeKeyValue(k.Handle, true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, ev.SafeWaitHandle, true);
+    static void Arm(RegistryKey k, AutoResetEvent ev)
+    {
+        int e = RegNotifyChangeKeyValue(k.Handle, true, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, ev.SafeWaitHandle, true);
+        if (e != 0) throw new Exception("can't watch the privacy settings (" + e + ")"); // (Watch starts again)
+    }
 
     [DllImport("advapi32.dll")]
     static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle key, bool subtree, int filter, Microsoft.Win32.SafeHandles.SafeWaitHandle ev, bool async);

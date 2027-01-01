@@ -668,6 +668,7 @@
       row('skip-prompt task', s.task ? 'installed' : 'not installed'),
       s.error ? row('note', s.error, true) : '',
     ].join('');
+    $('#core-task').classList.toggle('hidden', s.silentAdmin === false && !s.task); // (the public version only offers REMOVE)
     $('#core-task').textContent = s.task ? 'REMOVE SILENT ADMIN' : 'SKIP ADMIN PROMPT';
     $$('#render-gpu button').forEach((b) => b.classList.toggle('on', b.dataset.v === s.renderGpu));
     $('#ab-core-badge').textContent = s.state === 'online' ? (s.elevated ? 'core: admin' : 'core: limited (no admin)') : `core ${s.state}`;
@@ -718,7 +719,7 @@
   // Background regulator (HyperCore --regulator): fans + power keep being managed while HYPERSPACE is closed
   function renderReg(s) {
     regLast = s; try { renderWho(); } catch {}
-    $$('#reg-on button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'on') === !!s.enabled));
+    $$('#reg-on button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'on') === !!(s.enabled && (s.task || s.running))));
     $$('#reg-power button').forEach((b) => b.classList.toggle('on', b.dataset.v === s.power));
     $('#reg-power').classList.toggle('dim', !s.enabled);
     const lvl = s.level ? ` · power: ${String(s.level).toUpperCase()}` : '';
@@ -727,7 +728,7 @@
         : s.running && s.state === 'regulating' ? `● running · regulating${s.hot ? ' · OVERHEAT: fans on MAX' : ''}${lvl}${s.note ? ` · ${s.note}` : ''}`
           : s.running && s.state === 'no-acer' ? `running, but can't reach the Acer fan controls (${s.note || 'unknown'})`
             : s.task ? 'set up · not running right now (starts at your next sign-in, or within 5 minutes)'
-              : s.canAdmin ? 'setting up the background regulator…' : 'not set up yet: needs admin once (turn on silent admin above, or click ON: Windows asks once)';
+              : s.canAdmin ? 'not set up yet: click ON and it keeps your fan setting while HYPERSPACE is closed' : 'not set up yet: click ON (Windows asks once)';
     if (s.running && s.night && s.state === 'regulating') $('#reg-status').textContent += ` · night quiet hours (fans max ${s.quiet?.maxPct}%)`;
     // night quiet hours, load thresholds, weekly fan check
     const q = s.quiet || {}, th = s.thresholds || {};
